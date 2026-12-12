@@ -1,4 +1,4 @@
-0.66.89
-kernel 11042072 14b382fa k-0.66.89.0 k-0.66.89.1 k-0.66.89.2 k-0.66.89.3
-app CALC.APP 41896 4211167a calc-app-0.66.89
-app EDIT.APP 27032 6dc66b20 edit-app-0.66.89
+0.66.90
+needs 0.66.89
+app CALC.APP 41896 4211167a calc-app-0.66.90
+app EDIT.APP 27032 6dc66b20 edit-app-0.66.90
