@@ -1,4 +1,9 @@
-0.66.93
-kernel 11085224 2a4a7568 k-0.66.93.0 k-0.66.93.1 k-0.66.93.2 k-0.66.93.3
-needs 0.66.93
-app FILES.APP 25920 a68e0606 files-app-0.66.93
+0.66.94
+kernel 11085224 0b1ca26b k-0.66.94.0 k-0.66.94.1 k-0.66.94.2 k-0.66.94.3
+needs 0.66.94
+app FILES.APP 25920 a68e0606 files-app-0.66.94
+app WORDSMITH.APP 194688 fe865809 wordsmith-app-0.66.94
+app BOOKKEEPER.APP 467808 b817c82a bookkeeper-app-0.66.94
+app BROWSER.APP 406840 cc88fd92 browser-app-0.66.94
+app SETTINGS.APP 199384 960fa77d settings-app-0.66.94
+app NETWORK.APP 187744 35cb712d network-app-0.66.94
