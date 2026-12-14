@@ -1,5 +1,6 @@
-0.69.11
-kernel 11397696 f490b07a k-0.69.11.0 k-0.69.11.1 k-0.69.11.2 k-0.69.11.3
+0.69.12
+kernel 11402208 bf3dd5e8 k-0.69.12.0 k-0.69.12.1 k-0.69.12.2 k-0.69.12.3
 needs 0.68.4
-app FILES.APP 30168 f1a044a4 files-app-0.69.11
-app STUDIO.APP 534392 a37a769b studio-app-0.69.11
+app FILES.APP 30168 f1a044a4 files-app-0.69.12
+app STUDIO.APP 534392 a37a769b studio-app-0.69.12
+app CONSOLE.APP 18248 4ff52ce7 console-app-0.69.12
