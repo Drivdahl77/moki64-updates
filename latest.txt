@@ -1,4 +1,4 @@
-0.69.5
-kernel 11388488 c4599cee k-0.69.5.0 k-0.69.5.1 k-0.69.5.2 k-0.69.5.3
+0.69.6
+kernel 11388560 03a50cbc k-0.69.6.0 k-0.69.6.1 k-0.69.6.2 k-0.69.6.3
 needs 0.68.4
-app STUDIO.APP 534392 a37a769b studio-app-0.69.5
+app STUDIO.APP 534392 a37a769b studio-app-0.69.6
