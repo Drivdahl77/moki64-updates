@@ -1,5 +1,2 @@
-0.68.4
-kernel 11193320 6e1dec14 k-0.68.4.0 k-0.68.4.1 k-0.68.4.2 k-0.68.4.3
-needs 0.68.4
-app FILES.APP 30168 67c54e90 files-app-0.68.4
-app STUDIO.APP 534440 bfdb8688 studio-app-0.68.4
+0.69.0
+kernel 11383440 90c19e7b k-0.69.0.0 k-0.69.0.1 k-0.69.0.2 k-0.69.0.3
