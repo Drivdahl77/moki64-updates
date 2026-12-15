@@ -1,4 +1,4 @@
-0.70.13
-kernel 12115056 ff1e9a4e k-0.70.13.0 k-0.70.13.1 k-0.70.13.2 k-0.70.13.3 k-0.70.13.4
-needs 0.70.13
-app BROWSER.APP 1011624 4edd76de browser-app-0.70.13
+0.70.14
+kernel 12115056 ab73f1b5 k-0.70.14.0 k-0.70.14.1 k-0.70.14.2 k-0.70.14.3 k-0.70.14.4
+needs 0.70.14
+app BROWSER.APP 1011624 66448fa8 browser-app-0.70.14
