@@ -1,8 +1,9 @@
-0.70.1
-kernel 11402208 aa7e8e95 k-0.70.1.0 k-0.70.1.1 k-0.70.1.2 k-0.70.1.3
+0.70.2
+kernel 11402208 ce094c8e k-0.70.2.0 k-0.70.2.1 k-0.70.2.2 k-0.70.2.3
 needs 0.70.0
-app FILES.APP 30168 f1a044a4 files-app-0.70.1
-app STUDIO.APP 534392 a37a769b studio-app-0.70.1
-app CONSOLE.APP 18248 4ff52ce7 console-app-0.70.1
-app LIBCTEST.APP 53912 f0d40c4a libctest-app-0.70.1
-app JS.APP 288072 6ce166c8 js-app-0.70.1
+app FILES.APP 30168 f1a044a4 files-app-0.70.2
+app STUDIO.APP 534392 a37a769b studio-app-0.70.2
+app CONSOLE.APP 18248 4ff52ce7 console-app-0.70.2
+app LIBCTEST.APP 54136 49a17505 libctest-app-0.70.2
+app JS.APP 288288 21d5f241 js-app-0.70.2
+app QJS.APP 659568 a45654ef qjs-app-0.70.2
