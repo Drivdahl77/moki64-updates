@@ -1,9 +1,3 @@
-0.70.4
-kernel 12098592 bd6bbba2 k-0.70.4.0 k-0.70.4.1 k-0.70.4.2 k-0.70.4.3 k-0.70.4.4
-needs 0.70.0
-app FILES.APP 30168 f1a044a4 files-app-0.70.4
-app STUDIO.APP 534392 a37a769b studio-app-0.70.4
-app CONSOLE.APP 18248 4ff52ce7 console-app-0.70.4
-app LIBCTEST.APP 54136 49a17505 libctest-app-0.70.4
-app JS.APP 288288 21d5f241 js-app-0.70.4
-app QJS.APP 659568 a45654ef qjs-app-0.70.4
+0.70.5
+needs 0.70.4
+app BROWSER.APP 1102880 d59f1751 browser-app-0.70.5
