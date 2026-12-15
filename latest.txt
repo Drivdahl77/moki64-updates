@@ -1,5 +1,4 @@
-0.70.11
-kernel 12102768 6c021e29 k-0.70.11.0 k-0.70.11.1 k-0.70.11.2 k-0.70.11.3 k-0.70.11.4
-needs 0.70.11
-app BROWSER.APP 1003432 e754d4e0 browser-app-0.70.11
-app QJS.APP 659592 1f9d2f1a qjs-app-0.70.11
+0.70.12
+kernel 12110960 f8a2f388 k-0.70.12.0 k-0.70.12.1 k-0.70.12.2 k-0.70.12.3 k-0.70.12.4
+needs 0.70.12
+app BROWSER.APP 1011624 12d9610f browser-app-0.70.12
