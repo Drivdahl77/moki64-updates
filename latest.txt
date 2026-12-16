@@ -1,4 +1,4 @@
-0.70.28
-kernel 12131512 c81cf6d8 k-0.70.28.0 k-0.70.28.1 k-0.70.28.2 k-0.70.28.3 k-0.70.28.4
+0.70.29
+kernel 12139704 a6c796e1 k-0.70.29.0 k-0.70.29.1 k-0.70.29.2 k-0.70.29.3 k-0.70.29.4
 needs 0.70.20
-app BROWSER.APP 1024936 e4e2a016 browser-app-0.70.28
+app BROWSER.APP 1033128 5ea7eccb browser-app-0.70.29
