@@ -1,6 +1,6 @@
-0.71.58
-kernel 12200512 d701c975 k-0.71.58.0 k-0.71.58.1 k-0.71.58.2 k-0.71.58.3 k-0.71.58.4
+0.71.59
+kernel 12200512 280999ed k-0.71.59.0 k-0.71.59.1 k-0.71.59.2 k-0.71.59.3 k-0.71.59.4
 needs 0.70.51
-app BROWSER.APP 2491656 d300e504 browser-app-0.71.58
-app BROWSER2.APP 2491656 7faae95f browser2-app-0.71.58
-app FLIGHT.APP 277576 df0574e0 flight-app-0.71.58
+app BROWSER.APP 2491656 d300e504 browser-app-0.71.59
+app BROWSER2.APP 2491656 7faae95f browser2-app-0.71.59
+app FLIGHT.APP 277576 bee2ca45 flight-app-0.71.59
