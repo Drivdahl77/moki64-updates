@@ -12,7 +12,8 @@ megs: ${MEG:-1024}
 romimage: file=$B/bios/BIOS-bochs-latest
 vgaromimage: file=$B/bios/VGABIOS-lgpl/VGABIOS-lgpl-latest.bin
 vga: extension=vbe, update_freq=${UF:-10}
-pci: enabled=1, chipset=i440fx
+pci: enabled=1, chipset=i440fx${NET:+, slot1=e1000}
+${NET:+e1000: enabled=1, mac=52:54:00:12:34:56, ethmod=slirp, ethdev=eth0, script=/dev/null}
 clock: sync=none, time0=1798000000
 ata0-master: type=disk, path=$W/data.img, mode=flat, cylinders=$CY, heads=16, spt=63
 ata1: enabled=1, ioaddr1=0x170, ioaddr2=0x370, irq=15

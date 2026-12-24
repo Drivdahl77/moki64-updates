@@ -1,8 +1,8 @@
 diff --git a/bochs/gui/nogui.cc b/bochs/gui/nogui.cc
-index a2b215c..fd2112e 100644
+index a2b215c..e175bc0 100644
 --- a/bochs/gui/nogui.cc
 +++ b/bochs/gui/nogui.cc
-@@ -31,6 +31,38 @@
+@@ -31,6 +31,40 @@
  
  #if BX_WITH_NOGUI
  #include "icon_bochs.h"
@@ -12,6 +12,7 @@ index a2b215c..fd2112e 100644
 +// MOKI test harness: commands are appended to the file named by MOKI_CTL and run one at a time.
 +static FILE* mk_ctl=NULL;static int mk_wait=0;static std::deque<std::pair<int,int> > mk_q; // (kind,value)
 +static std::string mk_part;static Bit32u* mk_fb=NULL;static unsigned mk_w=0,mk_h=0;static unsigned mk_btn=0;
++static int mk_keywait=250;
 +static int mk_letter(char c,bool&sh){sh=false;
 + if(c>='a'&&c<='z')return BX_KEY_A+c-'a';if(c>='A'&&c<='Z'){sh=true;return BX_KEY_A+c-'A';}if(c>='0'&&c<='9')return BX_KEY_0+c-'0';
 + switch(c){case ' ':return BX_KEY_SPACE;case '\n':return BX_KEY_ENTER;case '.':return BX_KEY_PERIOD;case ',':return BX_KEY_COMMA;case '-':return BX_KEY_MINUS;case '=':return BX_KEY_EQUALS;case '/':return BX_KEY_SLASH;case '\\':return BX_KEY_BACKSLASH;case ';':return BX_KEY_SEMICOLON;
@@ -25,6 +26,7 @@ index a2b215c..fd2112e 100644
 +static void mk_line(const std::string&l){size_t sp=l.find(' ');std::string c=l.substr(0,sp),a=sp==std::string::npos?"":l.substr(sp+1);
 + if(c=="type"){for(char ch:a){bool sh;int k=mk_letter(ch,sh);mk_tap(k,sh);}}
 + else if(c=="key"){std::deque<int> ks;size_t i=0;while(i<=a.size()){size_t j=a.find('+',i);if(j==std::string::npos)j=a.size();ks.push_back(mk_name(a.substr(i,j-i)));i=j+1;}for(int k:ks)if(k>=0)mk_q.push_back({0,k});for(size_t n=ks.size();n--;)if(ks[n]>=0)mk_q.push_back({0,(int)(ks[n]|BX_KEY_RELEASED)});}
++ else if(c=="slow")mk_q.push_back({6,atoi(a.c_str())});
 + else if(c=="down")mk_q.push_back({0,mk_name(a)});
 + else if(c=="up")mk_q.push_back({0,(int)(mk_name(a)|BX_KEY_RELEASED)});
 + else if(c=="wait")mk_q.push_back({1,atoi(a.c_str())});
@@ -36,12 +38,12 @@ index a2b215c..fd2112e 100644
 + if(mk_wait>0){--mk_wait;return;}
 + if(mk_q.empty()){int ch;clearerr(mk_ctl);while((ch=fgetc(mk_ctl))!=EOF){if(ch=='\n'){std::string l=mk_part;mk_part.clear();mk_line(l);break;}mk_part+=char(ch);}}
 + if(mk_q.empty())return;auto e=mk_q.front();mk_q.pop_front();
-+ switch(e.first){case 0:DEV_kbd_gen_scancode((Bit32u)e.second);mk_wait=250;break;case 1:mk_wait=e.second;break;case 2:DEV_vga_redraw_area(0,0,mk_w,mk_h);DEV_vga_refresh(1);mk_shot(mk_shots.front().c_str());mk_shots.pop_front();break;
-+ case 3:DEV_mouse_motion((e.second>>8)-100,-((e.second&255)-100),0,mk_btn,0);mk_wait=1;break;case 4:mk_btn=e.second;DEV_mouse_motion(0,0,0,mk_btn,0);mk_wait=2;break;case 5:fflush(NULL);_exit(0);}}
++ switch(e.first){case 0:DEV_kbd_gen_scancode((Bit32u)e.second);mk_wait=mk_keywait;break;case 1:mk_wait=e.second;break;case 2:DEV_vga_redraw_area(0,0,mk_w,mk_h);DEV_vga_refresh(1);mk_shot(mk_shots.front().c_str());mk_shots.pop_front();break;
++ case 3:DEV_mouse_motion((e.second>>8)-100,-((e.second&255)-100),0,mk_btn,0);mk_wait=1;break;case 4:mk_btn=e.second;DEV_mouse_motion(0,0,0,mk_btn,0);mk_wait=2;break;case 6:mk_keywait=e.second;break;case 5:fflush(NULL);_exit(0);}}
  
  class bx_nogui_gui_c : public bx_gui_c {
  public:
-@@ -107,6 +139,7 @@ void bx_nogui_gui_c::specific_init(int argc, char **argv, unsigned headerbar_y)
+@@ -107,6 +141,7 @@ void bx_nogui_gui_c::specific_init(int argc, char **argv, unsigned headerbar_y)
  
  void bx_nogui_gui_c::handle_events(void)
  {
@@ -49,7 +51,7 @@ index a2b215c..fd2112e 100644
  #if BX_SHOW_IPS
    if (ips_update) {
      BX_INFO(("%s", ips_text));
-@@ -227,9 +260,8 @@ bool bx_nogui_gui_c::palette_change(Bit8u index, Bit8u red, Bit8u green, Bit8u b
+@@ -227,9 +262,8 @@ bool bx_nogui_gui_c::palette_change(Bit8u index, Bit8u red, Bit8u green, Bit8u b
  
  void bx_nogui_gui_c::graphics_tile_update(Bit8u *tile, unsigned x0, unsigned y0)
  {
@@ -61,7 +63,7 @@ index a2b215c..fd2112e 100644
  }
  
  
-@@ -255,6 +287,7 @@ void bx_nogui_gui_c::dimension_update(unsigned x, unsigned y, unsigned fheight,
+@@ -255,6 +289,7 @@ void bx_nogui_gui_c::dimension_update(unsigned x, unsigned y, unsigned fheight,
    host_yres = y;
    host_bpp = bpp;
    UNUSED(fwidth);
