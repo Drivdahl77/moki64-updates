@@ -1,3 +1,7 @@
+## 0.82.0-dev - Upstairs
+
+Programs use the memory above the first gigabyte (up to 64), so the memory below stays free for MOKI and the devices. MEM shows both.
+
 ## 0.81.0-dev - LongArm
 
 SSH: work on another computer over an encrypted link (SSH USER@COMPUTER), or run one command there. The first time MOKI shows that computer's key and asks; it is kept in C:\SSH\KNOWN.TXT, in the same form as 0.71.66, and a changed key stops the connection. DELL starts the helper on the Dell. BACKUP copies your folder to Z:\BACKUP\NAME-YEAR-MONTH-DAY. LAG shows the longest pauses in the system. JS runs a JavaScript file with C:\APPS\QJS.APP.

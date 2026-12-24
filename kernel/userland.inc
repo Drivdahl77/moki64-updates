@@ -67,7 +67,15 @@ uint64_t fault_rip=0,fault_addr=0,fault_vector=0;
 uint64_t deadline=0,slice_end=0,next_bg=0;constexpr uint64_t slice_ticks=1;      // 0.65.2: a program that does not answer within 3 seconds is stopped
 constexpr uint64_t P=1,RW=2,US=4,NX=1ull<<63,ADDR=0x000ffffffffff000ull;
 
-uint64_t take_page(){if(cur->owned_n>=cur->owned_cap)return 0;const uint64_t p=zeroed_page();if(!p)return 0;cur->owned[cur->owned_n++]=p;return p;}
+// 0.82.0: a page for a program: from above 1 GiB while there is any, so the memory below stays free for MOKI itself and the devices.
+uint64_t program_page(){
+ const uint64_t p=high_pages.alloc();if(!p)return zeroed_page();
+ uint64_t* t=table_at(p);for(unsigned i=0;i<512;++i)t[i]=0;
+ return p;
+}
+void give_back(uint64_t p){if(!high_pages.free(p))pages.free(p);}
+bool room_for(uint64_t n,uint64_t keep){return high_pages.available>=n||high_pages.available+pages.available>n+keep;}      // keep: pages below 1 GiB that must stay free
+uint64_t take_page(){if(cur->owned_n>=cur->owned_cap)return 0;const uint64_t p=program_page();if(!p)return 0;cur->owned[cur->owned_n++]=p;return p;}
 bool map_page(uint64_t vaddr,uint64_t phys,bool write,bool exec){
  uint64_t* t=table_at(root);
  for(int level=3;level>=1;--level){
@@ -87,7 +95,7 @@ bool lazy_fault(Proc& p,uint64_t addr){
   uint64_t* t=table_at(root);bool there=true;
   for(int level=3;level>=1;--level){const unsigned i=unsigned(v>>(12+9*level))&511;if(!(t[i]&P)){there=false;break;}t=table_at(t[i]&ADDR);}
   if(there&&(t[unsigned(v>>12)&511]&P)){if(v==first)ok=true;continue;}
-  if(pages.available<2048)break;                                // 8 MB always stay for MOKI itself
+  if(!room_for(1,2048))break;                                // 8 MB always stay for MOKI itself
   const uint64_t q=take_page();if(!q||!map_page(v,q,true,false))break;
   if(v==first)ok=true;
  }
@@ -99,7 +107,7 @@ uint64_t efer(){uint32_t lo,hi;asm volatile("rdmsr":"=a"(lo),"=d"(hi):"c"(0xC000
 void release(){
  uint64_t cr3;asm volatile("mov %%cr3,%0":"=r"(cr3));
  uint64_t* top=table_at(cr3&ADDR);top[cur->slot]=0;
- for(unsigned i=0;i<cur->owned_n;++i)if(cur->owned[i])pages.free(cur->owned[i]);
+ for(unsigned i=0;i<cur->owned_n;++i)if(cur->owned[i])give_back(cur->owned[i]);
  cur->owned_n=0;flush_tlb();
  if(cur==&procs[heap_slot]){heap_next=heap_nfree=ofree_n=run_n=0;for(unsigned i=0;i<heap_pages;++i)heap_used[i]=0;}
 }
@@ -205,16 +213,16 @@ uint64_t* pte_of(uint64_t vaddr){
 }
 // Maps one fresh zeroed page at `v`; returns its physical address (0 when there is none to give).
 uint64_t heap_map(uint64_t v,uint32_t& idx){
- if(pages.available<=heap_reserve_pages)return 0;
- const uint64_t p=zeroed_page();if(!p)return 0;
- if(!map_page(v,p,true,false)){pages.free(p);return 0;}
- if(!own_slot(idx)){if(uint64_t* e=pte_of(v))*e=0;asm volatile("invlpg (%0)"::"r"(v):"memory");pages.free(p);return 0;}
+ if(!room_for(1,heap_reserve_pages))return 0;
+ const uint64_t p=program_page();if(!p)return 0;
+ if(!map_page(v,p,true,false)){give_back(p);return 0;}
+ if(!own_slot(idx)){if(uint64_t* e=pte_of(v))*e=0;asm volatile("invlpg (%0)"::"r"(v):"memory");give_back(p);return 0;}
  cur->owned[idx]=p;return p;
 }
 void heap_unmap(uint64_t v,uint32_t idx){
  if(uint64_t* e=pte_of(v))*e=0;
  asm volatile("invlpg (%0)"::"r"(v):"memory");
- if(cur->owned[idx])pages.free(cur->owned[idx]);
+ if(cur->owned[idx])give_back(cur->owned[idx]);
  cur->owned[idx]=0;ofree[ofree_n++]=idx;
 }
 // One page (call 44). Returns its address in the program, or 0. phys (if given) gets the physical address.
@@ -236,7 +244,7 @@ bool heap_free_page(uint64_t vaddr){
 uint64_t run_alloc(uint64_t bytes){
  if(!heap_ok()||run_n>=max_runs)return 0;
  const uint64_t n=(bytes+4095)/4096;if(!n||n>run_pages)return 0;
- if(pages.available<n+heap_reserve_pages)return 0;
+ if(!room_for(n,heap_reserve_pages))return 0;
  uint64_t top=0;for(unsigned i=0;i<run_n;++i){const uint64_t e=runs_[i].first+runs_[i].pages;if(e>top)top=e;}
  if(top+n>run_pages)return 0;
  const uint64_t base=cur->base+run_off;

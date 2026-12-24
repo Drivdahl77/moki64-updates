@@ -278,7 +278,35 @@ void say_path_with_bold_filename(const char* path){
 void number(uint64_t n){char b[24];unsigned i=0;do{b[i++]=char('0'+n%10);n/=10;}while(n);while(i){char c[2]={b[--i],0};say(c);}}
 limine_memmap_entry regions[4096]{};uint64_t region_count=0,total_usable=0,total_reserved=0;
 mokie::Pages pages;
+mokie::HighPages high_pages;
 extern "C" char kernel_end[];
+// Is this physical address in the direct map, for writing? (Asked of the page tables themselves.)
+bool direct_mapped(uint64_t phys,uint64_t off){
+ uint64_t t;asm volatile("mov %%cr3,%0":"=r"(t));const uint64_t v=phys+off;
+ for(int level=3;level>=0;--level){
+  t&=0x000ffffffffff000ull;const uint64_t e=reinterpret_cast<volatile uint64_t*>(t+off)[(v>>(12+9*level))&511];
+  if((e&3)!=3)return false;
+  if(!level||(level<3&&(e&0x80)))return true;
+  t=e;}
+ return true;
+}
+// 0.82.0: memory above 1 GiB, for programs. A region counts only when all of it is in the direct map and keeps what is written.
+void high_memory_init(uint64_t off){
+ uint64_t cr4;asm volatile("mov %%cr4,%0":"=r"(cr4));if(cr4&(1ull<<12)){log("MEMORY: 5-level paging: nothing above 1 GiB is used\n");return;}
+ constexpr uint64_t first=mokie::HighPages::first,limit=mokie::HighPages::limit;
+ for(uint64_t i=0;i<region_count;++i){const auto& e=regions[i];if(e.type!=LIMINE_MEMMAP_USABLE||e.length>UINT64_MAX-e.base)continue;
+  uint64_t a=e.base<first?first:(e.base+4095)&~4095ull,b=(e.base+e.length)&~4095ull;if(b>limit)b=limit;
+  if(b<=a)continue;
+  bool ok=true;for(uint64_t p=a;p<b&&ok;p=(p|0x1fffff)+1)ok=direct_mapped(p,off);      // the map is made of pieces of 2 MiB or more, or whole tables of 4 KiB
+  if(ok)ok=direct_mapped(b-4096,off);
+  const uint64_t probe[3]={a,(a+(b-a)/2)&~4095ull,b-4096};
+  for(unsigned k=0;k<3&&ok;++k){auto x=reinterpret_cast<volatile uint64_t*>(probe[k]+off);const uint64_t mark=0x4d4f4b4936340000ull^probe[k];x[0]=mark;x[511]=~mark;}
+  for(unsigned k=0;k<3&&ok;++k){auto x=reinterpret_cast<volatile uint64_t*>(probe[k]+off);const uint64_t mark=0x4d4f4b4936340000ull^probe[k];if(x[0]!=mark||x[511]!=~mark)ok=false;}
+  if(ok)high_pages.usable(a,b-a);else log("MEMORY: a region above 1 GiB cannot be used; left out\n");
+ }
+ for(uint64_t i=0;i<region_count;++i)if(regions[i].type!=LIMINE_MEMMAP_USABLE)high_pages.reserve(regions[i].base,regions[i].length);
+ log("MEMORY: above 1 GiB, for programs: ");hex(high_pages.managed);log(" pages\n");
+}
 void memory_init(){
  auto m=mm_req.response;region_count=m->entry_count;
  for(uint64_t i=0;i<region_count;++i){regions[i]=*m->entries[i];auto e=regions[i];
@@ -310,6 +338,7 @@ void memory_init(){
   if(!usable||base<0x100000||(base<k->physical_base+size&&base+4096>k->physical_base)||(base<fa-off+fb->pitch*fb->height&&base+4096>fa-off))panic("E027_RESERVED_PAGE");
  }
  log("MEMORY: allocation/free/write/reservation self-tests PASS\n");
+ high_memory_init(off);
 }
 // Poll the q35 i8042; no firmware calls, IRQs or USB stack required.
 bool wait_input(){for(unsigned n=0;n<100000;++n)if(!(in(0x64)&2))return true;return false;}
@@ -493,7 +522,7 @@ void command(char* line){
  else if(equal(line,"MEM")){
  say("UEFI MAP USABLE: ");number(total_usable/1024);say(" KIB\nRESERVED ADDRESS SPACE (INCLUDES MMIO): ");number(total_reserved/1024);say(" KIB\n");
  say("PAGE POOL BELOW 1 GIB: ");number(pages.managed);say(" PAGES\nFREE: ");number(pages.available);say(" PAGES / ");number(pages.available*4);say(" KIB\n");
- say("ALLOCATED: ");number(pages.managed-pages.available);say(" PAGES\n4 KIB PAGES. BOOT AND FIRMWARE MEMORY EXCLUDED.\nSELF-TESTS PASSED. PAGE POOL IS LIMITED TO FIRST 1 GIB.\n");
+ say("ALLOCATED: ");number(pages.managed-pages.available);say(" PAGES\n4 KIB PAGES. BOOT AND FIRMWARE MEMORY EXCLUDED.\nSELF-TESTS PASSED.\nABOVE 1 GIB (FOR PROGRAMS): ");number(high_pages.managed/256);say(" MIB, FREE ");number(high_pages.available/256);say(" MIB\n");
  }else say("UNKNOWN COMMAND. TYPE HELP.\n");
 }
 // Anchor follows console scrolling; redraw never logs or writes storage.

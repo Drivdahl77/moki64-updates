@@ -57,6 +57,8 @@ from the 0.66.90 source and rebuilds what is missing, then goes further.
       OpenSSH's own server (commands, a shell, 5 MB, new keys in the middle, wrong passwords, damaged connections, nonsense). In Bochs: first
       login with its question, a command, a shell, a changed key refused, BACKUP compared file by file, a script. NOT tried: the real Dell.
 
+- [x] 0.82.0-dev: memory above 1 GiB for programs (HighPages in include/pages.hpp). Tested in Bochs with 1 and 2 GB.
+
 ## Reusing finished programs
 The .APP files on `main` are complete programs. Studio, Files and Console did not need it: ours were changed instead.
 The 0.71.66 kernel file (k-0.71.66.0 to .4 joined together) still has all its names: `nm -C` and `objdump -d` show how it answered each call.
