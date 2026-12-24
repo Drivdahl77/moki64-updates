@@ -26,8 +26,8 @@ bool plp_syscall(uint64_t* r){
   dirty=true;r[14]=0;return true;}
  if(n==40){
   using hdax::P;
-  if(P.synth){r[14]=uint64_t(P.volume&127u)<<8;return true;}   // the engine sound is not a song
-  uint64_t v=uint64_t(P.state&3)|(P.held?4u:0u)|(P.finished?8u:0u)|(P.broken?16u:0u)|(uint64_t(P.volume&127u)<<8);
+  if(P.synth){r[14]=(uint64_t(P.volume&127u)<<8)|(exchange.mounted?32u:0u);return true;}   // the engine sound is not a song
+  uint64_t v=uint64_t(P.state&3)|(P.held?4u:0u)|(P.finished?8u:0u)|(P.broken?16u:0u)|(uint64_t(P.volume&127u)<<8)|(exchange.mounted?32u:0u);   // 32: there is a drive in B:
   uint64_t s=hdax::pl_seconds(),l=hdax::pl_length();if(s>0xfffffu)s=0xfffffu;if(l>0xfffffu)l=0xfffffu;
   uint64_t prog=0;
   if(P.held&&P.total_frames){uint64_t pl=hdax::pl_played();if(pl>P.total_frames)pl=P.total_frames;prog=pl*255/P.total_frames;}

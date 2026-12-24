@@ -30,3 +30,7 @@ g++ -std=c++20 -O1 -g -fsanitize=address,undefined -Wno-misleading-indentation -
 ./build/player-gui build/player-shots
 echo "Screenshots (PPM) are in build/player-shots/"
 g++ -std=c++20 -O1 -g -fsanitize=address,undefined -Iinclude tests/wavconv.cpp -o build/wavconv && ./build/wavconv
+# 0.84.2: songs on a thumb drive
+sed -n '/^uint8_t src_window\[/,/^}/p' kernel/hda.inc > build/song_b_part.inc
+python3 tools/mkstick.py build/song-t.img 0.0625 mbr 1
+g++ -std=c++20 -O1 -g -fsanitize=address,undefined -Wall -Wextra -Wno-unused-variable -Iinclude tests/song_b.cpp -o build/song_b && ./build/song_b build/song-t.img

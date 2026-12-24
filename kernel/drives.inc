@@ -74,6 +74,7 @@ void drive_mount(unsigned i){
  else drive_say(name," was plugged in, but MOKI did not find anything on it that it can read. Nothing on it was changed.","");
 }
 void drive_leave(){                                                 // B: is gone
+ if(hdax::P.held&&hdax::P.src.b)hdax::pl_stop();                    // and so is the song that came from it
  drive_b_stick=-1;exchange.mounted=exchange.writable=false;exchange.error="NO DRIVE IN B:.";
  exchange_cwd[0]='B';exchange_cwd[1]=':';exchange_cwd[2]='\\';exchange_cwd[3]=0;exchange_active=false;
  drive_news=(drive_news&~1u)|2u;

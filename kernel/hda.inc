@@ -312,11 +312,35 @@ void cmd_hda_tone(bool headphone,int side){   // side: 0 both ears, 1 left only,
  hsay("DONE. DID YOU HEAR A STEADY HUM FROM THE LAPTOP?\n");
 }
 
-// ---- PLAY (0.59.0): a WAV file from C: or from the Dell (Z:), played as it is read. Esc stops it. ----------
+// ---- PLAY (0.59.0): a WAV file from C:, a thumb drive (B:) or the Dell (Z:), played as it is read. Esc stops it. ----------
 // 8, 16 and 24 bit PCM, mono or stereo (more channels: the first two), at 8000 to 96000 Hz where the sound
 // chip can make the rate. The file is read in pieces while a half-second-sized ring buffer plays.
 namespace hdax{
-struct Src{bool z=false;smb::FileId id{};unsigned cid=0;uint64_t size=0;};
+struct Src{bool z=false;smb::FileId id{};unsigned cid=0;uint64_t size=0;
+ bool b=false;uint32_t first=0,at=0,nth=0;};                                          // 0.84.2: a song on B:, the thumb drive: its first cluster, and the one read last (the nth)
+uint8_t src_window[64*512];uint64_t src_window_at=0;unsigned src_window_n=0;          // the sectors of B: read last (0 of them: none)
+// Reads from a song on B:, wherever in the file.
+bool src_read_b(Src& s,uint64_t off,uint8_t* out,unsigned n){
+ auto& fs=exchange;if(!fs.mounted)return false;
+ const uint32_t bytes=fs.spc*512u;
+ while(n){
+  const uint32_t want=uint32_t(off/bytes);
+  if(!s.at||want<s.nth){s.at=s.first;s.nth=0;}
+  while(s.nth<want){uint32_t next;if(!fs.next(s.at,next)||!next)return false;s.at=next;++s.nth;}
+  if(s.at<2||s.at>=fs.clusters+2)return false;
+  const unsigned in=unsigned(off%bytes),sector=in/512,from=sector&~63u;unsigned count=fs.spc-from;if(count>64)count=64;
+  const uint64_t lba=fs.clba(s.at)+from;
+  if(!src_window_n||src_window_at!=lba){
+   src_window_n=0;
+   if(fs.dev.read_run){if(lba+count>fs.dev.sectors||!fs.dev.read_run(fs.dev.context,lba,count,src_window))return false;}
+   else for(unsigned i=0;i<count;++i)if(!fs.read(lba+i,src_window+i*512))return false;
+   src_window_at=lba;src_window_n=count;
+  }
+  const unsigned at=in-from*512;unsigned k=src_window_n*512-at;if(k>n)k=n;
+  __builtin_memcpy(out,src_window+at,k);out+=k;off+=k;n-=k;
+ }
+ return true;
+}
 bool src_open(const char* arg,Src& s){
  const char d=arg[0]&&arg[1]==':'?char(jfs::fold(arg[0])):0;
  s.z=d=='Z'||(!d&&smbk::z_active&&smbk::up);
@@ -326,16 +350,24 @@ bool src_open(const char* arg,Src& s){
   if(!smbk::cl.create(p,0x00120089u,1,0x40,0,s.id,&s.size)){hsay("COULD NOT OPEN THAT FILE ON Z:.\n");return false;}
   return true;
  }
- if(d&&d!='C'){hsay("ONLY C: AND Z: FILES CAN BE PLAYED.\n");return false;}
+ s.b=d=='B'||(!d&&exchange_active);
+ if(s.b){
+  char full[1024];fat32::Entry e{};s.b=false;
+  if(!exchange.mounted){hsay("THERE IS NO THUMB DRIVE IN B:.\n");return false;}
+  if(!exchange_path(arg,full)||!exchange_exists(full,e)||e.directory||!e.size){hsay("FILE NOT FOUND.\n");return false;}
+  s.b=true;s.first=e.cluster;s.at=s.nth=0;s.size=e.size;src_window_n=0;return true;
+ }
+ if(d&&d!='C'){hsay("ONLY FILES ON C:, B: AND Z: CAN BE PLAYED.\n");return false;}
  const int id=filesystem.resolve(arg);
  if(id<0||filesystem.entries()[id].kind!=1){hsay("FILE NOT FOUND.\n");return false;}
  s.cid=unsigned(id);s.size=filesystem.entries()[id].size;return true;
 }
-void src_close(Src& s){if(s.z)smbk::cl.close(s.id);s.z=false;}
+void src_close(Src& s){if(s.z)smbk::cl.close(s.id);s.z=s.b=false;}
 // Reads exactly n bytes (or fewer at the end of the file). Returns the count, -1 on an error.
 int src_read(Src& s,uint64_t off,uint8_t* out,unsigned n){
  if(off>=s.size)return 0;
  if(n>s.size-off)n=unsigned(s.size-off);
+ if(s.b)return src_read_b(s,off,out,n)?int(n):-1;
  if(!s.z)return filesystem.read_at(s.cid,off,out,n)?int(n):-1;
  unsigned got=0;
  while(got<n){const int r=smbk::cl.read(s.id,off+got,out+got,n-got>65536?65536u:n-got);if(r<=0)return -1;got+=unsigned(r);}

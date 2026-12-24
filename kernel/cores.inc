@@ -190,11 +190,17 @@ void hunt(uint64_t part){                                       // counts the pr
   for(unsigned v=from<3?3:from|1;v<from+hunt_piece;v+=2){bool prime=true;for(unsigned d=3;d*d<=v;d+=2)if(v%d==0){prime=false;break;}n+=prime;}
  found[me]=n;
 }
+volatile uint32_t keep_awake=0;
+void stay_awake(uint64_t){while(keep_awake)asm volatile("pause");}
 void test(){
  for(unsigned k=0;k<count;++k)if(cores[k].proc>=0){say("A PROGRAM IS USING ANOTHER CORE. TRY AGAIN WHEN IT IS DONE.\n");return;}
- say("COUNTING PRIMES ON ONE CORE...\n");
+ say("COUNTING PRIMES ON ONE CORE, TWICE...\n");
  uint64_t s=perf::ticks();hunt(1ull<<32);const uint64_t one=perf::ticks()-s,answer=found[0]+1;
  unsigned parts=1;Core* who[max_cores];for(unsigned k=0;k<count;++k)if(cores[k].alive)who[parts++-1]=&cores[k];
+ // 0.84.2: once more with the other cores awake but doing nothing, as they always were in 0.71.66: a processor often runs one core faster while the others sleep
+ keep_awake=1;for(unsigned p=1;p<parts;++p){Core& c=*who[p-1];c.job=&stay_awake;c.job_arg=0;release(c);}
+ s=perf::ticks();hunt(1ull<<32);const uint64_t one_awake=perf::ticks()-s;keep_awake=0;
+ for(unsigned p=1;p<parts;++p){Core& c=*who[p-1];if(!wait_state(c,Done,1000)){c.alive=0;say("A CORE DID NOT COME BACK. IT IS NOT USED ANY MORE.\n");return;}c.state=Idle;c.job=nullptr;}
  say("AND ON ALL ");userland::say_number(parts);say(" CORES...\n");
  s=perf::ticks();
  for(unsigned p=1;p<parts;++p){Core& c=*who[p-1];c.job=&hunt;c.job_arg=(uint64_t(parts)<<32)|p;release(c);}
@@ -203,8 +209,12 @@ void test(){
  const uint64_t all=perf::ticks()-s;uint64_t sum=1;for(unsigned p=0;p<parts;++p)sum+=found[p];
  if(!ok){say("A CORE DID NOT FINISH. IT IS NOT USED ANY MORE.\n");return;}
  if(sum!=answer){say("THE TWO ANSWERS DIFFER. THAT SHOULD NOT HAPPEN: PLEASE TELL CLAUDE.\n");return;}
- const uint64_t times=all?one*10/all:0;
- userland::say_number(answer);say(" PRIMES BOTH TIMES. ");{const uint64_t per=tsc_per_ms?tsc_per_ms:1000000;userland::say_number(one/per);say(" MS ON ONE CORE, ");userland::say_number(all/per);say(" MS ON ALL. ");}userland::say_number(times/10);say(".");userland::say_number(times%10);say(" TIMES FASTER WITH ALL CORES.\n");
+ const uint64_t per=tsc_per_ms?tsc_per_ms:1000000;
+ const auto line=[&](const char* t,uint64_t v){say(t);userland::say_number(v/per);say(" MS\n");};
+ const auto ratio=[&](uint64_t v){const uint64_t x=all?v*10/all:0;userland::say_number(x/10);say(".");userland::say_number(x%10);};
+ userland::say_number(answer);say(" PRIMES EACH TIME.\n");
+ line("ONE CORE, THE OTHERS ASLEEP:  ",one);line("ONE CORE, THE OTHERS AWAKE:   ",one_awake);line("ALL CORES:                    ",all);
+ ratio(one);say(" TIMES FASTER WITH ALL CORES. (COUNTED THE OLD WAY: ");ratio(one_awake);say(")\n");
 }
 bool command(int argc,char** a){
  if(argc==2&&jfs::same(a[1],"TEST")){test();return true;}

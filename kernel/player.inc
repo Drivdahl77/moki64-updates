@@ -49,6 +49,8 @@ void pl_load(){
  if(pl_is_z()){
   if(!z_mounted())copystr(plw.note,"Z: is not connected. In the Console, type SMB MOUNT Z: to connect to the Dell.",sizeof plw.note);
   else if(!b_list(plw.folder,add))copystr(plw.note,"Could not read that folder on Z:.",sizeof plw.note);
+ }else if(is_b_path(plw.folder)){
+  if(!b_list(plw.folder,add))copystr(plw.note,"There is no thumb drive in B:.",sizeof plw.note);
  }else{
   const int id=filesystem.mounted?filesystem.resolve(plw.folder):-1;
   if(id<0||filesystem.entries()[id].kind!=2)copystr(plw.note,"That folder is not there yet. Make it in Files and put .wav songs in it.",sizeof plw.note);
@@ -208,9 +210,8 @@ void player_open_file(const char* full){
  for(size_t i=0;i<cut;++i)folder[i]=full[i];folder[cut]=0;
  if(cut>3)folder[cut-1]=0;                         // "C:\MUSIC\" -> "C:\MUSIC", but keep "C:\"
  const char d=full[0]&&full[1]==':'?char(jfs::fold(full[0])):0;
- if(d=='B'){copystr(plw.note,"Only songs on C: and Z: can be played. Copy it to C: first (Files).",sizeof plw.note);dirty=true;return;}
- plw.tab=d=='Z'?2:0;                                // the tab only says where the list came from; Up still works
- copystr(plw.root,d=='Z'?"Z:\\":"C:\\",sizeof plw.root);
+  plw.tab=d=='Z'?2:0;                                // the tab only says where the list came from; Up still works
+ copystr(plw.root,d=='Z'?"Z:\\":d=='B'?"B:\\":"C:\\",sizeof plw.root);
  copystr(plw.folder,folder,sizeof plw.folder);
  pl_load();
  int k=-1;

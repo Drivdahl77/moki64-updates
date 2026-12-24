@@ -81,7 +81,9 @@ from the 0.66.90 source and rebuilds what is missing, then goes further.
 - [x] 2026-12-24: 0.84.0 put on `main` after Joe said yes. If it fails: put the 0.83.2 latest.txt back (the commit before it on `main`).
 
 - [x] 0.84.0 runs on Joe's laptop; a real 16 GB thumb drive (FAT32 after formatting in Linux Mint) works. 0.84.1: Eject by right-click (eject_drive in kernel/file_manager.inc).
-- [ ] Ideas: FAT16 and exFAT drives; Player plays from B:.
+- [x] 0.84.1 on the laptop: Eject by right-click works, Flight's engine sounds, CORES TEST 1.9.
+- [x] 0.84.2: Player plays from B: (src_read_b in kernel/hda.inc, tests/song_b.cpp). NOT tried: hearing it (Bochs has no sound chip).
+- [ ] Ideas: FAT16 and exFAT drives.
 
 ## Reusing finished programs
 The .APP files on `main` are complete programs. Studio, Files and Console did not need it: ours were changed instead.

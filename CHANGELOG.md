@@ -1,3 +1,7 @@
+## 0.84.2 - Jukebox
+
+The Player plays songs straight from a thumb drive: it has a fourth tab, Thumb Drive, and a song on B: opened in Files plays too. So does PLAY B:\SONG.WAV. When the drive is ejected or pulled out the song stops. CORES TEST times one core twice, with the others asleep and awake, because 0.71.66 never let them sleep.
+
 ## 0.84.1 - EasyOut
 
 Eject with the mouse: right-click B: in the list on the left of Files, or an empty place in one of its folders. A message says when the drive can be pulled out, or that it did not answer. The messages about which copy of a program was loaded no longer show in the Console.
