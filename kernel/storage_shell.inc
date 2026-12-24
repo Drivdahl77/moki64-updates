@@ -161,7 +161,7 @@ void filesystem_help(const char* topic){
  else if(jfs::same(topic,"REN")||jfs::same(topic,"RENAME"))say("REN SOURCE NEWNAME - RENAME IN THE SOURCE DIRECTORY.\nUSE MOVE TO CHANGE DIRECTORIES.\nREN *.TXT *.BAK PRESERVES STEMS; ALL COLLISIONS CHECKED FIRST.\nOTHER WILDCARD REN FORMS ARE REFUSED WITHOUT CHANGES.\n");
  else if(jfs::same(topic,"WRITE")||jfs::same(topic,"APPEND"))say("WRITE FILE \"TEXT\" REPLACES CONTENTS AFTER CONFIRMING AN OVERWRITE.\nAPPEND FILE \"TEXT\" ADDS TEXT. NO NEWLINE IS ADDED.\nWRITE [FILE] FILENAME \"TEXT\": BOTH FORMS ACCEPTED.\nEMPTY QUOTES SAVE ZERO BYTES; DOUBLE A QUOTE INSIDE QUOTED TEXT.\nUNMATCHED QUOTES REJECTED. WHOLE COMMAND LIMIT: 1023 CHARACTERS.\n");
  else if(jfs::same(topic,"TRUNCATE"))say("TRUNCATE FILE BYTES - SET LENGTH; GROWTH ADDS ZERO BYTES.\nSHRINKING REQUIRES YES CONFIRMATION.\n");
- else if(jfs::same(topic,"FORMAT"))say("FORMAT YES - ONLY FORMATS A COMPLETELY ZERO-FILLED DISK.\nFOR AN EXISTING DISK, CLOSE QEMU AND USE ./reset-disk.sh.\nRESET MAKES A VERIFIED BACKUP BEFORE CREATING A NEW DISK.\n");
+ else if(jfs::same(topic,"FORMAT"))say("FORMAT B: [NAME] - SETS UP THE THUMB DRIVE AS FAT32 AND ERASES EVERYTHING ON IT. IT ASKS FIRST.\nFORMAT YES - (DRIVE C:) ONLY FORMATS A COMPLETELY ZERO-FILLED DISK.\nFOR AN EXISTING DISK, CLOSE QEMU AND USE ./reset-disk.sh.\nRESET MAKES A VERIFIED BACKUP BEFORE CREATING A NEW DISK.\n");
  else if(jfs::same(topic,"FREE"))say("FREE - TOTAL, LIVE, UNDELETE-PROTECTED, METADATA, FALLBACK AND AVAILABLE.\nCOPY-ON-WRITE NEEDS A FREE CONTIGUOUS EXTENT FOR A WHOLE FILE.\nON B:, FREE REPORTS FAT32 DATA CAPACITY ONLY.\n");
  else if(jfs::same(topic,"CHECKDISK"))checkdisk_help();
  else if(jfs::same(topic,"ATTRIB")||jfs::same(topic,"ATTR"))attribx::attrib_help();
@@ -346,6 +346,7 @@ bool storage_command(int argc,char** a){
  if(jfs::same(cmd,"SHUTDOWN")||jfs::same(cmd,"REBOOT")){const bool reboot=jfs::same(cmd,"REBOOT");if(argc!=1){say(reboot?"USE REBOOT.\n":"USE SHUTDOWN.\n");return true;}history_save();if(history_dirty&&filesystem.mounted){say("HISTORY FLUSH FAILED. SYSTEM LEFT RUNNING.\n");return true;}if(data_present()&&!data_flush()){say("FLUSH FAILED. SYSTEM LEFT RUNNING.\n");return true;}
   if(reboot){say("DISK FLUSHED. RESTARTING.\n");power_reboot();say("COULD NOT RESTART. HOLD THE POWER BUTTON FOR 5 SECONDS.\n");return true;}
   say("DISK FLUSHED. POWERING OFF.\n");power_off();say("COULD NOT POWER OFF. IT IS SAFE TO HOLD THE POWER BUTTON FOR 5 SECONDS.\n");return true;}
+ if(jfs::same(cmd,"FORMAT")&&argc>=2&&jfs::same(a[1],"B:"))return false;                                              // the thumb drive: net_commands.inc
  if(jfs::same(cmd,"FORMAT")){if(argc!=2||!jfs::same(a[1],"YES")){filesystem_help("FORMAT");return true;}if(!data_present()){say("NO SUPPORTED DATA DISK.\n");return true;}if(confirm("FORMAT BLANK DATA DISK?")){if(fs.format_blank(data_device()))say("JOEFS 64 FORMATTED WITH DEFAULT FOLDERS.\n");else storage_error();}return true;}
  bool recognized=false;const char* names[]={"DIR","LS","CD","CHDIR","PWD","MD","MKDIR","RD","RMDIR","TYPE","COPY","MOVE","REN","RENAME","DELETE","UNDELETE","RETENTION","FREE","GROW","TOUCH","WRITE","APPEND","TRUNCATE","CHECKDISK","ATTRIB","ATTR","SPARE"};
  for(auto name:names)if(jfs::same(cmd,name))recognized=true;if(!recognized)return false;

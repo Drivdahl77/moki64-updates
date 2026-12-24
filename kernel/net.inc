@@ -15,7 +15,7 @@ void pci_write(uint8_t bus,uint8_t dev,uint8_t fn,uint8_t off,uint32_t v){
  out32(0xcfc,v);
 }
 #include "tls.inc"
-void cmd_eject();                      // drives.inc
+void cmd_format_b(const char*);void cmd_eject();                      // drives.inc
 #include "net_commands.inc"
 void pci_scan(){
  pci_count=0;

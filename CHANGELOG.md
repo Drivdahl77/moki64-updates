@@ -1,6 +1,8 @@
 ## 0.84.2 - Jukebox
 
-The Player plays songs straight from a thumb drive: it has a fourth tab, Thumb Drive, and a song on B: opened in Files plays too. So does PLAY B:\SONG.WAV. When the drive is ejected or pulled out the song stops. CORES TEST times one core twice, with the others asleep and awake, because 0.71.66 never let them sleep.
+The Player plays songs straight from a thumb drive: it has a fourth tab, Thumb Drive, and a song on B: opened in Files plays too. So does PLAY B:\SONG.WAV. When the drive is ejected or pulled out the song stops. Thumb drives can be formatted (FAT32): right-click B: in Files and choose Format, or press Format in the message about a drive MOKI cannot use, or type FORMAT B: NAME. It names the drive, warns that everything is erased and only starts with the button (or YES). Pressing Return does not start it.
+
+CORES TEST times one core twice, with the others asleep and awake, because 0.71.66 never let them sleep.
 
 ## 0.84.1 - EasyOut
 

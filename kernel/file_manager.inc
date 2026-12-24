@@ -37,7 +37,7 @@ void paint_file_icon(int x,int y,const Item& item){
  }
 }
 
-enum class FileDialog { None, Details, Rename,NewFolder, Copy, Delete, Move, Undelete };
+enum class FileDialog { None, Details, Rename,NewFolder, Copy, Delete, Move, Undelete, DriveNote, Format, Formatting };
 FileDialog file_dialog=FileDialog::None;
 bool file_menu=false,menu_on_item=false;
 int file_menu_x=0,file_menu_y=0,file_menu_choice=0;
@@ -45,7 +45,7 @@ constexpr int context_width=168,context_row=28;
 // 0.76.0: Copy and Move (cut) put the marked items aside, Paste puts them in the folder on show; Delete asks which way; Undelete lists what can come back
 enum FileAction{FA_OPEN,FA_RENAME,FA_COPY,FA_MOVE,FA_DELETE,FA_COPYPATH,FA_PROPERTIES,FA_ITEM_COUNT};
 const char* file_actions[]={"Open","Rename","Copy","Move","Delete","Copy path","Properties"};
-const char* blank_actions[]={"Refresh","Paste","Undelete...","Eject B:"};
+const char* blank_actions[]={"Refresh","Paste","Undelete...","Eject B:","Format B:..."};
 uint64_t fm_marks[4]{};                                         // the items marked in the Files window (bits)
 constexpr unsigned fm_clip_max=64;char fm_clip_path[fm_clip_max][512];unsigned fm_clip_n=0;bool fm_clip_cut=false;
 struct FmPick{char path[512];bool dir;};FmPick fm_pick[256];unsigned fm_pick_n=0;    // what a Delete box is about
@@ -158,22 +158,46 @@ bool contents_hit(const Window& w);
 bool tree_hit(const Window& w){return hit(w.x+6,w.y+rows_y,sidebar-26,visible_rows()*row_height);}
 
 bool action_enabled(int action){
- if(!menu_on_item)return action==0||(action==1&&fm_clip_n>0)||(action==2&&!drive_b&&!drive_z&&filesystem.mounted&&!filesystem.failed)||(action==3&&drive_b&&drive_can_eject());
+ if(!menu_on_item)return action==0||(action==1&&fm_clip_n>0)||(action==2&&!drive_b&&!drive_z&&filesystem.mounted&&!filesystem.failed)||((action==3||action==4)&&drive_b&&drive_can_eject());
  if(action==FA_OPEN||action==FA_PROPERTIES||action==FA_COPYPATH)return true;
  if(drive_z)return z_mounted();   // 0.62.3: on Z: files can be copied, renamed (moved) and deleted
  if(drive_b)return exchange.mounted&&exchange.writable;   // 0.27.0: B: can be changed too
  if(!filesystem.mounted||filesystem.failed)return false;
  return true;
 }
-int context_count(){return menu_on_item?int(FA_ITEM_COUNT):drive_b&&drive_can_eject()?4:3;}
+int context_count(){return menu_on_item?int(FA_ITEM_COUNT):drive_b&&drive_can_eject()?5:3;}
 void dismiss_file_menu(){file_menu=false;dirty=true;}
 
+void close_file_dialog();void home_target(char*,unsigned);
 // 0.84.1: Eject, with the mouse: a right-click on B: in the list on the left, or on an empty place in one of its folders.
 void eject_drive(){
  if(!drive_can_eject())return;
  if(drive_eject())show_dialog("Thumb drive","Everything is written. You can pull the drive out now.");
  else show_dialog("Thumb drive","The drive did not answer. Wait a moment and try Eject again. Do not pull it out yet.");
  dirty=true;
+}
+// 0.84.2: formatting a thumb drive. First a box that says what will be lost, with room for a name; then one that shows how far it is.
+void format_ask(){
+ const int i=format_pick();if(i<0){show_dialog("Thumb drive","There is no thumb drive to format.");return;}
+ char name[64],body[600];format_name(i,name,sizeof name);copystr(format_asked,name,sizeof format_asked);
+ copystr(body,"Format this drive for MOKI?\n",sizeof body);append(body,sizeof body,name);
+ append(body,sizeof body,"\nThis ERASES EVERYTHING on it, and it cannot be undone.\nThe drive's new name (up to 11 letters):");
+ show_dialog("Format",body);file_dialog=FileDialog::Format;copystr(operation_name,"MOKI",sizeof operation_name);operation_length=4;
+ auto& w=windows[1];if(!w.max){w.h+=60;fit(w);}
+}
+void format_text(){char t[120]="Formatting. Do not pull the drive out.\n";number_line(t,sizeof t,"",format_job.percent(),"% done");copystr(message,t,sizeof message);dirty=true;}
+void format_go(){
+ if(!format_begin(operation_name)){show_dialog("Format",format_job.error);file_dialog=FileDialog::Details;return;}
+ show_dialog("Format","");file_dialog=FileDialog::Formatting;format_text();
+ if(windows[0].open){if(path[0]=='B'){char h[80];home_target(h,sizeof h);navigate(h);}refresh();}
+ focus_window(1);
+}
+void format_tick(){                                                 // from the desktop loop: about a megabyte each time
+ if(file_dialog!=FileDialog::Formatting)return;
+ if(format_step()){format_text();return;}
+ if(format_job.done){close_file_dialog();return;}                    // B: opens by itself
+ char t[200];copystr(t,"The drive was not formatted.\n",sizeof t);append(t,sizeof t,format_job.error);
+ show_dialog("Format",t);file_dialog=FileDialog::Details;
 }
 bool tree_row_b(int visible_row);                                    // navigator.inc
 bool drive_context();                                              // context_actions.inc
@@ -409,7 +433,7 @@ void perform_file_operation(){
 void choose_file_action(int action){
  dismiss_file_menu();
  if(!action_enabled(action))return;
- if(!menu_on_item){if(action==0)refresh();else if(action==1)fm_paste();else if(action==3)eject_drive();else fm_undelete_list();return;}
+ if(!menu_on_item){if(action==0)refresh();else if(action==1)fm_paste();else if(action==3)eject_drive();else if(action==4)format_ask();else fm_undelete_list();return;}
  if(action==FA_OPEN){open_item();return;}
  const auto& item=items[selected];
  if(action==FA_PROPERTIES){properties(item);return;}
@@ -446,7 +470,7 @@ void file_menu_key(char c){
  dirty=true;
 }
 bool file_dialog_input(){
- return file_dialog==FileDialog::Rename||file_dialog==FileDialog::Copy||file_dialog==FileDialog::Move;
+ return file_dialog==FileDialog::Rename||file_dialog==FileDialog::Copy||file_dialog==FileDialog::Move||file_dialog==FileDialog::Format;
 }
 void paint_file_dialog(Window& w){
  int buttons=w.y+w.h-38;
@@ -464,6 +488,9 @@ void paint_file_dialog(Window& w){
   button(w.x+w.w-190,buttons,84,"Restore");button(w.x+w.w-96,buttons,84,"Close");return;
  }
  if(file_dialog==FileDialog::Delete&&fm_can_keep()){button(w.x+w.w-280,buttons,76,"Cancel");button(w.x+w.w-194,buttons,96,"Forever");button(w.x+w.w-88,buttons,76,"Delete");return;}
+ if(file_dialog==FileDialog::Formatting)return;
+ if(file_dialog==FileDialog::DriveNote){button(w.x+w.w-196,buttons,102,"Format...");button(w.x+w.w-84,buttons,72,"Close");return;}
+ if(file_dialog==FileDialog::Format){button(w.x+w.w-188,buttons,84,"Cancel");button(w.x+w.w-94,buttons,84,"Format");return;}
  if(file_dialog==FileDialog::Details)button(w.x+w.w-84,buttons,72,"Close");
  else{
   button(w.x+w.w-170,buttons,76,"Cancel");
@@ -473,6 +500,7 @@ void paint_file_dialog(Window& w){
 void file_dialog_click(){
  auto& w=windows[1];
  int y=w.y+w.h-38;
+ if(file_dialog==FileDialog::Formatting)return;                      // it is over when it is over
  if(hit(w.x+w.w-36,w.y,36,30)){close_file_dialog();return;}   // the title bar's close button
  if(file_dialog==FileDialog::Undelete){
   if(hit(w.x+w.w-190,y,84,30)){fm_undelete_do();return;}
@@ -480,10 +508,13 @@ void file_dialog_click(){
   const int i=(pointer_y-w.y-100)/24;if(pointer_y>=w.y+100&&i<undel_n&&pointer_y<y&&hit(w.x+12,w.y+100,w.w-24,undel_n*24))undel_sel=i;return;}
  if(file_dialog==FileDialog::Delete&&fm_can_keep()){
   if(hit(w.x+w.w-280,y,76,30))close_file_dialog();else if(hit(w.x+w.w-194,y,96,30))fm_delete_run(true);else if(hit(w.x+w.w-88,y,76,30))fm_delete_run(false);return;}
+ if(file_dialog==FileDialog::DriveNote){if(hit(w.x+w.w-196,y,102,30))format_ask();else if(hit(w.x+w.w-84,y,72,30))close_file_dialog();return;}
+ if(file_dialog==FileDialog::Format){if(hit(w.x+w.w-188,y,84,30))close_file_dialog();else if(hit(w.x+w.w-94,y,84,30))format_go();return;}
  if(file_dialog!=FileDialog::Details&&hit(w.x+w.w-170,y,76,30)){close_file_dialog();return;}
  if(hit(w.x+w.w-84,y,72,30))perform_file_operation();
 }
 void file_dialog_key(char c){
+ if(file_dialog==FileDialog::Formatting)return;
  if(c==27){close_file_dialog();return;}
  // Delete requires the labeled button or Y; Return never confirms removal.
  if(file_dialog==FileDialog::Delete){
@@ -492,10 +523,12 @@ void file_dialog_key(char c){
   if((c=='f'||c=='F')&&fm_can_keep()){fm_delete_run(true);return;}
  }
  if(file_dialog==FileDialog::Undelete&&(c==1||c==2)){undel_sel=c==1?(undel_sel?undel_sel-1:0):(undel_sel+1<undel_n?undel_sel+1:undel_sel);dirty=true;return;}
+ if(c=='\n'&&file_dialog==FileDialog::Format)return;                // only the button formats, never Return
+ if(c=='\n'&&file_dialog==FileDialog::DriveNote){close_file_dialog();return;}
  if(c=='\n'&&file_dialog!=FileDialog::Delete){perform_file_operation();return;}
  if(file_dialog_input()){
   if(c==8&&operation_length)operation_name[--operation_length]=0;
-  else if(c>=32&&c<=126&&c!='/'&&operation_length+1<sizeof operation_name){
+  else if(c>=32&&c<=126&&c!='/'&&operation_length+1<(file_dialog==FileDialog::Format?12:sizeof operation_name)){
    operation_name[operation_length++]=c;
    operation_name[operation_length]=0;
   }

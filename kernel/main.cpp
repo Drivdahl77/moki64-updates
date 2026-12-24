@@ -7,6 +7,7 @@
 #include "joefs64.hpp"
 #include "ata.hpp"
 #include "fat32.hpp"
+#include "fat32_format.hpp"
 #include "pattern.hpp"
 #include "partitions.hpp"
 #include "update.hpp"

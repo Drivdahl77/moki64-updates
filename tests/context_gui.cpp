@@ -114,6 +114,7 @@ const char* const navigator_title="Files";
 void studio_right_click(){}
 inline void navigate(const char*){}
 inline void eject_drive(){}
+inline void format_ask(){}
 #include "../kernel/context_actions.inc"
 bool web_context(const Window&){return false;}   // the Browser has its own test (tests/web_gui.cpp)
 void web_context_run(int){}

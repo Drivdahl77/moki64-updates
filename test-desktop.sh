@@ -34,3 +34,6 @@ g++ -std=c++20 -O1 -g -fsanitize=address,undefined -Iinclude tests/wavconv.cpp -
 sed -n '/^uint8_t src_window\[/,/^}/p' kernel/hda.inc > build/song_b_part.inc
 python3 tools/mkstick.py build/song-t.img 0.0625 mbr 1
 g++ -std=c++20 -O1 -g -fsanitize=address,undefined -Wall -Wextra -Wno-unused-variable -Iinclude tests/song_b.cpp -o build/song_b && ./build/song_b build/song-t.img
+# 0.84.2: formatting a drive, small and large (the image is sparse)
+g++ -std=c++20 -O1 -g -fsanitize=address,undefined -Wall -Wextra -Iinclude tests/fat32_format.cpp -o build/fat32-format
+for m in 50 256 1024 15000 60000; do rm -f build/ff.img; truncate -s ${m}M build/ff.img; ./build/fat32-format build/ff.img; python3 tests/fat32_check.py build/ff.img | tail -1; done

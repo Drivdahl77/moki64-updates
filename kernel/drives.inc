@@ -2,7 +2,7 @@
 // makes that drive B:, and tells the desktop (which opens it in Files). One drive is B: at a time; a second one waits until the first is gone.
 int drive_b_stick=-1;                                             // which of usbx::sticks is B:; -1: none (B: may still be the exchange disk)
 struct StickPart{usbx::Stick* s=nullptr;uint64_t from=0,sectors=0;};StickPart stick_part;
-// What the desktop has to do: 1 show B:, 2 B: is gone, 4 show drive_note, 8 B: is there but no window has to open.
+// What the desktop has to do: 1 show B:, 2 B: is gone, 4 show drive_note (16: and offer to format it), 8 B: is there but no window has to open.
 unsigned drive_news=0;char drive_note[400]={};
 bool part_read(void* p,uint64_t n,void* b){auto& t=*static_cast<StickPart*>(p);return n<t.sectors&&usbx::stick_read(t.s,t.from+n,b);}
 bool part_write(void* p,uint64_t n,const void* b){auto& t=*static_cast<StickPart*>(p);return n<t.sectors&&usbx::stick_write(t.s,t.from+n,b);}
@@ -28,6 +28,49 @@ bool part_mount(usbx::Stick& s,uint64_t from,uint64_t sectors){
 void drive_say(const char* a,const char* b,const char* c){
  unsigned n=0;const char* const all[3]={a,b,c};for(const char* t:all)for(;*t&&n+1<sizeof drive_note;++t)drive_note[n++]=*t;drive_note[n]=0;
  log("DRIVE: ");log(drive_note);log("\n");drive_news|=4;
+}
+// ---- setting a drive up as FAT32 (include/fat32_format.hpp) ----
+fat32::Formatter format_job;int format_stick=-1;
+// Which drive would be formatted: the one in B:, or else one that MOKI could not use.
+int format_pick(){
+ if(drive_b_stick>=0)return drive_b_stick;
+ for(unsigned i=0;i<usbx::sticks_n;++i){const auto& s=usbx::sticks[i];if(s.used&&s.ready&&s.sectors)return int(i);}
+ return -1;
+}
+// "SanDisk Cruzer (16 GB)"
+void format_name(int i,char* out,unsigned cap){
+ const auto& s=usbx::sticks[i];unsigned n=0;const auto add=[&](const char* t){for(;*t&&n+1<cap;++t)out[n++]=*t;};
+ add(s.name[0]&&s.name[0]!='-'?s.name:"Thumb drive");add(" (");
+ const uint64_t mb=(s.sectors*512+500000)/1000000;uint64_t v=mb<1000?mb:(mb+500)/1000;char t[24];unsigned k=0;do{t[k++]=char('0'+v%10);v/=10;}while(v);while(k&&n+1<cap)out[n++]=t[--k];
+ add(mb<1000?" MB)":" GB)");out[n]=0;
+}
+void drive_leave();
+char format_asked[64]={};                                           // the drive the person said yes to: no other one is touched
+bool format_begin(const char* label){
+ const int i=format_pick();if(i<0){format_job.error="There is no thumb drive.";return false;}
+ char now[64];format_name(i,now,sizeof now);if(!jfs::same(now,format_asked)){format_job.error="That is a different drive now. Nothing was changed.";return false;}
+ auto& s=usbx::sticks[i];if(s.locked){format_job.error="The drive is write protected.";return false;}
+ if(drive_b_stick>=0)drive_leave();
+ drive_news&=2u;s.told=true;stick_part={&s,0,s.sectors};
+ const fat32::Device dev{&stick_part,s.sectors,part_read,part_write,part_flush,part_read_run,part_write_run};
+ const uint32_t id=uint32_t(perf::ticks())^uint32_t(perf::ticks()>>20);
+ if(!format_job.begin(dev,label,id,fat_stamp())){s.told=false;return false;}
+ format_stick=i;log("DRIVE: formatting\n");return true;
+}
+// One step. When it is done the drive is looked at as if it had just been plugged in.
+bool format_step(){
+ if(format_job.step())return true;
+ log(format_job.done?"DRIVE: formatted\n":"DRIVE: formatting stopped\n");
+ if(format_stick>=0){auto& s=usbx::sticks[format_stick];if(s.used&&s.ready){usbx::stick_forget(format_stick);s.early=false;s.told=!format_job.done;}}
+ format_stick=-1;return false;
+}
+void cmd_format_b(const char* label){                                // FORMAT B: [NAME]
+ const int i=format_pick();if(i<0){say("THERE IS NO THUMB DRIVE.\n");return;}
+ char n[64];format_name(i,n,sizeof n);jfs::copy(format_asked,n,sizeof n);say("THIS ERASES EVERYTHING ON ");say(n);say(".\n");
+ if(!confirm("FORMAT IT?"))return;
+ if(!format_begin(label)){say(format_job.error);say("\n");return;}
+ say("FORMATTING...\n");while(format_step());
+ say(format_job.done?"DONE.\n":format_job.error);if(!format_job.done)say("\n");
 }
 void drive_mount(unsigned i){
  usbx::Stick& s=usbx::sticks[i];s.told=true;
@@ -72,6 +115,7 @@ void drive_mount(unsigned i){
  else if(seen&(1u<<2))drive_say(name," was plugged in. It is set up as FAT16, an older kind. MOKI uses FAT32 drives. Nothing on it was changed.","");
  else if(why)drive_say(name," was plugged in, but there is something wrong with how it is set up. Nothing on it was changed. ",why);
  else drive_say(name," was plugged in, but MOKI did not find anything on it that it can read. Nothing on it was changed.","");
+ if(!s.locked)drive_news|=16;
 }
 void drive_leave(){                                                 // B: is gone
  if(hdax::P.held&&hdax::P.src.b)hdax::pl_stop();                    // and so is the song that came from it
@@ -82,7 +126,7 @@ void drive_leave(){                                                 // B: is gon
 void drive_gone(unsigned i){if(int(i)==drive_b_stick){log("DRIVE: B: was pulled out\n");drive_leave();}}
 void drives_tick(){
  usbx::stick_gone_hook=&drive_gone;
- if(exchange.mounted||usbx::stick_busy)return;
+ if(exchange.mounted||usbx::stick_busy||format_job.running)return;
  for(unsigned i=0;i<usbx::sticks_n;++i){auto& s=usbx::sticks[i];if(s.used&&s.ready&&!s.told){drive_mount(i);return;}}
 }
 // EJECT: everything is written, and the drive is told.

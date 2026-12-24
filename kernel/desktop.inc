@@ -246,6 +246,7 @@ bool logout_pending=false;
 // 0.84.0: a thumb drive was plugged in or pulled out (kernel/drives.inc).
 bool sv_on();
 void drive_tick(){
+ format_tick();
  if(!drive_news)return;
  if(drive_news&2){                                                  // gone: Files does not stay in it
   drive_news&=~2u;cancel_address();if(file_menu)file_menu=false;
@@ -255,7 +256,7 @@ void drive_tick(){
  if(drive_news&8){drive_news&=~8u;if(windows[0].open)refresh();dirty=true;}     // it was there when MOKI started: no window opens by itself
  if(!drive_news||menu||file_menu||file_dialog!=FileDialog::None||drag>=0||sv_on()||pointer_buttons)return;      // not in the middle of something
  if(drive_news&1){drive_news&=~1u;cancel_address();launch(0);navigate("B:\\");dirty=true;return;}
- if(drive_news&4){drive_news&=~4u;show_dialog("Thumb drive",drive_note);dirty=true;}
+ if(drive_news&4){drive_news&=~4u;show_dialog("Thumb drive",drive_note);if(drive_news&16){drive_news&=~16u;file_dialog=FileDialog::DriveNote;auto& w=windows[1];if(!w.max){w.h+=50;fit(w);}}dirty=true;}
 }
 // 0.66.51: Log Out. Every window is closed the way its X button closes it; a program with unsaved work asks, and then the log out waits.
 void desktop_logout(){
