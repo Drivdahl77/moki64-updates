@@ -377,11 +377,11 @@ void background_starved(){if(smp::ready()){if(!running)smp::tick();return;}if(an
 void run(const uint8_t* image,size_t size,uint64_t arg,const char* word=nullptr,unsigned seconds=3){
  select(0);
  if(!load(image,size))return;
- if(word){char* m=reinterpret_cast<char*>(cur->mail_addr)+0x800;unsigned i=0;for(;word[i]&&i<511;++i)m[i]=word[i];m[i]=0;}
+ if(word){cur->extra_allowed=perm::Files;char* m=reinterpret_cast<char*>(cur->mail_addr)+0x800;unsigned i=0;for(;word[i]&&i<511;++i)m[i]=word[i];m[i]=0;}
  cur->exit_code=0;deadline=timer_ticks+seconds*100;running=true;
  const uint64_t result=user_enter(cur->entry_point,cur->stack_top,arg,&cur->ctx);
  running=false;
- unload();
+ cur->extra_allowed=0;unload();
  if(result==0){say("PROGRAM FINISHED. IT RETURNED ");say_number(cur->exit_code);say(".\n");}
  else if(fault_vector==0x20){say("THE PROGRAM RAN FOR OVER ");say_number(seconds);say(" SECONDS AND THE TIMER STOPPED IT. THE SYSTEM IS FINE.\n");}
  else{say("THE PROGRAM CRASHED AND WAS STOPPED. THE SYSTEM IS FINE. (PROCESSOR EXCEPTION ");say_number(fault_vector);say(" AT ");
@@ -442,6 +442,7 @@ bool tasks_command(int argc,char** a){
  return true;
 }
 // JS FILE.JS (0.81.0): runs a JavaScript file with C:\\APPS\\QJS.APP.
+namespace gui{bool progfs_syscall(uint64_t*);}
 bool js_command(int argc,char** a){
  if(argc!=2){say("USE JS FILE.JS (RUNS A JAVASCRIPT FILE).\n");return true;}
  if(!filesystem.mounted){say("DRIVE C IS NOT MOUNTED.\n");return true;}
@@ -449,7 +450,8 @@ bool js_command(int argc,char** a){
  static char path[512];if(!filesystem.path(unsigned(id),path,sizeof path)){say("CANNOT WORK OUT THAT FILE'S PATH.\n");return true;}
  size_t size=0;const uint8_t* image=userland::file_image("C:\\APPS\\QJS.APP",size);
  if(!image){say("THAT NEEDS C:\\APPS\\QJS.APP..\n");return true;}
- userland::run(image,size,0,path,30);return true;
+ auto& p=userland::procs[0];const auto before=p.gui_call;p.gui_call=gui::progfs_syscall;           // it may use files, but not draw
+ userland::run(image,size,3,path,30);p.gui_call=before;return true;
 }
 // APP TEST [0-4]   OR   APP BG START: run the built-in test program. APP C:\PATH\FILE.APP [number]: run a program file from drive C:.
 bool app_command(int argc,char** a){

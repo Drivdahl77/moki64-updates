@@ -53,6 +53,10 @@ from the 0.66.90 source and rebuilds what is missing, then goes further.
       had TLS 1.3 only. `./test-tls13.sh` runs it against OpenSSL: every cipher, curve and kind of certificate, key updates, bad certificates,
       1200 damaged connections with FLIPS=1200. In Bochs: sites that accept only 1.3. NOT yet tried: real web sites from MOKI.
 
+- [x] 0.81.0-dev: SSH (include/ssh2.hpp, include/ed25519.hpp, kernel/ssh.inc), DELL, BACKUP, LAG, JS. `./test-ssh2.sh` runs the client against
+      OpenSSH's own server (commands, a shell, 5 MB, new keys in the middle, wrong passwords, damaged connections, nonsense). In Bochs: first
+      login with its question, a command, a shell, a changed key refused, BACKUP compared file by file, a script. NOT tried: the real Dell.
+
 ## Reusing finished programs
 The .APP files on `main` are complete programs. Studio, Files and Console did not need it: ours were changed instead.
 The 0.71.66 kernel file (k-0.71.66.0 to .4 joined together) still has all its names: `nm -C` and `objdump -d` show how it answered each call.
@@ -60,8 +64,6 @@ They can be used but not changed; what Joe wants changed later has to be rewritt
 
 ## To do (what 0.71.66 has and this does not)
 - [ ] A small C library for programs of our own (SSE and big programs work now)
-- [ ] SSH client (0.71.66: curve25519-sha256, chacha20-poly1305@openssh.com, ssh-ed25519 host keys, password; known computers in C:\\SSH\\KNOWN.TXT);
-      DELL (starts the helper on the Dell, over SSH); BACKUP (your folder to Z:); LAG; JS
 - [ ] Browser: a rewrite only if Joe wants it changed
 - [ ] Moki Flight: later a rewrite, needed for Level 3 (Dallas)
 

@@ -1,7 +1,7 @@
 // SSH, DELL and BACKUP (0.81.0). The protocol is include/ssh2.hpp; this is the network under it and the Console in front of it.
 // Computers that were trusted before are in C:\SSH\KNOWN.TXT, a line each: the name as it was typed, and the SHA-256 of the computer's key.
 // Passwords are never kept.
-namespace gui{void wc_back();bool local_now(clk::Civil&);}
+namespace gui{void wc_back();void wc_size(unsigned&,unsigned&);bool local_now(clk::Civil&);}
 namespace sshk{
 ssh2::Client cl;
 tcp_pcb* pcb=nullptr;bool connected=false,lost=false;pbuf* in=nullptr;uint32_t in_at=0;char host[128];
@@ -158,7 +158,7 @@ void run(const char* user,const char* name,const char* command){
     cl.login(who,word);ssh2::wipe(word,sizeof word);
     if(until(ssh2::Client::Ready)){
      if(!command)say("LOGGED IN. ESC ENDS THE SESSION.\n");
-     const unsigned across=wc_capture?80:cols;screen_start();cl.run(command,across<20?80:across,25);talk(!command);}}
+     unsigned across=cols,down=rows;if(wc_capture)gui::wc_size(across,down);if(across<20)across=80;if(down<5)down=25;screen_start();cl.run(command,across,down);talk(!command);}}
   }
  }
  if(cl.step_!=ssh2::Client::Ended){cl.hang_up();pump();}
