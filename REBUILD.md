@@ -28,7 +28,6 @@ from the 0.66.90 source and rebuilds what is missing, then goes further.
 
 - [x] 0.74.0-dev: Moki Flight and Hearts run from their finished files (Joe's idea; apps/finished). Flown in Bochs: take-off, steering with held
       keys, the pilot's file is kept after a restart. A busy program's window keeps its last picture. Stray interrupts no longer stop a program.
-      Missing: Flight's engine sound (call 108: pitch, loudness, noise; the 0.71.66 kernel shows how, see hdax::synth there).
 
 - [x] 0.75.0-dev: the finished 0.71.66 Browser runs (pages, JavaScript, fetch). Memory is given to a program page by page when it first touches it
       (userland::lazy_fault), so programs may be over 256 MB. Secure pages without a helper: BearSSL, TLS 1.2 only, Mozilla's authorities (kernel/tls.inc).
@@ -41,6 +40,11 @@ from the 0.66.90 source and rebuilds what is missing, then goes further.
 - [x] 0.77.0-dev: push-in buttons for every program (call 18) and a person's own song folder (call 83 with 1). With these our Studio source does
       what the finished 0.71.66 Studio does (compared call by call). Tested in Bochs; no sound card there, so playing and recording were not tried.
 
+- [x] 0.78.0-dev: Flight's engine sound (include/synth.hpp, worked out from the 0.71.66 kernel; kernel/hda.inc plays it, game_sound() in game.inc
+      starts and stops it) and UPDATE straight from GitHub, UPDATE ALL. Tested: the sound maker on the host; the updater in Bochs against a
+      pretend update page (damaged file refused; program installed, old copy kept, restarted). NOT tried: the sound on a real sound chip,
+      UPDATE ALL replacing a kernel on a real drive (Bochs has neither), the real GitHub from MOKI.
+
 ## Reusing finished programs
 The .APP files on `main` are complete programs. Studio, Files and Console did not need it: ours were changed instead.
 The 0.71.66 kernel file (k-0.71.66.0 to .4 joined together) still has all its names: `nm -C` and `objdump -d` show how it answered each call.
@@ -48,10 +52,9 @@ They can be used but not changed; what Joe wants changed later has to be rewritt
 
 ## To do (what 0.71.66 has and this does not)
 - [ ] A small C library for programs of our own (SSE and big programs work now)
-- [ ] UPDATE INSTALL / UPDATE KERNEL from GitHub
 - [ ] TLS 1.3; SSH client; DELL command; Wi-Fi watchdog
 - [ ] Browser: a second window; a rewrite only if Joe wants it changed
-- [ ] Moki Flight: engine sound; later a rewrite, needed for Level 3 (Dallas)
+- [ ] Moki Flight: later a rewrite, needed for Level 3 (Dallas)
 
 The network card, secure test servers and a faster clock in Bochs: NET=1, IPS=600000000 (tools/bochs/run.sh).
 The mouse in Bochs moves half as far as `move` says. The test image's second account trick: ACCOUNT ADD in one run, then boot that run's data.img.

@@ -219,14 +219,14 @@ void cmd_fetch(const char* address,const char* file){
  }
  say("TOO MANY REDIRECTS.\n");
 }
-// ---- UPDATE (0.66.88): is there a newer MOKI 64? UPDATE asks the Dell (the update helper), which fetches the
-// small list latest.txt from the public GitHub page. UPDATE GET also downloads what the list names, checks every
+// ---- UPDATE (0.66.88): is there a newer MOKI 64? UPDATE asks for the small list latest.txt on the public GitHub page: straight from
+// GitHub over a secure connection (0.78.0), and when that does not work, by way of the Dell (the update helper). UPDATE GET also downloads what the list names, checks every
 // piece (size and CRC-32), and saves it in C:\UPDATE. It never touches the boot partition: installing is a later step.
 const char* const update_dell="192.168.1.217:8081";
-uint8_t update_kernel[12u<<20];                       // the whole new kernel, put together from its pieces (BSS: not in the kernel file)
+uint8_t update_kernel[24u<<20];                       // the whole new kernel, put together from its pieces (BSS: not in the kernel file)
 char update_list[4096];uint32_t update_list_len=0;
 // Asks the Dell for one file; on success the answer's body is in fetch_buffer at `body`, `body_len` bytes.
-bool update_fetch(const char* file,uint32_t& body,uint32_t& body_len){
+bool update_fetch_dell(const char* file,uint32_t& body,uint32_t& body_len){
  char address[128]="http://";unsigned k=7;
  for(const char* p=update_dell;*p&&k<60;++p)address[k++]=*p;
  const char* mid="/update/";for(const char* p=mid;*p;++p)address[k++]=*p;
@@ -245,6 +245,31 @@ bool update_fetch(const char* file,uint32_t& body,uint32_t& body_len){
  if(r.status!=200){say("THE DELL ANSWERED WITH AN ERROR (");number(unsigned(r.status));say("). START THE UPDATE HELPER ON THE DELL (moki-update-helper.py).\n");return false;}
  body=r.body;body_len=r.body_len;return true;
 }
+const char* const update_page="https://raw.githubusercontent.com/Drivdahl77/moki64-updates/main/";
+// Straight from GitHub. What arrives is only believed when the certificate is right (kernel/tls.inc) and, later, the check number.
+// 1: here it is; 0: it did not work, another way may; -1: no use trying another way (stopped with Esc, or the file is not there).
+int update_fetch_github(const char* file,uint32_t& body,uint32_t& body_len){
+ char address[192];unsigned k=0;for(const char* p=update_page;*p&&k<120;++p)address[k++]=*p;for(const char* p=file;*p&&k<190;++p)address[k++]=*p;address[k]=0;
+ net::Url u;ip_addr_t none{};
+ if(!net::parse_url(address,u)||!net::secure_ops.begin)return 0;
+ if(!net::http_start(none,u,fetch_buffer,sizeof fetch_buffer,0))return 0;
+ const int w=net::wait([]{return net::http.done||net::http.failed;},180000,net_cancel_key);
+ if(w!=net::W_DONE){net::http_cancel();if(w==net::W_CANCEL){say("STOPPED.\n");return -1;}return 0;}
+ if(net::http.failed)return 0;
+ if(net::http.truncated){say("THE FILE IS TOO BIG FOR ONE DOWNLOAD.\n");return -1;}
+ net::Reply r;if(!net::parse_reply(fetch_buffer,net::http.len,r))return 0;
+ if(r.status==404){say("NOT ON GITHUB YET: ");say(file);say("\n");return -1;}
+ if(r.status!=200){say("GITHUB ANSWERED WITH AN ERROR (");number(unsigned(r.status));say(").\n");return 0;}
+ body=r.body;body_len=r.body_len;return 1;
+}
+bool update_direct=true;                              // false once GitHub could not be reached: the rest of this update comes by way of the Dell
+bool update_fetch(const char* file,uint32_t& body,uint32_t& body_len){
+ if(update_direct){
+  const int r=update_fetch_github(file,body,body_len);if(r)return r>0;
+  say("COULD NOT FETCH FROM GITHUB DIRECTLY. TRYING THE DELL...\n");update_direct=false;
+ }
+ return update_fetch_dell(file,body,body_len);
+}
 // Saves bytes into a file on C:, replacing any old copy.
 bool update_save(const char* path,const uint8_t* data,uint32_t len){
  int id=filesystem.resolve(path);
@@ -257,62 +282,65 @@ void update_path(char* out,unsigned cap,const char* name){
  for(const char* p=base;*p&&k+1<cap;++p)out[k++]=*p;
  for(const char* p=name;*p&&k+1<cap;++p)out[k++]=*p;out[k]=0;
 }
-void cmd_update(bool get){
- if(!net_need_address())return;
- say("ASKING THE DELL (");say(update_dell);say(") FOR THE NEWEST VERSION...\n");
+// True when a newer version was downloaded, checked and saved. all: UPDATE ALL says the rest itself.
+bool cmd_update(bool get,bool all=false){
+ if(!net_need_address())return false;
+ update_direct=true;say("ASKING GITHUB FOR THE NEWEST VERSION...\n");
  uint32_t body,len;
- if(!update_fetch("latest.txt",body,len)){return;}
- if(!len||len>=sizeof update_list){say("THE UPDATE LIST IS EMPTY OR TOO BIG.\n");return;}
+ if(!update_fetch("latest.txt",body,len)){return false;}
+ if(!len||len>=sizeof update_list){say("THE UPDATE LIST IS EMPTY OR TOO BIG.\n");return false;}
  for(uint32_t i=0;i<len;++i)update_list[i]=char(fetch_buffer[body+i]);
  update_list[len]=0;update_list_len=len;
  static upd::Manifest m;const char* why;
- if(!upd::parse(update_list,len,m,why)){say(why);say("\n");return;}
+ if(!upd::parse(update_list,len,m,why)){say(why);say("\n");return false;}
  const uint32_t newest=upd::version_key(m.version),mine=upd::version_key(MOKI_VERSION);
  say("NEWEST VERSION: ");say(m.version);say("   THIS COMPUTER: ");say(MOKI_VERSION);say("\n");
- if(newest<=mine){say(newest==mine?"YOU HAVE THE NEWEST VERSION.\n":"THIS COMPUTER IS NEWER THAN THE UPDATE PAGE.\n");return;}
- if(!m.count){say("A NEWER VERSION IS LISTED, BUT IT HAS NO FILES YET.\n");return;}
- if(!get){say("A NEWER VERSION IS AVAILABLE. TYPE UPDATE GET TO DOWNLOAD AND CHECK IT (NOTHING IS INSTALLED).\n");return;}
+ if(newest<=mine){say(newest==mine?"YOU HAVE THE NEWEST VERSION.\n":"THIS COMPUTER IS NEWER THAN THE UPDATE PAGE.\n");return false;}
+ if(!m.count){say("A NEWER VERSION IS LISTED, BUT IT HAS NO FILES YET.\n");return false;}
+ if(!get){say("A NEWER VERSION IS AVAILABLE. TYPE UPDATE ALL TO GET IT AND INSTALL IT.\n");return false;}
  // download each piece and check it before anything is saved
  filesystem.create("C:\\UPDATE",true);          // fine if it already exists
  bool have_kernel=false;
  for(unsigned i=0;i<m.count;++i){
   const upd::Item& it=m.item[i];
   if(it.kernel){
-   if(it.size>sizeof update_kernel){say("THE NEW KERNEL IS BIGGER THAN THIS MOKI CAN HOLD.\n");return;}
+   if(it.size>sizeof update_kernel){say("THE NEW KERNEL IS BIGGER THAN THIS MOKI CAN HOLD.\n");return false;}
    uint32_t have=0;
    for(unsigned k=0;k<it.pieces;++k){
     say("DOWNLOADING THE KERNEL, PIECE ");number(k+1);say(" OF ");number(it.pieces);say("...\n");
     uint32_t b,l;
-    if(!update_fetch(it.piece[k],b,l))return;
-    if(l>it.size-have){say("A KERNEL PIECE IS BIGGER THAN THE LIST SAYS. NOTHING WAS SAVED.\n");return;}
+    if(!update_fetch(it.piece[k],b,l))return false;
+    if(l>it.size-have){say("A KERNEL PIECE IS BIGGER THAN THE LIST SAYS. NOTHING WAS SAVED.\n");return false;}
     for(uint32_t j=0;j<l;++j)update_kernel[have+j]=fetch_buffer[b+j];
     have+=l;
    }
-   if(have!=it.size){say("THE KERNEL PIECES DO NOT ADD UP TO THE SIZE IN THE LIST. NOTHING WAS SAVED.\n");return;}
-   if(parts::crc32(update_kernel,it.size)!=it.crc){say("THE DOWNLOADED KERNEL IS DAMAGED (CHECK NUMBER DOES NOT MATCH). NOTHING WAS SAVED. TRY AGAIN.\n");return;}
-   if(it.size<64||update_kernel[0]!=0x7f||update_kernel[1]!='E'||update_kernel[2]!='L'||update_kernel[3]!='F'){say("THE DOWNLOADED KERNEL IS NOT AN ELF PROGRAM. NOTHING WAS SAVED.\n");return;}
+   if(have!=it.size){say("THE KERNEL PIECES DO NOT ADD UP TO THE SIZE IN THE LIST. NOTHING WAS SAVED.\n");return false;}
+   if(parts::crc32(update_kernel,it.size)!=it.crc){say("THE DOWNLOADED KERNEL IS DAMAGED (CHECK NUMBER DOES NOT MATCH). NOTHING WAS SAVED. TRY AGAIN.\n");return false;}
+   if(it.size<64||update_kernel[0]!=0x7f||update_kernel[1]!='E'||update_kernel[2]!='L'||update_kernel[3]!='F'){say("THE DOWNLOADED KERNEL IS NOT AN ELF PROGRAM. NOTHING WAS SAVED.\n");return false;}
    say("KERNEL CHECKED: ");number(it.size);say(" BYTES, CHECK NUMBER MATCHES.\n");
    have_kernel=true;
   }else{
    say("DOWNLOADING ");say(it.name);say("...\n");
    uint32_t b,l;
-   if(!update_fetch(it.piece[0],b,l))return;
-   if(l!=it.size||parts::crc32(fetch_buffer+b,l)!=it.crc){say(it.name);say(" IS DAMAGED OR THE WRONG SIZE. NOTHING MORE WAS SAVED. TRY AGAIN.\n");return;}
-   if(l<4||fetch_buffer[b]!=0x7f||fetch_buffer[b+1]!='E'||fetch_buffer[b+2]!='L'||fetch_buffer[b+3]!='F'){say(it.name);say(" IS NOT AN ELF PROGRAM.\n");return;}
+   if(!update_fetch(it.piece[0],b,l))return false;
+   if(l!=it.size||parts::crc32(fetch_buffer+b,l)!=it.crc){say(it.name);say(" IS DAMAGED OR THE WRONG SIZE. NOTHING MORE WAS SAVED. TRY AGAIN.\n");return false;}
+   if(l<4||fetch_buffer[b]!=0x7f||fetch_buffer[b+1]!='E'||fetch_buffer[b+2]!='L'||fetch_buffer[b+3]!='F'){say(it.name);say(" IS NOT AN ELF PROGRAM.\n");return false;}
    char path[64];update_path(path,sizeof path,it.name);
-   if(!update_save(path,fetch_buffer+b,l))return;
+   if(!update_save(path,fetch_buffer+b,l))return false;
    say(it.name);say(" CHECKED AND SAVED IN C:\\UPDATE.\n");
   }
  }
  if(have_kernel){
   for(unsigned i=0;i<m.count;++i)if(m.item[i].kernel){
-   if(!update_save("C:\\UPDATE\\KERNEL.NEW",update_kernel,m.item[i].size))return;
+   if(!update_save("C:\\UPDATE\\KERNEL.NEW",update_kernel,m.item[i].size))return false;
    say("KERNEL SAVED AS C:\\UPDATE\\KERNEL.NEW.\n");break;
   }
  }
- if(!update_save("C:\\UPDATE\\LIST.TXT",reinterpret_cast<const uint8_t*>(update_list),update_list_len))return;
+ if(!update_save("C:\\UPDATE\\LIST.TXT",reinterpret_cast<const uint8_t*>(update_list),update_list_len))return false;
+ if(all)return true;
  say("DONE. VERSION ");say(m.version);say(" IS DOWNLOADED AND CHECKED IN C:\\UPDATE. NOTHING ELSE WAS CHANGED.\n");
  say("TYPE UPDATE INSTALL TO PUT THE PROGRAMS IN PLACE");if(have_kernel)say(" (UPDATE KERNEL FIRST FOR THE NEW KERNEL)");say(".\n");
+ return true;
 }
 // Reads a file on C: into `buf` (at most `cap` bytes).
 bool update_read(const char* path,uint8_t* buf,uint32_t cap,uint32_t& len){
@@ -324,24 +352,25 @@ bool update_read(const char* path,uint8_t* buf,uint32_t cap,uint32_t& len){
 }
 // UPDATE INSTALL (0.66.89): puts the programs that UPDATE GET saved into C:\APPS. The old copy of each is kept in
 // C:\UPDATE\OLD. The kernel is NOT installed by this step (it needs its own, more careful release).
-void cmd_update_install(){
+// after_kernel: UPDATE ALL has just installed the new kernel, so the programs may need that one.
+bool cmd_update_install(bool after_kernel=false){
  uint32_t len;
- if(!update_read("C:\\UPDATE\\LIST.TXT",update_kernel,sizeof update_list-1,len)){say("NOTHING TO INSTALL. TYPE UPDATE GET FIRST.\n");return;}
+ if(!update_read("C:\\UPDATE\\LIST.TXT",update_kernel,sizeof update_list-1,len)){say("NOTHING TO INSTALL. TYPE UPDATE GET FIRST.\n");return false;}
  for(uint32_t i=0;i<len;++i)update_list[i]=char(update_kernel[i]);
  update_list[len]=0;
  static upd::Manifest m;const char* why;
- if(!upd::parse(update_list,len,m,why)){say(why);say("\n");return;}
- if(upd::version_key(m.version)<=upd::version_key(MOKI_VERSION)){say("THE SAVED UPDATE (");say(m.version);say(") IS NOT NEWER THAN THIS MOKI (");say(MOKI_VERSION);say("). NOTHING TO INSTALL.\n");return;}
- if(m.needs[0]&&upd::version_key(m.needs)>upd::version_key(MOKI_VERSION)){
-  say("THESE PROGRAMS NEED MOKI ");say(m.needs);say(" OR NEWER, AND THIS IS ");say(MOKI_VERSION);say(". NOTHING WAS INSTALLED.\n");return;}
+ if(!upd::parse(update_list,len,m,why)){say(why);say("\n");return false;}
+ if(upd::version_key(m.version)<=upd::version_key(MOKI_VERSION)){say("THE SAVED UPDATE (");say(m.version);say(") IS NOT NEWER THAN THIS MOKI (");say(MOKI_VERSION);say("). NOTHING TO INSTALL.\n");return false;}
+ if(m.needs[0]&&upd::version_key(m.needs)>upd::version_key(after_kernel?m.version:MOKI_VERSION)){
+  say("THESE PROGRAMS NEED MOKI ");say(m.needs);say(" OR NEWER, AND THIS IS ");say(MOKI_VERSION);say(". NOTHING WAS INSTALLED.\n");return false;}
  // check everything first, then copy
  unsigned programs=0;
  for(unsigned i=0;i<m.count;++i){
   const upd::Item& it=m.item[i];if(it.kernel)continue;
   char src[64];update_path(src,sizeof src,it.name);
   uint32_t l;
-  if(it.size>(1u<<20)||!update_read(src,update_kernel,sizeof update_kernel,l)||l!=it.size||parts::crc32(update_kernel,l)!=it.crc){
-   say(it.name);say(" IN C:\\UPDATE IS MISSING OR DAMAGED. NOTHING WAS INSTALLED. TYPE UPDATE GET AGAIN.\n");return;}
+  if(it.size>sizeof fetch_buffer||!update_read(src,update_kernel,sizeof update_kernel,l)||l!=it.size||parts::crc32(update_kernel,l)!=it.crc){
+   say(it.name);say(" IN C:\\UPDATE IS MISSING OR DAMAGED. NOTHING WAS INSTALLED. TYPE UPDATE GET AGAIN.\n");return false;}
   ++programs;
  }
  if(!programs){say("THE UPDATE HAS NO PROGRAMS IN IT.\n");}
@@ -353,39 +382,41 @@ void cmd_update_install(){
   uint32_t l;
   if(update_read(dst,update_kernel,sizeof update_kernel,l)){     // keep the old copy
    char old[64]="C:\\UPDATE\\OLD\\";unsigned j=14;for(const char* p=it.name;*p&&j+1<sizeof old;++p)old[j++]=*p;old[j]=0;
-   if(!update_save(old,update_kernel,l)){say("COULD NOT KEEP THE OLD ");say(it.name);say(". NOTHING MORE WAS CHANGED.\n");return;}
+   if(!update_save(old,update_kernel,l)){say("COULD NOT KEEP THE OLD ");say(it.name);say(". NOTHING MORE WAS CHANGED.\n");return false;}
   }
   char src[64];update_path(src,sizeof src,it.name);
-  if(!update_read(src,update_kernel,sizeof update_kernel,l)||!update_save(dst,update_kernel,l)){say("COULD NOT WRITE ");say(dst);say(".\n");return;}
+  if(!update_read(src,update_kernel,sizeof update_kernel,l)||!update_save(dst,update_kernel,l)){say("COULD NOT WRITE ");say(dst);say(".\n");return false;}
   uint32_t back;                                               // read it back and check it
   if(!update_read(dst,update_kernel,sizeof update_kernel,back)||back!=it.size||parts::crc32(update_kernel,back)!=it.crc){
-   say(it.name);say(" WAS WRITTEN BUT DID NOT READ BACK CORRECTLY. THE OLD COPY IS IN C:\\UPDATE\\OLD.\n");return;}
+   say(it.name);say(" WAS WRITTEN BUT DID NOT READ BACK CORRECTLY. THE OLD COPY IS IN C:\\UPDATE\\OLD.\n");return false;}
   say(it.name);say(" INSTALLED.\n");
  }
+ if(after_kernel){say("THE PROGRAMS ARE IN PLACE. THE OLD ONES ARE KEPT IN C:\\UPDATE\\OLD.\n");return true;}
  bool kernel=false;for(unsigned i=0;i<m.count;++i)if(m.item[i].kernel)kernel=true;
  say("DONE. RESTART TO USE THE NEW PROGRAMS. THE OLD ONES ARE KEPT IN C:\\UPDATE\\OLD.\n");
  if(kernel)say("(THE NEW KERNEL IS NOT INSTALLED BY THIS STEP. USE UPDATE KERNEL.)\n");
+ return true;
 }
 // UPDATE KERNEL (0.66.90): puts the kernel that UPDATE GET saved on the boot partition. Only \moki64\kernel.elf is
 // replaced; the kernel that works now is first copied to \moki64\kernel.old. See include/espupdate.hpp.
-uint8_t update_scratch[12u<<20];
-void cmd_update_kernel(){
+uint8_t update_scratch[24u<<20];
+bool cmd_update_kernel(bool all=false){
  uint32_t len;
- if(!update_read("C:\\UPDATE\\LIST.TXT",update_kernel,sizeof update_list-1,len)){say("NOTHING TO INSTALL. TYPE UPDATE GET FIRST.\n");return;}
+ if(!update_read("C:\\UPDATE\\LIST.TXT",update_kernel,sizeof update_list-1,len)){say("NOTHING TO INSTALL. TYPE UPDATE GET FIRST.\n");return false;}
  for(uint32_t i=0;i<len;++i)update_list[i]=char(update_kernel[i]);
  update_list[len]=0;
  static upd::Manifest m;const char* why;
- if(!upd::parse(update_list,len,m,why)){say(why);say("\n");return;}
- if(upd::version_key(m.version)<=upd::version_key(MOKI_VERSION)){say("THE SAVED UPDATE (");say(m.version);say(") IS NOT NEWER THAN THIS MOKI (");say(MOKI_VERSION);say("). NOTHING TO INSTALL.\n");return;}
+ if(!upd::parse(update_list,len,m,why)){say(why);say("\n");return false;}
+ if(upd::version_key(m.version)<=upd::version_key(MOKI_VERSION)){say("THE SAVED UPDATE (");say(m.version);say(") IS NOT NEWER THAN THIS MOKI (");say(MOKI_VERSION);say("). NOTHING TO INSTALL.\n");return false;}
  const upd::Item* k=nullptr;for(unsigned i=0;i<m.count;++i)if(m.item[i].kernel)k=&m.item[i];
- if(!k){say("THE SAVED UPDATE HAS NO NEW KERNEL.\n");return;}
+ if(!k){say("THE SAVED UPDATE HAS NO NEW KERNEL.\n");return false;}
  uint32_t got=0;
  if(!update_read("C:\\UPDATE\\KERNEL.NEW",update_kernel,sizeof update_kernel,got)||got!=k->size||parts::crc32(update_kernel,got)!=k->crc){
-  say("C:\\UPDATE\\KERNEL.NEW IS MISSING OR DAMAGED. TYPE UPDATE GET AGAIN. NOTHING WAS CHANGED.\n");return;}
- if(!ahci_esp_find()){say(ahci_why());say(" NOTHING WAS CHANGED.\n");return;}
+  say("C:\\UPDATE\\KERNEL.NEW IS MISSING OR DAMAGED. TYPE UPDATE GET AGAIN. NOTHING WAS CHANGED.\n");return false;}
+ if(!ahci_esp_find()){say(ahci_why());say(" NOTHING WAS CHANGED.\n");return false;}
  say("THIS REPLACES THE KERNEL ON THE BOOT PARTITION WITH VERSION ");say(m.version);say(".\n");
  say("THE KERNEL THAT WORKS NOW IS KEPT AS kernel.old. NOTHING ELSE ON THE DRIVE IS TOUCHED.\n");
- if(!confirm("INSTALL THE NEW KERNEL?"))return;
+ if(!all&&!confirm("INSTALL THE NEW KERNEL?"))return false;
  static fat32::Fs esp;
  esp.stamp=fat_stamp;
  const char* w="";bool ok=false;
@@ -394,9 +425,27 @@ void cmd_update_kernel(){
  else ok=espu::install(esp,update_kernel,got,k->crc,update_scratch,sizeof update_scratch,w);
  ahci_esp_window(false);          // always back to the MOKI64 partition only
  const bool ran=true;
+ if(all){if(!ok){say(w);say("\n");}return ok;}
  if(ok&&ran){say("DONE. THE NEW KERNEL IS INSTALLED. RESTART TO USE IT, THEN TYPE UPDATE INSTALL FOR THE PROGRAMS.\n");
   say("IF IT EVER WILL NOT START, CHOOSE THE PREVIOUS VERSION IN THE BOOT MENU.\n");}
  else{say(w);say("\n");}
+ return ok;
+}
+// UPDATE ALL (0.78.0): the whole thing in one go. It downloads and checks everything first, asks once, puts the kernel in place (the one
+// that works now stays as the previous version in the boot menu), then the programs, and restarts.
+void save_and_restart();
+void cmd_update_all(){
+ if(!cmd_update(true,true))return;                    // nothing new, or it did not all arrive
+ static upd::Manifest m;const char* why;
+ if(!upd::parse(update_list,update_list_len,m,why)){say(why);say("\n");return;}
+ bool kernel=false;unsigned programs=0;for(unsigned i=0;i<m.count;++i){if(m.item[i].kernel)kernel=true;else ++programs;}
+ if(kernel&&!ahci_esp_find()){say(ahci_why());say(" UPDATE ALL STOPPED. NOTHING WAS CHANGED.\n");return;}
+ if(!kernel&&m.needs[0]&&upd::version_key(m.needs)>upd::version_key(MOKI_VERSION)){say("THESE PROGRAMS NEED MOKI ");say(m.needs);say(" OR NEWER. NOTHING WAS CHANGED.\n");return;}
+ say("VERSION ");say(m.version);say(" IS DOWNLOADED AND CHECKED. THE OLD VERSION IS KEPT.\nSAVE YOUR WORK IN OTHER WINDOWS FIRST: THIS RESTARTS THE COMPUTER.\n");
+ if(!confirm("INSTALL IT AND RESTART?"))return;
+ if(kernel&&!cmd_update_kernel(true)){say("UPDATE ALL STOPPED. NOTHING MORE WAS CHANGED.\n");return;}
+ if(programs&&!cmd_update_install(kernel)){say(kernel?"THE KERNEL IS INSTALLED BUT THE PROGRAMS ARE NOT. RESTART, THEN TYPE UPDATE INSTALL.\n":"UPDATE ALL STOPPED.\n");return;}
+ save_and_restart();
 }
 // SPEED ADDRESS: time a download and report how fast the network moved it (0.66.68).
 namespace usbx{uint64_t aic_counter(unsigned which);}
@@ -559,7 +608,7 @@ bool net_command(int argc,char** a){
   say(" LAST BYTE FROM THE KEYBOARD: ");number(seen);say("\n");return true;}
  if(jfs::same(c,"AIC")){if(argc==1)cmd_aic(0);else if(argc==2&&jfs::same(a[1],"WAKE"))cmd_aic(1);else if(argc==2&&jfs::same(a[1],"SCAN"))cmd_aic(2);else if(argc==2&&jfs::same(a[1],"JOIN"))cmd_aic(3);else if(argc==2&&jfs::same(a[1],"WIRED"))cmd_aic(4);else say("USE AIC, AIC WAKE, AIC SCAN, AIC JOIN OR AIC WIRED.\n");return true;}
  if(jfs::same(c,"SMB")){cmd_smb(argc,a);return true;}
- if(jfs::same(c,"UPDATE")){if(argc==1)cmd_update(false);else if(argc==2&&jfs::same(a[1],"GET"))cmd_update(true);else if(argc==2&&jfs::same(a[1],"INSTALL"))cmd_update_install();else if(argc==2&&jfs::same(a[1],"KERNEL"))cmd_update_kernel();else say("USE UPDATE, UPDATE GET, UPDATE INSTALL OR UPDATE KERNEL.\n");return true;}
+ if(jfs::same(c,"UPDATE")){if(argc==1)cmd_update(false);else if(argc==2&&jfs::same(a[1],"GET"))cmd_update(true);else if(argc==2&&jfs::same(a[1],"INSTALL"))cmd_update_install();else if(argc==2&&jfs::same(a[1],"KERNEL"))cmd_update_kernel();else if(argc==2&&jfs::same(a[1],"ALL"))cmd_update_all();else say("USE UPDATE, UPDATE ALL, UPDATE GET, UPDATE INSTALL OR UPDATE KERNEL.\n");return true;}
  if(jfs::same(c,"BT")){if(argc==1)cmd_bt(0);else if(argc==2&&jfs::same(a[1],"PAIR"))cmd_bt(1);else if(argc==2&&jfs::same(a[1],"TONE"))cmd_bt(2);else say("USE BT, BT PAIR OR BT TONE.\n");return true;}
  if(jfs::same(c,"USB")){if(argc==1)cmd_usb();else if(argc==2&&jfs::same(a[1],"SWITCH"))usb_switch();else say("USE USB OR USB SWITCH.\n");return true;}
  if(jfs::same(c,"NICINFO")){if(argc!=1)say("USE NICINFO.\n");else cmd_nicinfo();return true;}

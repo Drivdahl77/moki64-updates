@@ -1,3 +1,7 @@
+## 0.78.0-dev - StraightFromTheSource
+
+Moki Flight has its engine sound back: it follows the throttle, stops when another window is in front, and gives way to music. UPDATE fetches straight from GitHub over a secure connection, and by way of the Dell only when that does not work. New: UPDATE ALL downloads and checks everything, asks YES once, installs and restarts; the old version is kept. Programs bigger than 1 MB can be installed too. The build stops when the VERSION file is blank.
+
 ## 0.77.0-dev - PushIn
 
 Buttons in programs (Studio, Wordsmith, Bookkeeper, Browser, My Network, Settings) sink in while the mouse holds them and act when let go; slide off first to change your mind. Moki Studio keeps the songs of someone who is not an administrator in their own folder, C:\USERS\NAME\STUDIO: before, they could not save on C:. This was all that the finished 0.71.66 Studio had and ours did not.

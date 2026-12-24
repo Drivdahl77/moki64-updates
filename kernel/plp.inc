@@ -26,6 +26,7 @@ bool plp_syscall(uint64_t* r){
   dirty=true;r[14]=0;return true;}
  if(n==40){
   using hdax::P;
+  if(P.synth){r[14]=uint64_t(P.volume&127u)<<8;return true;}   // the engine sound is not a song
   uint64_t v=uint64_t(P.state&3)|(P.held?4u:0u)|(P.finished?8u:0u)|(P.broken?16u:0u)|(uint64_t(P.volume&127u)<<8);
   uint64_t s=hdax::pl_seconds(),l=hdax::pl_length();if(s>0xfffffu)s=0xfffffu;if(l>0xfffffu)l=0xfffffu;
   uint64_t prog=0;
@@ -33,7 +34,7 @@ bool plp_syscall(uint64_t* r){
   v|=(s<<16)|(l<<36)|(prog<<56);
   P.finished=false;P.broken=false;
   r[14]=v;return true;}
- if(n==41){using hdax::P;r[14]=P.held?(uint64_t(P.w.channels&255u)|(uint64_t(P.w.rate)<<8)|(uint64_t(P.w.bits&255u)<<40)):0;return true;}
+ if(n==41){using hdax::P;r[14]=P.held&&!P.synth?(uint64_t(P.w.channels&255u)|(uint64_t(P.w.rate)<<8)|(uint64_t(P.w.bits&255u)<<40)):0;return true;}
  if(n==42){
   const uint64_t cap=r[10];if(cap<2||!userland::in_program(r[9],cap)){r[14]=~0ull;return true;}
   char t[200];

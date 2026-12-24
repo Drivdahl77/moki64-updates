@@ -33,6 +33,8 @@ def build(mode=0,publish=True,console=False,task_demo=False,legacy_terminal=Fals
  lock=json.loads((ROOT/'third_party/lock.json').read_text())
  for name,digest in lock['sha256'].items():
   if hashlib.sha256((ROOT/'third_party/limine'/name).read_bytes()).hexdigest()!=digest:raise RuntimeError(f'Bootloader checksum mismatch: {name}')
+ import re
+ if not re.match(r'\d+\.\d+\.\d+',(ROOT/'VERSION').read_text().strip()):raise RuntimeError('VERSION does not hold a version number')   # a blank one would make UPDATE think everything is newer
  (ROOT/'include/version.hpp').write_text('// The version people see (Console VER, About, Settings). scripts/build.py rewrites this from the VERSION file at every build.\n#pragma once\n#define MOKI_VERSION "'+(ROOT/'VERSION').read_text().strip()+'"\n')
  base=ROOT/'build';base.mkdir(exist_ok=True)
  stage=Path(tempfile.mkdtemp(prefix=f'release-{mode}-',dir=base))

@@ -1,4 +1,5 @@
 #include "wavconv.hpp"
+#include "synth.hpp"
 // HDA (0.57.0): stage 1 of sound. Looks at the laptop's High Definition Audio controller and the audio
 // chip (codec) behind it, and lists what is plugged into what: speakers, headphone jack, output converters.
 // It resets the controller and asks the codec questions ("who are you?", "what is this pin?"). It plays
@@ -330,7 +331,7 @@ bool src_open(const char* arg,Src& s){
  if(id<0||filesystem.entries()[id].kind!=1){hsay("FILE NOT FOUND.\n");return false;}
  s.cid=unsigned(id);s.size=filesystem.entries()[id].size;return true;
 }
-void src_close(Src& s){if(s.z)smbk::cl.close(s.id);}
+void src_close(Src& s){if(s.z)smbk::cl.close(s.id);s.z=false;}
 // Reads exactly n bytes (or fewer at the end of the file). Returns the count, -1 on an error.
 int src_read(Src& s,uint64_t off,uint8_t* out,unsigned n){
  if(off>=s.size)return 0;
@@ -380,6 +381,7 @@ struct Player{
  bool finished=false;           // a track played to its end (the window takes this and starts the next)
  bool broken=false;             // the file stopped answering
  bool held=false;               // buffers, file and stream are in use
+ bool synth=false;              // 0.78.0: the engine sound of a game, not a file
  Src src;Wav w;uint16_t fmt=0;Out o;uint32_t sd=0;
  unsigned frame_in=0;uint64_t consumed=0;bool eof=false,hp=false;
  uint64_t total_frames=0,crossings=0;unsigned last=0;
@@ -472,16 +474,14 @@ void pl_fade_out(){
   asm volatile("pause");
  }
 }
-void pl_stop(){if(!P.broken)pl_fade_out();pl_release();P.state=0;P.filling=-1;}
-bool pl_begin(const char* path,int force){
- if(!src_open(path,P.src))return false;
- if(const char* why=wav_parse(P.src,P.w)){hsay(why);src_close(P.src);return false;}
- if(!format_for(P.w.rate,P.fmt)){hsay("THE SOUND CHIP CANNOT PLAY ");hnum(P.w.rate);hsay(" HZ.");src_close(P.src);return false;}
+void pl_stop(){if(!P.broken)pl_fade_out();pl_release();P.state=0;P.filling=-1;P.synth=false;}
+// Opens the sound chip and gets the ring ready (silent). `P.fmt` says what kind of sound.
+bool pl_open(int force){
  uint16_t st=0;
- if(!open_controller(0,st,true)){src_close(P.src);return false;}
+ if(!open_controller(0,st,true))return false;
  P.hp=force==2||(force==0&&headphones_plugged(st));
- if(!prepare_output(st,P.hp,P.o)){src_close(P.src);return false;}
- if(pages.available<ring_pages+8){hsay("NOT ENOUGH FREE MEMORY.");src_close(P.src);return false;}
+ if(!prepare_output(st,P.hp,P.o))return false;
+ if(pages.available<ring_pages+8){hsay("NOT ENOUGH FREE MEMORY.");return false;}
  P.held=true;P.got_pages=0;P.bdl=0;
  for(;P.got_pages<ring_pages;++P.got_pages){ring[P.got_pages]=pages.alloc();if(!ring[P.got_pages])break;}
  if(P.got_pages==ring_pages)P.bdl=pages.alloc();
@@ -493,11 +493,10 @@ bool pl_begin(const char* path,int force){
   e[8]=0;e[9]=0x10;
   uint8_t* pg=usbx::virt(ring[i]);for(unsigned k=0;k<4096;++k)pg[k]=0;
  }
- P.frame_in=P.w.channels*(P.w.bits/8);P.consumed=0;P.eof=false;
- P.total_frames=P.w.length/P.frame_in;P.crossings=0;P.last=0;P.finished=false;P.broken=false;
- P.filling=0;P.fill_at=0;
- if(!fill_some(half_frames)){hsay("THE FILE COULD NOT BE READ.");pl_release();return false;}
- P.filling=1;P.fill_at=0;                    // the second half is filled in pieces while the first plays
+ return true;
+}
+// Starts the chip reading the ring round and round.
+bool pl_run(){
  const unsigned iss=(r16(regs,GCAP)>>8)&15;
  P.sd=0x80+0x20*iss;
  w8(regs,P.sd,1);if(!wait32(P.sd,1,1,20)){hsay("THE STREAM WOULD NOT RESET.");pl_release();return false;}
@@ -513,6 +512,18 @@ bool pl_begin(const char* path,int force){
  P.state=1;
  return true;
 }
+bool pl_begin(const char* path,int force){
+ if(!src_open(path,P.src))return false;
+ if(const char* why=wav_parse(P.src,P.w)){hsay(why);src_close(P.src);return false;}
+ if(!format_for(P.w.rate,P.fmt)){hsay("THE SOUND CHIP CANNOT PLAY ");hnum(P.w.rate);hsay(" HZ.");src_close(P.src);return false;}
+ if(!pl_open(force)){if(!P.held)src_close(P.src);return false;}
+ P.frame_in=P.w.channels*(P.w.bits/8);P.consumed=0;P.eof=false;
+ P.total_frames=P.w.length/P.frame_in;P.crossings=0;P.last=0;P.finished=false;P.broken=false;
+ P.filling=0;P.fill_at=0;
+ if(!fill_some(half_frames)){hsay("THE FILE COULD NOT BE READ.");pl_release();return false;}
+ P.filling=1;P.fill_at=0;                    // the second half is filled in pieces while the first plays
+ return pl_run();
+}
 // Starts a track (stopping any other). `silent`: keep messages in `msg` instead of printing them.
 bool pl_start(const char* path,int force,bool silent){
  pl_stop();quiet=silent;msg_len=0;msg[0]=0;
@@ -521,11 +532,40 @@ bool pl_start(const char* path,int force,bool silent){
  return ok;
 }
 void pl_pause(bool on){
- if(!P.held)return;
+ if(!P.held||P.synth)return;
  if(on&&P.state==1){pl_fade_out();w8(regs,P.sd,r8(regs,P.sd)&uint8_t(~2));P.state=2;}
  else if(!on&&P.state==2){
   const unsigned total=ring_pages*1024;if(P.w.rate)ramp_ring((r32(regs,P.sd+4)/4)%total,P.w.rate/100>64?P.w.rate/100:64,true);   // 0.66.5: and fade back in
   w8(regs,P.sd,r8(regs,P.sd)|2);P.state=1;}
+}
+// ---- the engine sound (0.78.0) ---------------------------------------------------------------------------------
+// The same ring, but filled by include/synth.hpp a quarter of a second ahead of where the chip is playing.
+synth::Engine engine;unsigned engine_at=0;uint64_t engine_failed=0;      // engine_at: the next frame of the ring to write
+void engine_fill(unsigned n){
+ constexpr unsigned total=ring_pages*1024;const unsigned from=engine_at;
+ synth::make(engine,P.w.rate,n,[&](unsigned i,int16_t v){const unsigned g=(from+i)%total;int16_t* s=ring_frame(g/half_frames,g%half_frames);s[0]=s[1]=v;});
+ engine_at=(from+n)%total;
+}
+bool engine_start(){
+ if(P.held)return false;                                                   // music is playing: it goes first
+ if(engine_failed&&timer_ticks-engine_failed<1000)return false;             // no sound chip: ask again in ten seconds, not all the time
+ quiet=true;msg_len=0;msg[0]=0;
+ P.src=Src{};P.w=Wav{};P.w.channels=2;P.w.bits=16;P.w.rate=48000;
+ bool ok=format_for(48000,P.fmt)&&pl_open(0);
+ if(ok){
+  P.frame_in=4;P.consumed=0;P.eof=false;P.total_frames=~0ull;P.crossings=0;P.last=0;P.finished=P.broken=false;P.filling=-1;P.fill_at=0;
+  engine.pitch=engine.want_pitch;engine.loud=engine.noise=0;               // it comes up from nothing
+  engine_at=512;engine_fill(P.w.rate/4);ok=pl_run();
+ }
+ quiet=false;P.synth=ok;engine_failed=ok?0:timer_ticks|1;
+ return ok;
+}
+void engine_tick(){
+ constexpr unsigned total=ring_pages*1024;
+ const unsigned pos=(r32(regs,P.sd+4)/4)%total,ahead=P.w.rate/4;
+ unsigned have=(engine_at+total-pos)%total;
+ if(have<256||have>P.w.rate){engine_at=(pos+P.w.rate/20)%total;have=P.w.rate/20;}   // it ran out while the computer was busy: go on from here
+ if(have<ahead)engine_fill(ahead-have);
 }
 // Frames played so far.
 uint64_t pl_played(){
@@ -539,6 +579,7 @@ unsigned pl_length(){return P.held&&P.w.rate?unsigned(P.total_frames/P.w.rate):0
 void pl_tick(){
  if(!P.held||in_tick)return;
  in_tick=true;
+ if(P.synth){engine_tick();in_tick=false;return;}
  const unsigned pos=r32(regs,P.sd+4);const unsigned now=pos>=half_pages*4096?1:0;
  if(now!=P.last){
   if(P.filling>=0&&!fill_some(half_frames)){P.broken=true;}

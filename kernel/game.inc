@@ -11,7 +11,7 @@ bool game_syscall(uint64_t* r){
  if((n>=3&&n<=6)||n==17||n==18||(n>=20&&n<=30))return calc_syscall(r);                         // box, text, text width, font metrics, the window canvas
  if(n==10){uint32_t lo,hi;asm volatile("rdtsc":"=a"(lo),"=d"(hi));r[14]=(uint64_t(hi)<<32)|lo;return true;}   // a number that differs every time
  if(n==107){r[14]=key_held[r[9]&0xff]&&focus==game_window?1:0;return true;}                                  // key_down(scan code, +128 for the grey keys)
- if(n==108){r[14]=0;return true;}                                                        // engine sound (pitch, loudness, noise): not yet
+ if(n==108){synth::set(hdax::engine,r[9],r[10],r[11]);r[14]=hdax::engine_failed?0:1;return true;}   // engine sound (pitch in 1/16 Hz, loudness, wind): game_sound() does the rest
  return false;
 }
 bool game_prog_call(uint64_t type,uint64_t a=0,uint64_t b=0){
@@ -22,11 +22,12 @@ bool game_prog_call(uint64_t type,uint64_t a=0,uint64_t b=0){
  auto& w=windows[game_window];w.open=false;w.hidden=false;focus_visible_window();dirty=true;
  return false;
 }
+void game_sound();
 // Loads the game: the file in C:\GAMES first, else the copy built into the kernel. Returns false if neither works.
 bool game_launch_program(const char* path,const uint8_t* builtin_from,const uint8_t* builtin_to,const char* title){
  userland::select(1);
  auto& w=windows[game_window];
- if(gms.program&&userland::procs[1].resident&&!jfs::same(gms.title,title)){userland::unload();gms.program=false;}   // one game at a time: they share a place in memory
+ if(gms.program&&userland::procs[1].resident&&!jfs::same(gms.title,title)){userland::unload();gms.program=false;synth::set(hdax::engine,0,0,0);game_sound();}   // one game at a time: they share a place in memory
  if(gms.program&&userland::procs[1].resident){w.open=true;w.hidden=false;focus_window(game_window);dirty=true;return true;}
  size_t fsize=0;const uint8_t* img=userland::file_image(path,fsize);bool from_file=img!=nullptr;
  if(!img){img=builtin_from;fsize=size_t(builtin_to-builtin_from);}
@@ -46,8 +47,17 @@ void flight_launch(){
  userland::procs[1].extra_allowed=perm::Files;userland::procs[1].budget=1000;gms.ticks=true;
  if(!was&&!w.max){w.w=width*4/5;w.h=height*4/5;w.x=(width-w.w)/2;w.y=(height-panel-w.h)/2;if(w.y<0)w.y=0;fit(w);}
 }
+// 0.78.0: the engine sound runs only while the game that asked for it is in front, and gives way to music.
+void game_sound(){
+ using namespace hdax;const auto& w=windows[game_window];
+ const bool want=gms.program&&gms.ticks&&w.open&&!w.hidden&&focus==game_window&&(engine.want_loud||engine.want_noise);
+ if(want&&!P.held)engine_start();
+ else if(!want&&P.synth)pl_stop();
+ if(P.synth)pl_tick();
+}
 // From the desktop loop: tells a game that wants it how much time has passed, and how big its window is.
 void game_tick(){
+ game_sound();
  auto& w=windows[game_window];
  if(!gms.ticks||!gms.program||!w.open||w.hidden||focus!=game_window)return;
  const uint64_t ms=perf::ticks()/(tsc_per_ms?tsc_per_ms:1000000);uint64_t d=33;
@@ -57,7 +67,7 @@ void game_tick(){
  if(game_prog_call(9,d,(uint64_t(uint32_t(w.h))<<32)|uint32_t(w.w))){userland::select(1);if(!userland::busy())dirty=true;}
 }
 void game_request_close(){
- if(gms.program){userland::select(1);userland::unload();gms.program=false;}
+ if(gms.program){userland::select(1);userland::unload();gms.program=false;synth::set(hdax::engine,0,0,0);game_sound();}
  auto& w=windows[game_window];w.open=false;w.hidden=false;focus_visible_window();log("GAME: closed\n");dirty=true;
 }
 void paint_game_frame(const Window& w){tu_paint_frame(w,game_window,gms.title,calc_icon_16,gms.hover_control);}
