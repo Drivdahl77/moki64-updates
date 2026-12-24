@@ -35,6 +35,9 @@ from the 0.66.90 source and rebuilds what is missing, then goes further.
       Tested in Bochs against local servers: good certificates open; wrong name, out of date and unknown authority are refused.
       NOT yet tried: a real web site over the internet; TLS 1.3 (sites that refuse 1.2 will not open); the second Browser window (call 106).
 
+- [x] 0.76.0-dev: Files (several items, clipboard, two kinds of delete, undelete list) and Console (mark, copy, paste), written new. Tested in Bochs
+      on C: only: B: (USB stick) and Z: (network folder) go through the same code but were not tried.
+
 ## Reusing finished programs
 The .APP files on `main` are complete programs. Next to try the same way: Studio (needs calls 91, 93, 94, 96 and others), Files (call 82, 64 to 69), Console (call 102).
 The 0.71.66 kernel file (k-0.71.66.0 to .4 joined together) still has all its names: `nm -C` and `objdump -d` show how it answered each call.
@@ -44,7 +47,6 @@ They can be used but not changed; what Joe wants changed later has to be rewritt
 - [ ] A small C library for programs of our own (SSE and big programs work now)
 - [ ] Shared push-in buttons, UPDATE INSTALL / UPDATE KERNEL from GitHub
 - [ ] TLS 1.3; SSH client; DELL command; Wi-Fi watchdog
-- [ ] Files: clipboard copy/move, delete several, undelete list; Console: select text, copy
 - [ ] Studio 0.68 to 0.70 changes
 - [ ] Browser: a second window; a rewrite only if Joe wants it changed
 - [ ] Moki Flight: engine sound; later a rewrite, needed for Level 3 (Dallas)

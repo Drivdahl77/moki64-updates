@@ -1,3 +1,7 @@
+## 0.76.0-dev - ManyAtOnce
+
+Files: several items at once (Ctrl or Shift with a click, Shift with the arrows, Ctrl+A), Copy, Move and Paste with Ctrl+C, Ctrl+X and Ctrl+V, Copy path, and a delete box with Delete (can be brought back) and Forever. Right-click an empty place: Undelete lists the deleted files and puts one back. Moving to another folder is no longer refused. Console: mark text with the mouse to copy it, Ctrl+V pastes.
+
 ## 0.75.0-dev - OpenForBusiness
 
 The newer Browser is back, from its finished 0.71.66 file: scripts run and pages can fetch data. Secure (https://) pages open without any helper; a site whose certificate is for another name, out of date or from an authority MOKI does not know is refused, and FETCH says why. Big programs get their memory only as they use it.

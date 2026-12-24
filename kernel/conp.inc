@@ -8,7 +8,7 @@
 //                                      bit 7 of a character = bold. Returns the length, or ~0 past the top. buf needs 512 bytes
 //   99 con_info(u32[4])                lines kept, command running (1 or 0), lines in the history, 0
 //  100 con_row(x,y,chars,tints,n)      draw n console characters (10 x 20 pixels each) at x,y in the window
-//  102 con_copy(text,len)           the text marked with the mouse goes to the clipboard
+//    7 clip_put(text,len)           the text marked with the mouse goes to the clipboard
 //  101 con_history(i,buf,cap)          the i-th remembered command; returns its length or ~0
 // Included inside namespace gui by kernel/desktop.inc, after spp.inc.
 #ifdef MOKI_USERLAND
@@ -41,7 +41,7 @@ bool conp_syscall(uint64_t* r){
   const int x=prog_ox+int(int32_t(r[9])),y=prog_oy+int(int32_t(r[10]));
   for(uint64_t i=0;i<cnt;++i){const unsigned code=c[i]&0x7f;if(code!=' ')tu_glyph(x+int(i)*10,y,code,c[i]&0x80?0xffffff:console_tint_rgb(t[i],0xb8bcc0));}
   r[14]=0;return true;}
- if(n==102){const uint64_t len=r[10]>clip_text_max?clip_text_max:r[10];if(!userland::in_program(r[9],len)){r[14]=~0ull;return true;}clip_put(-1,reinterpret_cast<const char*>(r[9]),uint32_t(len));r[14]=0;return true;}
+ if(n==7){const uint64_t len=r[10]>clip_text_max?clip_text_max:r[10];if(!userland::in_program(r[9],len)){r[14]=~0ull;return true;}clip_put(-1,reinterpret_cast<const char*>(r[9]),uint32_t(len));r[14]=0;return true;}
  if(n==101){
   const uint64_t cap=r[11];if(cap<2||!userland::in_program(r[10],cap)||r[9]>=history_count){r[14]=~0ull;return true;}
   char* d=reinterpret_cast<char*>(r[10]);const char* s=history_lines[r[9]];uint64_t k=0;

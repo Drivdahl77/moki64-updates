@@ -9,7 +9,7 @@ static_assert(MAIL_ADDR==(14ull<<39)+0x10000000ull,"The Console lives in slot 14
 extern "C" void* memset(void* p,int v,unsigned long n){unsigned char* b=(unsigned char*)p;for(unsigned long i=0;i<n;++i)b[i]=(unsigned char)v;return p;}
 extern "C" void* memcpy(void* d,const void* s,unsigned long n){unsigned char* a=(unsigned char*)d;const unsigned char* b=(const unsigned char*)s;for(unsigned long i=0;i<n;++i)a[i]=b[i];return d;}
 #endif
-enum {SYS_CON_SUBMIT=97,SYS_CON_FETCH=98,SYS_CON_INFO=99,SYS_CON_ROW=100,SYS_CON_HISTORY=101,SYS_CON_COPY=102};
+enum {SYS_CON_SUBMIT=97,SYS_CON_FETCH=98,SYS_CON_INFO=99,SYS_CON_ROW=100,SYS_CON_HISTORY=101,SYS_CON_COPY=7};
 enum Ev{PE_PAINT=1,PE_KEY=2,PE_DOWN=5,PE_MOVE=6,PE_UP=7,PE_WHEEL=8,PE_PASTE=12,PE_OPEN=9};
 constexpr unsigned input_max=1023;
 constexpr unsigned line_cap=256;                 // the kernel keeps at most 240 characters on a line

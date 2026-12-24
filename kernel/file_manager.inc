@@ -342,7 +342,8 @@ void fm_undelete_do(){
  if(undel_sel<0||undel_sel>=undel_n)return;
  const bool ok=filesystem.restore(unsigned(undel_at[undel_sel]),nullptr);const char* why=filesystem.error;
  close_file_dialog();refresh();
- if(!ok){show_dialog("Undelete",why?why:"It could not be brought back.");file_dialog=FileDialog::Details;}else fm_undelete_list();
+ if(!ok){show_dialog("Undelete",why?why:"It could not be brought back.");file_dialog=FileDialog::Details;}
+ else{fm_undelete_list();if(!undel_n)close_file_dialog();}   // nothing left to bring back: the box closes
 }
 void clip_put(int owner,const char* s,uint32_t n);
 void fm_copy_paths(){

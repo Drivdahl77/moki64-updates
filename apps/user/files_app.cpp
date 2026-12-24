@@ -400,7 +400,8 @@ extern "C" void app_event(){
    const int body=ROWS_Y,h=visible_rows()*ROW_H;
    if(px>=SIDEBAR&&py>=body&&px<win_w-20&&py<body+h){
     const int row=top+(py-body)/ROW_H;
-    if(row<int(count)){if(marked[row]){selected=row;send_selection();}else select_item(row);ret=1;}   // a right-click on one of several keeps them allelse{select_item(-1);ret=2;}
+    if(row<int(count)){if(marked[row]){selected=row;send_selection();}else select_item(row);ret=1;}   // a right-click on one of several keeps them all
+    else{select_item(-1);ret=2;}
    }
    break;
   }
