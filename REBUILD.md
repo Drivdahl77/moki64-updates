@@ -78,6 +78,8 @@ from the 0.66.90 source and rebuilds what is missing, then goes further.
       Bochs with tools/bochs/run-usb.sh and the patches in tools/bochs/patches (GPT, MBR, no table, exFAT refused; copying both ways; pulled out while copying).
       NOT tried: a real thumb drive, a USB hub (not supported), exFAT (to do: most drives of 64 GB and up come that way).
 
+- [x] 2026-12-24: 0.84.0 put on `main` after Joe said yes. If it fails: put the 0.83.2 latest.txt back (the commit before it on `main`).
+
 ## Reusing finished programs
 The .APP files on `main` are complete programs. Studio, Files and Console did not need it: ours were changed instead.
 The 0.71.66 kernel file (k-0.71.66.0 to .4 joined together) still has all its names: `nm -C` and `objdump -d` show how it answered each call.
