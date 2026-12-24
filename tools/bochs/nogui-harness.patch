@@ -1,8 +1,8 @@
 diff --git a/bochs/gui/nogui.cc b/bochs/gui/nogui.cc
-index a2b215c..868451b 100644
+index a2b215c..fd2112e 100644
 --- a/bochs/gui/nogui.cc
 +++ b/bochs/gui/nogui.cc
-@@ -31,6 +31,36 @@
+@@ -31,6 +31,38 @@
  
  #if BX_WITH_NOGUI
  #include "icon_bochs.h"
@@ -25,6 +25,8 @@ index a2b215c..868451b 100644
 +static void mk_line(const std::string&l){size_t sp=l.find(' ');std::string c=l.substr(0,sp),a=sp==std::string::npos?"":l.substr(sp+1);
 + if(c=="type"){for(char ch:a){bool sh;int k=mk_letter(ch,sh);mk_tap(k,sh);}}
 + else if(c=="key"){std::deque<int> ks;size_t i=0;while(i<=a.size()){size_t j=a.find('+',i);if(j==std::string::npos)j=a.size();ks.push_back(mk_name(a.substr(i,j-i)));i=j+1;}for(int k:ks)if(k>=0)mk_q.push_back({0,k});for(size_t n=ks.size();n--;)if(ks[n]>=0)mk_q.push_back({0,(int)(ks[n]|BX_KEY_RELEASED)});}
++ else if(c=="down")mk_q.push_back({0,mk_name(a)});
++ else if(c=="up")mk_q.push_back({0,(int)(mk_name(a)|BX_KEY_RELEASED)});
 + else if(c=="wait")mk_q.push_back({1,atoi(a.c_str())});
 + else if(c=="shot"){mk_shots.push_back(a);mk_q.push_back({2,0});}
 + else if(c=="move"){int x=0,y=0;sscanf(a.c_str(),"%d %d",&x,&y);while(x||y){int dx=x>20?20:x<-20?-20:x,dy=y>20?20:y<-20?-20:y;mk_q.push_back({3,((dx+100)<<8)|(dy+100)});x-=dx;y-=dy;}}
@@ -39,7 +41,7 @@ index a2b215c..868451b 100644
  
  class bx_nogui_gui_c : public bx_gui_c {
  public:
-@@ -107,6 +137,7 @@ void bx_nogui_gui_c::specific_init(int argc, char **argv, unsigned headerbar_y)
+@@ -107,6 +139,7 @@ void bx_nogui_gui_c::specific_init(int argc, char **argv, unsigned headerbar_y)
  
  void bx_nogui_gui_c::handle_events(void)
  {
@@ -47,7 +49,7 @@ index a2b215c..868451b 100644
  #if BX_SHOW_IPS
    if (ips_update) {
      BX_INFO(("%s", ips_text));
-@@ -227,9 +258,8 @@ bool bx_nogui_gui_c::palette_change(Bit8u index, Bit8u red, Bit8u green, Bit8u b
+@@ -227,9 +260,8 @@ bool bx_nogui_gui_c::palette_change(Bit8u index, Bit8u red, Bit8u green, Bit8u b
  
  void bx_nogui_gui_c::graphics_tile_update(Bit8u *tile, unsigned x0, unsigned y0)
  {
@@ -59,7 +61,7 @@ index a2b215c..868451b 100644
  }
  
  
-@@ -255,6 +285,7 @@ void bx_nogui_gui_c::dimension_update(unsigned x, unsigned y, unsigned fheight,
+@@ -255,6 +287,7 @@ void bx_nogui_gui_c::dimension_update(unsigned x, unsigned y, unsigned fheight,
    host_yres = y;
    host_bpp = bpp;
    UNUSED(fwidth);

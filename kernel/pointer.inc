@@ -1,6 +1,7 @@
 // Polling i8042 auxiliary device with optional IntelliMouse wheel packets.
 int pointer_speed_halves=2,pointer_rem_x=0,pointer_rem_y=0;
 int pointer_x=160,pointer_y=160;unsigned pointer_buttons=0,pointer_generation=0;
+bool key_held[256]{};   // 0.74.0: which keys are down now (scan code, +128 for the grey ones); the games ask for it (call 107)
 bool pointer_ready=false,key_ctrl=false,key_alt=false,key_shift=false;
 unsigned pointer_packet_size=3;
 int pointer_wheel=0;

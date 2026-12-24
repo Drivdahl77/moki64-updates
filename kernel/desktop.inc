@@ -664,10 +664,29 @@ void prog_finished(unsigned slot){
  else if(slot==bkp_slot&&bph.program&&(bph.quit||!userland::procs[slot].resident))bkp_close_now();
  else if(slot==fmp_slot&&userland::procs[slot].resident){if(fmh.open_wanted){fmh.open_wanted=false;open_item();}if(fmh.folder_wanted){fmh.folder_wanted=false;new_folder();}}
 }
-void prog_waiting_paint(){tu_text(prog_ox+24,prog_oy+72,tuey::default_style,"Working...",0x506070);}
+// While a program is busy its window keeps showing the last picture. It is copied when the program is paused (only the window
+// in front is sure to be whole on the desktop's own picture of the screen); two programs at a time, the others say Working...
+alignas(4096) uint32_t kept_px[2][maxw*maxh];struct Kept{int slot=-1,w=0,h=0;};Kept kept[2];unsigned kept_next=0;
+int slot_window(unsigned s){
+ switch(s){case 0:return calc_window;case 1:return game_window;case 3:return edit_window;case ws_slot:return ws_window;case bkp_slot:return bkp_window;case plp_slot:return player_window;case stp_slot:return studio_window;
+  case wbp_slot:return web_window;case fmp_slot:return navigator_window;case lanp_slot:return lan_window;case spp_slot:return settings_window;case conp_slot:return console_window;default:return -1;}
+}
+void prog_paused(unsigned s){
+ const int id=slot_window(s);for(auto& k:kept)if(k.slot==int(s))k.slot=-1;
+ if(id<0||focus!=id||menu||ctx_open())return;
+ const Window& w=windows[id];if(!w.open||w.hidden||w.x<0||w.y<0||w.x+w.w>width||w.y+w.h>height-panel)return;
+ Kept& k=kept[kept_next];uint32_t* to=kept_px[kept_next];kept_next^=1;
+ k={int(s),w.w-2,w.h-32};for(int y=0;y<k.h;++y)__builtin_memcpy(to+y*k.w,buffer+(w.y+31+y)*width+w.x+1,size_t(k.w)*4);
+}
+void prog_waiting_paint(){
+ const unsigned s=unsigned(userland::cur-userland::procs);
+ for(unsigned i=0;i<2;++i)if(kept[i].slot==int(s)&&kept[i].w==tu_clip.w&&kept[i].h==tu_clip.h){
+  const Kept& k=kept[i];for(int y=0;y<k.h;++y){const int yy=tu_clip.y+y;if(yy<0||yy>=height)continue;for(int x=0;x<k.w;++x){const int xx=tu_clip.x+x;if(xx>=0&&xx<width)buffer[yy*width+xx]=kept_px[i][y*k.w+x];}}
+  return;}
+ tu_text(prog_ox+24,prog_oy+72,tuey::default_style,"Working...",0x506070);}
 }
 void desktop_once(){
- userland::drawing_flag=&gui::prog_drawing;userland::finished_hook=&gui::prog_finished;userland::waiting_paint=&gui::prog_waiting_paint;
+ userland::drawing_flag=&gui::prog_drawing;userland::finished_hook=&gui::prog_finished;userland::waiting_paint=&gui::prog_waiting_paint;userland::paused_hook=&gui::prog_paused;
  using namespace gui;
  if(fb->width>maxw||fb->height>maxh||fb->width<640||fb->height<480){say("DESKTOP: supported modes are 640x480 through 1920x1080. Console available.\n");return;}
  calibrate_click_timer();reset_click();
@@ -699,6 +718,7 @@ void desktop_once(){
  lan_tick();
  ruth_tick();
  gui::studio_tick();   // 0.29.0: keeps Moki Studio's sound card fed
+ game_tick();     // 0.74.0: Moki Flight
  player_tick();   // 0.60.0: keeps the music going, window open or not
  settings_tick();   // 0.27.0: Control Panel changes are saved once they settle
  recent_tick();     // 0.28.0: the recent files list, likewise

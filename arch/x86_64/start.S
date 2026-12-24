@@ -237,6 +237,11 @@ isr_timer:
  pop %rax
  add $16,%rsp
  iretq
+# 0.74.0: an interrupt nobody asked for (the old interrupt controller sends "spurious" ones now and then): count it and carry on.
+.global isr_stray
+isr_stray:
+ incq stray_interrupts(%rip)
+ iretq
 .global isr255
 isr255:
  pushq $0
@@ -268,6 +273,8 @@ isr_common:
 .balign 8
 .global timer_ticks
 timer_ticks: .quad 0
+.global stray_interrupts
+stray_interrupts: .quad 0
 .section .rodata
 .global isr_table
 isr_table:

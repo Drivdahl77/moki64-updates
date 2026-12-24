@@ -23,5 +23,6 @@ void timer_command(){
  const uint64_t t=timer_ticks,cycles=perf::ticks()-timer_tsc0,ms=tsc_per_ms?cycles/tsc_per_ms:0;
  say("TIMER TICKS ");userland::say_number(t);say("\nCLOCK TIME ");userland::say_number(ms);say(" MS\n");
  if(ms>=1000){say("TICKS PER SECOND ");userland::say_number(t*1000/ms);say(" (SHOULD BE ABOUT 100)\n");}
+ if(stray_interrupts){say("STRAY INTERRUPTS IGNORED ");userland::say_number(stray_interrupts);say("\n");}
  if(t==0)say("NO TICKS YET. THE TIMER INTERRUPT DID NOT ARRIVE ON THIS COMPUTER.\n");
 }

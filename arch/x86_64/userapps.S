@@ -15,6 +15,17 @@ app_calc_end:
 app_game_start:
 .incbin "build/userapps/solitaire.elf"
 app_game_end:
+# 0.74.0: finished programs whose source was lost (apps/finished/README.md)
+.global app_hearts_start
+.global app_hearts_end
+app_hearts_start:
+.incbin "apps/finished/HEARTS.APP"
+app_hearts_end:
+.global app_flight_start
+.global app_flight_end
+app_flight_start:
+.incbin "apps/finished/FLIGHT.APP"
+app_flight_end:
 .global app_bg_start
 .global app_bg_end
 app_bg_start:

@@ -5,12 +5,12 @@
 // All interrupts are off, so a program that never returns cannot be stopped yet: a timer is the next step.
 #include "elf64.hpp"
 #include "../include/permissions.hpp"
-extern "C" const uint8_t app_bg_start[],app_bg_end[],app_bg2_start[],app_bg2_end[],app_game_start[],app_game_end[],app_test_start[],app_test_end[],app_calc_start[],app_calc_end[],app_edit_start[],app_edit_end[],app_ws_start[],app_ws_end[],app_bk_start[],app_bk_end[],app_player_start[],app_player_end[],app_studio_start[],app_studio_end[],app_web_start[],app_web_end[],app_files_start[],app_files_end[],app_lan_start[],app_lan_end[],app_settings_start[],app_settings_end[],app_console_start[],app_console_end[],app_saver_start[],app_saver_end[];
+extern "C" const uint8_t app_bg_start[],app_bg_end[],app_bg2_start[],app_bg2_end[],app_game_start[],app_game_end[],app_hearts_start[],app_hearts_end[],app_flight_start[],app_flight_end[],app_test_start[],app_test_end[],app_calc_start[],app_calc_end[],app_edit_start[],app_edit_end[],app_ws_start[],app_ws_end[],app_bk_start[],app_bk_end[],app_player_start[],app_player_end[],app_studio_start[],app_studio_end[],app_web_start[],app_web_end[],app_files_start[],app_files_end[],app_lan_start[],app_lan_end[],app_settings_start[],app_settings_end[],app_console_start[],app_console_end[],app_saver_start[],app_saver_end[];
 extern "C" uint64_t user_enter(uint64_t entry,uint64_t stack,uint64_t arg,void* ctx);
 extern "C" [[noreturn]] void user_resume(void* ctx,uint64_t value);
 extern "C" uint64_t user_continue(void* ctx,const uint64_t* frame);
 extern "C" void isr_syscall();
-namespace gui{void cp_launch(int page);void lan_launch();void web_launch();void studio_launch();void player_launch();void calc_launch_program();void solitaire_launch();bool edit_launch(const char* path);bool ws_launch(const char* path);bool bkp_launch(const char* path);}
+namespace gui{void cp_launch(int page);void lan_launch();void web_launch();void studio_launch();void player_launch();void calc_launch_program();void solitaire_launch();void hearts_launch();void flight_launch();bool edit_launch(const char* path);bool ws_launch(const char* path);bool bkp_launch(const char* path);}
 
 namespace smp{bool ready();void fetch(unsigned i,bool keep);int core_of(unsigned i);uint64_t so_far(unsigned i);void tick();bool command(int argc,char** a);}   // 0.73.0: cores.inc
 namespace userland{
@@ -30,6 +30,7 @@ struct Proc{
  bool resident=false,terminated=false;uint64_t entry_point=0,exit_code=0;   // resident: stays loaded between calls
  bool background=false,has_saved=false;uint64_t saved[22]{};
  bool worker_active=false,worker_stack_ready=false;uint64_t worker_entry=0,worker_arg=0,worker_stack=0;uint64_t slice=1;   // 0.66.41: a worker is a second thread of this program (see syscalls 88 to 90)      // 0.65.3: a background program is paused by the timer and its registers kept here
+ uint32_t extra_allowed=0;                                      // 0.74.0: kinds of calls the program in this part may make beyond its list (Flight keeps a pilot's log)
  uint64_t budget=budget_ticks;                                  // 0.66.27: how long one call may take (the Studio program is given a minute: a mixdown is one long call)
  bool (*gui_call)(uint64_t* r)=nullptr;                                     // the desktop's own calls (drawing, clipboard), set by the desktop
  // 0.72.0: a call that takes too long is paused by the timer (its registers go in psaved) and finished a slice at a time by the desktop loop,
@@ -53,7 +54,7 @@ void select(unsigned i){cur=&procs[i];
  if(i==heap_slot){cur->owned=big_owned;cur->owned_cap=big_owned_cap;cur->budget=6000;}cur->slot=i+1;cur->base=uint64_t(i+1)<<39;cur->limit=cur->base+(1ull<<30);cur->stack_top=cur->base+0x40000000ull-0x1000;cur->mail_addr=cur->base+mail_off;}
 // 0.72.0: calls that must be finished on the spot: while a window is being painted, and where the kernel needs the answer at once (Whole).
 constexpr uint64_t first_slice=5,pend_slice=2;
-bool* drawing_flag=nullptr;void (*finished_hook)(unsigned slot)=nullptr;void (*waiting_paint)()=nullptr;
+bool* drawing_flag=nullptr;void (*finished_hook)(unsigned slot)=nullptr;void (*waiting_paint)()=nullptr;void (*paused_hook)(unsigned slot)=nullptr;
 unsigned whole=0;struct Whole{Whole(){++whole;}~Whole(){--whole;}};
 bool can_pause=false;uint64_t pause_at=0,ran_from=0;
 bool drawing(){return drawing_flag&&*drawing_flag;}
@@ -104,7 +105,7 @@ void perm_note(unsigned slot,uint64_t n){
 void syscall(uint64_t* r){
  const uint64_t n=r[14],a=r[9],b=r[10];
  if(!running){r[14]=~0ull;return;}
- if(perm_enforce&&!perm::allows(unsigned(cur-procs),n)){perm_note(unsigned(cur-procs),n);r[14]=~0ull;return;}   // 0.66.53: not on this program's list
+ if(perm_enforce&&!perm::allows(unsigned(cur-procs),n)&&!(n<1000&&perm::for_call(unsigned(n))!=perm::unknown&&(perm::for_call(unsigned(n))&~cur->extra_allowed)==0)){perm_note(unsigned(cur-procs),n);r[14]=~0ull;return;}   // 0.66.53: not on this program's list
  if(n==0){cur->exit_code=a;cur->terminated=true;user_resume(&cur->ctx,0);}                   // exit(code): the program is finished
  else if(n==2){user_resume(&cur->ctx,0);}                                          // return: this call is finished, the program stays loaded
  else if(n==1){                                                                // log(text,length)
@@ -267,7 +268,7 @@ void fpu_store(uint8_t* x){asm volatile("fxsave64 (%0)"::"r"(x):"memory");}
 // What is left to do when a program stops running for whatever reason. True while the program is still there.
 bool after_run(uint64_t result){
  running=false;can_pause=false;cur->cpu+=timer_ticks-ran_from;
- if(result==3){fpu_store(cur->pfx);if(!cur->pending)cur->psince=timer_ticks;cur->pending=true;return true;}
+ if(result==3){fpu_store(cur->pfx);if(!cur->pending){cur->psince=timer_ticks;if(paused_hook)paused_hook(unsigned(cur-procs));}cur->pending=true;return true;}
  cur->pending=false;
  if(result!=0){
   if(fault_vector==0x20)say("A PROGRAM DID NOT ANSWER WITHIN 3 SECONDS AND WAS STOPPED. THE SYSTEM IS FINE.\n");
@@ -420,12 +421,14 @@ bool tasks_command(int argc,char** a){
 }
 // APP TEST [0-4]   OR   APP BG START: run the built-in test program. APP C:\PATH\FILE.APP [number]: run a program file from drive C:.
 bool app_command(int argc,char** a){
- if(argc<2||argc>4){say("USE: APP INSTALL   OR   APP CALC   OR   APP SOLITAIRE   OR   APP TEST [0-4]   OR   APP C:\\FOLDER\\NAME.APP [NUMBER]\n");return true;}
+ if(argc<2||argc>4){say("USE: APP INSTALL   OR   APP CALC   OR   APP SOLITAIRE   OR   APP HEARTS   OR   APP FLIGHT   OR   APP TEST [0-4]   OR   APP C:\\FOLDER\\NAME.APP [NUMBER]\n");return true;}
  uint64_t arg=0;if(argc==3){const char* s=a[2];while(*s>='0'&&*s<='9'){arg=arg*10+uint64_t(*s-'0');++s;}}
  if(jfs::same(a[1],"CALC")){gui::calc_launch_program();return true;}
  if(jfs::same(a[1],"INSTALL")){
   userland::install_one("C:\\APPS","C:\\APPS\\CALC.APP",app_calc_start,app_calc_end);
   userland::install_one("C:\\GAMES","C:\\GAMES\\SOLITAIRE.APP",app_game_start,app_game_end);
+  userland::install_one("C:\\GAMES","C:\\GAMES\\HEARTS.APP",app_hearts_start,app_hearts_end);
+  userland::install_one("C:\\APPS","C:\\APPS\\FLIGHT.APP",app_flight_start,app_flight_end);
   userland::install_one("C:\\APPS","C:\\APPS\\EDIT.APP",app_edit_start,app_edit_end);
   userland::install_one("C:\\APPS","C:\\APPS\\WORDSMITH.APP",app_ws_start,app_ws_end);
   userland::install_one("C:\\APPS","C:\\APPS\\BOOKKEEPER.APP",app_bk_start,app_bk_end);
@@ -450,6 +453,8 @@ bool app_command(int argc,char** a){
   if(perm::file_bad){say("LINES NOT UNDERSTOOD (LEFT OUT): ");char c[8];unsigned x=perm::file_bad;int m=0;char u[8];do{u[m++]=char('0'+x%10);x/=10;}while(x);for(int i=0;i<m;++i)c[i]=u[m-1-i];c[m]=0;say(c);say(". FIRST: ");say(perm::file_first_bad);say("\n");}
   say("TYPE APP PERMISSIONS OFF IF A PROGRAM MISBEHAVES, AND TELL CLAUDE WHAT THE LAST LINE SAID.\n");return true;}
  if(jfs::same(a[1],"SOLITAIRE")){gui::solitaire_launch();return true;}
+ if(jfs::same(a[1],"HEARTS")){gui::hearts_launch();return true;}
+ if(jfs::same(a[1],"FLIGHT")){gui::flight_launch();return true;}
  if(jfs::same(a[1],"EDIT")){gui::edit_launch(nullptr);return true;}
  if(jfs::same(a[1],"WORDSMITH")){gui::ws_launch(argc==3?a[2]:nullptr);return true;}   // 0.66.14: the Wordsmith program, beside the built-in one
  if(jfs::same(a[1],"SETTINGS")){gui::cp_launch(-1);return true;}   // 0.66.31: Settings (the Control Panel)

@@ -312,6 +312,7 @@ bool storage_command(int argc,char** a){
  if((jfs::same(cmd,"WRITE")||jfs::same(cmd,"APPEND"))&&argc==4&&jfs::same(a[1],"FILE")){a[1]=a[2];a[2]=a[3];argc=3;}
  if(jfs::same(cmd,"PERF")){perf::enabled=!perf::enabled;say(perf::enabled?"TIMING ON (SERIAL TSC CYCLES).\n":"TIMING OFF.\n");return true;}
  if(jfs::same(cmd,"APP"))return app_command(argc,a);
+ if(argc==1&&(jfs::same(cmd,"HEARTS")||jfs::same(cmd,"FLIGHT")||jfs::same(cmd,"SOLITAIRE"))){char* b[2]={const_cast<char*>("APP"),const_cast<char*>(cmd)};return app_command(2,b);}
  if(jfs::same(cmd,"CORES"))return smp::command(argc,a);
  if(jfs::same(cmd,"TASKS"))return tasks_command(argc,a);
  if(jfs::same(cmd,"TICKS")){timer_command();return true;}

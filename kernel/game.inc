@@ -3,13 +3,15 @@
 // The program draws the inside of the window through the same box and text calls the Calculator program uses.
 #ifdef MOKI_USERLAND
 extern "C" const uint8_t calc_icon_16[];
-struct GameState{bool program=false;int hover_control=-1;bool prog_in=false;const char* title="Solitaire";bool capture=false;int lx=-9999,ly=-9999;};
+struct GameState{bool program=false;int hover_control=-1;bool prog_in=false;const char* title="Solitaire";bool capture=false;int lx=-9999,ly=-9999;bool ticks=false;uint64_t last_ms=0;};   // ticks: the game wants event 9 about 30 times a second
 GameState gms;
 constexpr int game_w=820,game_h=680;
 bool game_syscall(uint64_t* r){
  const uint64_t n=r[14];
  if((n>=3&&n<=6)||n==17||(n>=20&&n<=30))return calc_syscall(r);                         // box, text, text width, font metrics, the window canvas
  if(n==10){uint32_t lo,hi;asm volatile("rdtsc":"=a"(lo),"=d"(hi));r[14]=(uint64_t(hi)<<32)|lo;return true;}   // a number that differs every time
+ if(n==107){r[14]=key_held[r[9]&0xff]&&focus==game_window?1:0;return true;}                                  // key_down(scan code, +128 for the grey keys)
+ if(n==108){r[14]=0;return true;}                                                        // engine sound (pitch, loudness, noise): not yet
  return false;
 }
 bool game_prog_call(uint64_t type,uint64_t a=0,uint64_t b=0){
@@ -24,18 +26,36 @@ bool game_prog_call(uint64_t type,uint64_t a=0,uint64_t b=0){
 bool game_launch_program(const char* path,const uint8_t* builtin_from,const uint8_t* builtin_to,const char* title){
  userland::select(1);
  auto& w=windows[game_window];
+ if(gms.program&&userland::procs[1].resident&&!jfs::same(gms.title,title)){userland::unload();gms.program=false;}   // one game at a time: they share a place in memory
  if(gms.program&&userland::procs[1].resident){w.open=true;w.hidden=false;focus_window(game_window);dirty=true;return true;}
  size_t fsize=0;const uint8_t* img=userland::file_image(path,fsize);bool from_file=img!=nullptr;
  if(!img){img=builtin_from;fsize=size_t(builtin_to-builtin_from);}
  if(from_file&&!userland::load(img,fsize)){log("GAME: the file did not load; using the built-in copy\n");from_file=false;img=builtin_from;fsize=size_t(builtin_to-builtin_from);}
  if(!from_file&&!userland::load(img,fsize))return false;
  say(from_file?"GAME LOADED FROM ":"GAME LOADED FROM THE BUILT-IN COPY (");if(from_file)say(path);else say(title);if(!from_file)say(")");say("\n");
- userland::procs[1].gui_call=&game_syscall;gms.program=true;gms.hover_control=-1;gms.prog_in=false;gms.title=title;
+ userland::procs[1].gui_call=&game_syscall;gms.program=true;gms.hover_control=-1;gms.prog_in=false;gms.title=title;gms.ticks=false;gms.last_ms=0;gms.capture=false;userland::cur->extra_allowed=0;
  if(!w.open){w.open=true;w.hidden=false;if(!w.max){w.w=game_w;w.h=game_h;}}
  menu=false;fit(w);focus_window(game_window);dirty=true;log("GAME: running as a program outside the kernel\n");
  return true;
 }
 void solitaire_launch(){game_launch_program("C:\\GAMES\\SOLITAIRE.APP",app_game_start,app_game_end,"Solitaire");}
+void hearts_launch(){game_launch_program("C:\\GAMES\\HEARTS.APP",app_hearts_start,app_hearts_end,"Hearts");}
+void flight_launch(){
+ auto& w=windows[game_window];const bool was=w.open;
+ if(!game_launch_program("C:\\APPS\\FLIGHT.APP",app_flight_start,app_flight_end,"Moki Flight"))return;
+ userland::procs[1].extra_allowed=perm::Files;userland::procs[1].budget=1000;gms.ticks=true;
+ if(!was&&!w.max){w.w=width*4/5;w.h=height*4/5;w.x=(width-w.w)/2;w.y=(height-panel-w.h)/2;if(w.y<0)w.y=0;fit(w);}
+}
+// From the desktop loop: tells a game that wants it how much time has passed, and how big its window is.
+void game_tick(){
+ auto& w=windows[game_window];
+ if(!gms.ticks||!gms.program||!w.open||w.hidden||focus!=game_window)return;
+ const uint64_t ms=perf::ticks()/(tsc_per_ms?tsc_per_ms:1000000);uint64_t d=33;
+ if(gms.last_ms){d=ms-gms.last_ms;if(d<33)return;if(d>200)d=200;}
+ userland::select(1);if(userland::busy())return;
+ gms.last_ms=ms;
+ if(game_prog_call(9,d,(uint64_t(uint32_t(w.h))<<32)|uint32_t(w.w))){userland::select(1);if(!userland::busy())dirty=true;}
+}
 void game_request_close(){
  if(gms.program){userland::select(1);userland::unload();gms.program=false;}
  auto& w=windows[game_window];w.open=false;w.hidden=false;focus_visible_window();log("GAME: closed\n");dirty=true;
@@ -70,6 +90,9 @@ bool game_hover(){
 }
 #else
 void solitaire_launch(){}
+void hearts_launch(){}
+void flight_launch(){}
+void game_tick(){}
 void game_request_close(){}
 void paint_game_frame(const Window&){}
 void paint_game(const Window&){}

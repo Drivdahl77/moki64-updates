@@ -67,6 +67,8 @@ Tss tss{}; uint64_t gdt[7]{}; Gate idt[256]{};
 extern "C" void load_gdt(const Table*);
 extern "C" uintptr_t isr_table[];
 extern "C" void isr255();
+extern "C" void isr_stray();
+extern "C" volatile uint64_t stray_interrupts;
 extern "C" void isr_syscall();
 extern "C" void isr_timer();
 extern "C" volatile uint64_t timer_ticks;
@@ -78,8 +80,8 @@ void tables(){
  gdt[4]=a>>32;gdt[5]=0x00cff2000000ffff;gdt[6]=0x00affa000000ffff;   // 0.66.11: programs: data 0x28, code 0x30 (ring 3)
  tss.rsp[0]=reinterpret_cast<uintptr_t>(user_kstack+sizeof user_kstack);
  Table gd{sizeof(gdt)-1,reinterpret_cast<uintptr_t>(gdt)};load_gdt(&gd);
- for(unsigned i=0;i<256;++i){auto h=i<32?isr_table[i]:reinterpret_cast<uintptr_t>(&isr255);
- idt[i]={uint16_t(h),8,1,0x8e,uint16_t(h>>16),uint32_t(h>>32),0};}
+ for(unsigned i=0;i<256;++i){auto h=i<32?isr_table[i]:reinterpret_cast<uintptr_t>(&isr_stray);
+ idt[i]={uint16_t(h),8,uint8_t(i<32?1:0),0x8e,uint16_t(h>>16),uint32_t(h>>32),0};}
  {const auto h=reinterpret_cast<uintptr_t>(&isr_timer);idt[0x20]={uint16_t(h),8,0,0x8e,uint16_t(h>>16),uint32_t(h>>32),0};}   // 0.66.11: timer tick, own stack = the current one
  {const auto h=reinterpret_cast<uintptr_t>(&isr_syscall);idt[0x80]={uint16_t(h),8,0,0xee,uint16_t(h>>16),uint32_t(h>>32),0};}
  Table id{sizeof(idt)-1,reinterpret_cast<uintptr_t>(idt)};asm volatile("lidt %0"::"m"(id));
@@ -190,6 +192,7 @@ void fault_screen(const char* code){
 // Full-display DOS bitmap font rasterized directly into approved 10x20 cells.
 // Windowed Console: while true, console output goes to the Console window's own buffer.
 bool wc_capture=false;
+bool desktop_key_input=false;                                     // the desktop (or the login window) is on the screen
 namespace gui{void wc_put(char,bool,uint8_t=0);void wc_clear();void wc_idle();void wc_erase_line();}
 constexpr unsigned max_cols=240,max_rows=135,console_x=0,console_y=0;
 constexpr unsigned cw=10,ch=20;
@@ -256,6 +259,7 @@ char more_prompt(){
 void console_char(char c,bool bold){
  if(pager.active&&!pager.put(c,more_prompt))return;
  if(wc_capture){gui::wc_put(c,bold,console_tint);return;}
+ if(desktop_key_input)return;                                    // 0.74.0: the desktop is up and no Console asked for this: it is in the log, and must not be drawn over the windows
  if(c=='\n'){newline();return;}
  if(c=='\t'){unsigned n=8-cx%8;while(n--)console_char(' ');return;}
  cells[cy][cx]={c,bold,console_tint};draw_cell(cx,cy);if(++cx==cols)newline();
@@ -323,7 +327,7 @@ void keyboard_init(){
 #pragma GCC diagnostic ignored "-Wmisleading-indentation"
 #include "pointer.inc"
 #pragma GCC diagnostic pop
-bool desktop_key_input=false;
+// (desktop_key_input is declared above, with the console)
 void net_tick();void usb_boot();void wifi_autostart();void smb_autostart();void spare_boot_check();void touchpad_boot();
 // Sets the keyboard's lights (bit 0 scroll, 1 num, 2 caps). Every wait is bounded, so this can never hang or stop boot.
 // Returns 0 = done, 1 = the controller never took the byte, 2 = no answer to the LED command, 3 = no answer to the light
@@ -360,6 +364,7 @@ char key(){
  if(pause_bytes){--pause_bytes;return 0;}
  if(sc==0xe1){pause_bytes=5;extended=false;return 0;}
  if(sc==0xe0){extended=true;return 0;}
+ key_held[(sc&0x7f)|(extended?0x80:0)]=!(sc&0x80);
  if(extended){extended=false;if(sc==0x1c)return '\n';if((sc&0x7f)==0x1d){key_ctrl=!(sc&0x80);return 0;}if((sc&0x7f)==0x38){key_alt=!(sc&0x80);return 0;}if(sc==0x48)return 1;if(sc==0x50)return 2;if(sc==0x4b)return 3;if(sc==0x4d)return 4;if(sc==0x47)return 5;if(sc==0x4f)return 6;if(sc==0x53)return 7;if(sc==0x52)return 11;if(sc==0x49)return 12;if(sc==0x51)return 13;return 0;}
  bool up=sc&0x80;sc&=0x7f;
  if(sc==29){key_ctrl=!up;return 0;}if(sc==56){key_alt=!up;return 0;}

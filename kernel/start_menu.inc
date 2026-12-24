@@ -1,17 +1,17 @@
 extern "C" const uint8_t ruth_icon_16[];
 // The start menu (0.18.0): the MOKI64 button at the left of the taskbar opens it.
 // Every program is here, with its icon. Included by desktop.inc after settings.inc.
-enum StartAction:uint8_t{SA_FILES,SA_TUEY,SA_BOOK,SA_CALC,SA_RUTH,SA_CONSOLE,SA_BROWSER,SA_LAN,SA_CONTROL,SA_SEPARATOR,SA_ABOUT,SA_EXIT,SA_RESTART,SA_SHUTDOWN,SA_PLAYER,SA_STUDIO,SA_SOLITAIRE,SA_LOGOUT,SA_PRINTQ};   // (new ones go last: the numbers are saved in DESKTOP.TXT)
+enum StartAction:uint8_t{SA_FILES,SA_TUEY,SA_BOOK,SA_CALC,SA_RUTH,SA_CONSOLE,SA_BROWSER,SA_LAN,SA_CONTROL,SA_SEPARATOR,SA_ABOUT,SA_EXIT,SA_RESTART,SA_SHUTDOWN,SA_PLAYER,SA_STUDIO,SA_SOLITAIRE,SA_LOGOUT,SA_PRINTQ,SA_HEARTS,SA_FLIGHT};   // (new ones go last: the numbers are saved in DESKTOP.TXT)
 struct StartItem{const char* name;const char* hint;StartAction action;};
 constexpr StartItem start_items[]={
  {"Files","Browse drives C: and B:",SA_FILES},{"Wordsmith","Word processor",SA_TUEY},{"Bookkeeper","Spreadsheet",SA_BOOK},{"Calculator","Basic and scientific",SA_CALC},{"Ruth","Your assistant (Ctrl+Space)",SA_RUTH},
- {"Console","Commands",SA_CONSOLE},{"Browser","Web pages (http://)",SA_BROWSER},{"My Network","Printers and devices at home",SA_LAN},{"Print Queue","Jobs waiting to print",SA_PRINTQ},{"Player","Play WAV music",SA_PLAYER},{"Moki Studio","Record and mix music",SA_STUDIO},{"Solitaire","Card game",SA_SOLITAIRE},{"Control Panel","Clock, desktop, mouse",SA_CONTROL},
+ {"Console","Commands",SA_CONSOLE},{"Browser","Web pages (http://)",SA_BROWSER},{"My Network","Printers and devices at home",SA_LAN},{"Print Queue","Jobs waiting to print",SA_PRINTQ},{"Player","Play WAV music",SA_PLAYER},{"Moki Studio","Record and mix music",SA_STUDIO},{"Solitaire","Card game",SA_SOLITAIRE},{"Hearts","Card game for four",SA_HEARTS},{"Moki Flight","Fly for a living",SA_FLIGHT},{"Control Panel","Clock, desktop, mouse",SA_CONTROL},
  {"","",SA_SEPARATOR},{"About MOKI 64","",SA_ABOUT},{"Exit to Console","Full-screen console",SA_EXIT},
  {"Log Out","Switch to another person",SA_LOGOUT},{"Restart","Save and restart the computer",SA_RESTART},{"Shut Down","Save and power off",SA_SHUTDOWN}};
 StartAction power_arm=SA_SEPARATOR;   // 0.47.0: the first click on Restart or Shut Down arms it; a second click does it
 constexpr int start_count=sizeof start_items/sizeof start_items[0];
-constexpr int start_w=300,start_head=46,start_row=33,start_sep=12;   // 33 (0.27.0, was 36): eleven rows fit a 640x480 screen
-int start_row_now(){return height<500?20:height<560?24:start_row;}   // 0.66.46: 21 on a 640x480 screen, so Solitaire fits too   // 0.47.0: two more rows, so a very small screen gets tighter rows (no hint lines)
+constexpr int start_w=300,start_head=46,start_row=33,start_sep=10;   // 33 (0.27.0, was 36): eleven rows fit a 640x480 screen
+int start_row_now(){return height<500?18:height<560?22:height<640?25:height<760?29:start_row;}   // 0.66.46: 21 on a 640x480 screen, so Solitaire fits too   // 0.47.0: two more rows, so a very small screen gets tighter rows (no hint lines)
 int start_item_y(int i){int y=start_head+6;for(int k=0;k<i;++k)y+=start_items[k].action==SA_SEPARATOR?start_sep:start_row_now();return y;}
 TuRect start_rect(){const int h=start_item_y(start_count)+6;return {4,height-panel-h-2,start_w,h};}
 // The item under the pointer, or -1.
@@ -26,6 +26,15 @@ void solitaire_art(int x,int y,int s){
  box(x,y,16*s,22*s,0x8a97a1);box(x+s,y+s,14*s,20*s,0xffffff);
  box(x+3*s,y+6*s,4*s,2*s,red);box(x+9*s,y+6*s,4*s,2*s,red);box(x+3*s,y+8*s,10*s,2*s,red);box(x+4*s,y+10*s,8*s,2*s,red);box(x+6*s,y+12*s,4*s,2*s,red);box(x+7*s,y+14*s,2*s,2*s,red);
 }
+void hearts_art(int x,int y,int s){
+ const uint32_t red=0xc0392b,edge=0x8f2a20;
+ box(x+2*s,y+3*s,5*s,2*s,red);box(x+9*s,y+3*s,5*s,2*s,red);box(x+s,y+5*s,14*s,5*s,red);box(x+2*s,y+10*s,12*s,2*s,red);box(x+3*s,y+12*s,10*s,2*s,red);
+ box(x+5*s,y+14*s,6*s,2*s,red);box(x+6*s,y+16*s,4*s,s,edge);box(x+7*s,y+17*s,2*s,s,edge);box(x+3*s,y+5*s,2*s,2*s,0xe8897e);
+}
+void flight_art(int x,int y,int s){
+ const uint32_t body=0xe9eef2,dark=0x3d718a;
+ box(x+7*s,y+2*s,2*s,17*s,body);box(x,y+8*s,16*s,3*s,body);box(x,y+10*s,16*s,s,dark);box(x+4*s,y+16*s,8*s,2*s,body);box(x+7*s,y+5*s,2*s,2*s,dark);box(x+5*s,y+s,6*s,s,0xf3d283);
+}
 void start_icon(StartAction a,int x,int y){
  switch(a){
   case SA_FILES:box(x+1,y+5,22,16,0xe0b858);box(x+2,y+2,10,5,0xf3d283);break;
@@ -35,6 +44,8 @@ void start_icon(StartAction a,int x,int y){
   case SA_PLAYER:tu_rgba(x+4,y+4,player_icon_16,16);break;
   case SA_STUDIO:tu_rgba(x+4,y+4,studio::icon_16,16);break;
   case SA_SOLITAIRE:solitaire_art(x+4,y+1,1);break;
+  case SA_HEARTS:hearts_art(x+4,y+1,1);break;
+  case SA_FLIGHT:flight_art(x+4,y+1,1);break;
   case SA_RUTH:tu_rgba(x+4,y+4,ruth_icon_16,16);break;
   case SA_CONTROL:tu_rgba(x+4,y+4,settings_icon_16,16);break;
   case SA_CONSOLE:box(x+1,y+3,22,18,0x101820);box(x+1,y+3,22,1,0x7d8b96);box(x+4,y+10,2,2,0x9fe3a6);box(x+6,y+12,2,2,0x9fe3a6);box(x+4,y+14,2,2,0x9fe3a6);box(x+10,y+15,7,2,0x9fe3a6);break;
@@ -86,7 +97,7 @@ void start_launch(StartAction a){
  switch(a){
   case SA_FILES:launch(0);break;case SA_BROWSER:web_launch();break;case SA_LAN:lan_launch();break;case SA_PRINTQ:pw_launch();break;case SA_CONSOLE:launch(2);break;
   case SA_ABOUT:launch(3);break;case SA_EXIT:launch(4);break;
-  case SA_TUEY:wordsmith_open(nullptr);break;case SA_BOOK:bookkeeper_open(nullptr);break;case SA_CALC:calc_launch_program();break;case SA_PLAYER:player_launch();break;case SA_STUDIO:studio_launch();break;case SA_SOLITAIRE:solitaire_launch();break;case SA_RUTH:ruth_launch();break;case SA_CONTROL:cp_launch(-1);break;
+  case SA_TUEY:wordsmith_open(nullptr);break;case SA_BOOK:bookkeeper_open(nullptr);break;case SA_CALC:calc_launch_program();break;case SA_PLAYER:player_launch();break;case SA_STUDIO:studio_launch();break;case SA_SOLITAIRE:solitaire_launch();break;case SA_HEARTS:hearts_launch();break;case SA_FLIGHT:flight_launch();break;case SA_RUTH:ruth_launch();break;case SA_CONTROL:cp_launch(-1);break;
   default:break;
  }
 }
@@ -107,7 +118,7 @@ DeskIcon desk_icons[desk_max];int desk_n=0,desk_sel=-1,desk_drag=-1,desk_dx=0,de
 #include "accounts_core.inc"
 // desk_file lives in accounts_core.inc
 int start_pending=-1,start_px=0,start_py=0;bool start_dragging=false;   // a press on a Start item waits for the release
-bool desk_allowed(StartAction a){return a==SA_FILES||a==SA_TUEY||a==SA_BOOK||a==SA_CALC||a==SA_PLAYER||a==SA_RUTH||a==SA_CONSOLE||a==SA_BROWSER||a==SA_LAN||a==SA_CONTROL||a==SA_SOLITAIRE;}
+bool desk_allowed(StartAction a){return a==SA_FILES||a==SA_TUEY||a==SA_BOOK||a==SA_CALC||a==SA_PLAYER||a==SA_RUTH||a==SA_CONSOLE||a==SA_BROWSER||a==SA_LAN||a==SA_CONTROL||a==SA_SOLITAIRE||a==SA_HEARTS||a==SA_FLIGHT;}
 const char* desk_name(StartAction a){for(int i=0;i<start_count;++i)if(start_items[i].action==a)return start_items[i].name;return "";}
 bool desk_save(){
  if(!filesystem.mounted)return false;
@@ -155,7 +166,7 @@ void desk_picture(StartAction a,int x,int y){
  switch(a){
   case SA_CALC:if(calc_icon_48)tu_rgba(x,y,calc_icon_48,48);break;case SA_PLAYER:if(player_icon_48)tu_rgba(x,y,player_icon_48,48);break;case SA_BROWSER:if(web_icon_48)tu_rgba(x,y,web_icon_48,48);break;case SA_LAN:if(lan_icon_48)tu_rgba(x,y,lan_icon_48,48);break;
   case SA_CONTROL:tu_rgba(x,y,settings_icon_48,48);break;case SA_RUTH:if(ruth_icon_48)tu_rgba(x,y,ruth_icon_48,48);break;
-  case SA_SOLITAIRE:solitaire_art(x+8,y+2,2);break;
+  case SA_SOLITAIRE:solitaire_art(x+8,y+2,2);break;case SA_HEARTS:hearts_art(x+8,y+2,2);break;case SA_FLIGHT:flight_art(x+8,y+2,2);break;
   case SA_TUEY:tu_rgba(x,y,tuey_icon_48,48);break;case SA_BOOK:tu_rgba(x,y,book_icon_48,48);break;
   case SA_FILES:box(x+2,y+10,44,32,0xe0b858);box(x+4,y+4,20,10,0xf3d283);break;
   case SA_CONSOLE:box(x+2,y+6,44,36,0x101820);box(x+2,y+6,44,2,0x7d8b96);box(x+8,y+20,4,4,0x9fe3a6);box(x+12,y+24,4,4,0x9fe3a6);box(x+8,y+28,4,4,0x9fe3a6);box(x+20,y+30,14,4,0x9fe3a6);break;
