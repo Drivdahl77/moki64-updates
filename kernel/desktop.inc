@@ -249,7 +249,7 @@ void drive_tick(){
  if(!drive_news)return;
  if(drive_news&2){                                                  // gone: Files does not stay in it
   drive_news&=~2u;cancel_address();if(file_menu)file_menu=false;
-  if(windows[0].open){if(path[0]=='B'){char h[80];home_target(h,sizeof h);navigate(h);}else refresh();}
+  if(windows[0].open){if(path[0]=='B'){char h[80];home_target(h,sizeof h);navigate(h);}refresh();}      // refresh: B: leaves the list on the left too
   dirty=true;return;
  }
  if(drive_news&8){drive_news&=~8u;if(windows[0].open)refresh();dirty=true;}     // it was there when MOKI started: no window opens by itself

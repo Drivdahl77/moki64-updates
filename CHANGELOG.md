@@ -1,4 +1,8 @@
-## 0.83.2-dev - TryAgain
+## 0.84.0 - PlugIn
+
+Thumb drives. Plug one in and it becomes drive B: and opens in Files by itself; pull it out and it goes away again. Copying works both ways, in Files and in the Console. EJECT makes sure everything is written before you pull it out. MOKI uses drives set up as FAT32; for exFAT, NTFS and FAT16 it says so and leaves them alone. The pointer is a paw again over a link in the Browser. CORES TEST does the same job as in 0.71.66 and shows the times.
+
+## 0.83.2 - TryAgain
 
 0.83.0 restarted over and over on Joe's laptop. Cause: while starting the other processor cores it changed a read-only bit in a processor setting (EFER.LMA). Intel processors ignore that; AMD's answer with a fault, and at that moment the core had no table of what to do with faults, so the whole computer restarted. Now that bit is left alone and the tables come first. Safety net: a note (C:\SYSTEM\CORES.TRY) is left just before the cores are started; if it is still there at the next start, MOKI runs on the first core only and says so (CORES RETRY tries again). UPDATE no longer writes over the previous version when that is the one you started. When the saved Wi-Fi does not start with MOKI, it is tried again by itself, up to three times.
 
