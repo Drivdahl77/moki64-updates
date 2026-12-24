@@ -1,3 +1,7 @@
+## 0.74.0-dev - BackInTheAir
+
+Moki Flight and Hearts are back, from their finished 0.71.66 files: in the Start menu, or type FLIGHT or HEARTS. Flight keeps the pilot's file as before; its engine sound is still missing. While a program is busy its window shows its last picture instead of Working... Messages no longer draw over the desktop. An interrupt nobody asked for is ignored instead of stopping the program that was running.
+
 ## 0.73.0-dev - AllHands
 
 The other processor cores run programs. A call that takes long, a program's worker and the background programs each get a core of their own while there are enough; the first core keeps the desktop going and answers what the programs ask for. New Console command CORES (CORES TEST times all cores against one, CORES OFF goes back to one). A paused program's math registers are now kept too: before, two programs doing decimal math could have spoiled each other's numbers.

@@ -26,19 +26,22 @@ from the 0.66.90 source and rebuilds what is missing, then goes further.
 - [x] 0.73.0-dev: programs run on the other cores (kernel/cores.inc: read its first lines). Tested in Bochs with 2 and 4 cores: more busy
       programs than cores, a crash on another core, TASKS STOP, decimal math in two programs at once. Not yet tried on a real laptop.
 
-## Joe's idea (23 December): reuse the finished programs instead of rewriting them
-The .APP files on `main` are complete programs. FLIGHT.APP 0.71.66 (link base 0x10000001000, the games' slot; about 26 MB in memory; uses SSE)
-asks for kernel calls 1, 2, 4, 5, 17, 22, 23, 83, 107, 108 and four not identified yet. 107 and 108 do not exist here. HEARTS.APP is inside the 0.71.66 kernel file.
-Try the same with the browser, Studio, Files and Console.
+- [x] 0.74.0-dev: Moki Flight and Hearts run from their finished files (Joe's idea; apps/finished). Flown in Bochs: take-off, steering with held
+      keys, the pilot's file is kept after a restart. A busy program's window keeps its last picture. Stray interrupts no longer stop a program.
+      Missing: Flight's engine sound (call 108: pitch, loudness, noise; the 0.71.66 kernel shows how, see hdax::synth there).
+
+## Reusing finished programs
+The .APP files on `main` are complete programs. Next to try the same way: the browser (BROWSER.APP, BROWSER2.APP), Studio, Files, Console.
+The 0.71.66 kernel file (k-0.71.66.0 to .4 joined together) still has all its names: `nm -C` and `objdump -d` show how it answered each call.
+They can be used but not changed; what Joe wants changed later has to be rewritten.
 
 ## To do (what 0.71.66 has and this does not)
-- [ ] A paused program's window shows "Working..."; keep its last picture instead
 - [ ] Program files over 1 MB; floating point (SSE) and a small C library for programs
 - [ ] Shared push-in buttons, UPDATE INSTALL / UPDATE KERNEL from GitHub
 - [ ] HTTPS (TLS 1.3 with certificate check); SSH client; DELL command; Wi-Fi watchdog
 - [ ] Files: clipboard copy/move, delete several, undelete list; Console: select text, copy
-- [ ] Studio 0.68 to 0.70 changes; Hearts
+- [ ] Studio 0.68 to 0.70 changes
 - [ ] Browser: forms, clicks, JavaScript (QuickJS)
-- [ ] Moki Flight, levels 1 and 2, autopilot (key G); then Level 3 (Dallas)
+- [ ] Moki Flight: engine sound; later a rewrite, needed for Level 3 (Dallas)
 
 Known before this work: `test-book.sh` stops at tests/book_gui.cpp line 681 in 0.66.90 too.
