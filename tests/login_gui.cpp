@@ -96,6 +96,8 @@ void lan_launch(){launched.push_back(101);menu=false;}
 void calc_launch(){launched.push_back(102);menu=false;}
 void calc_launch_program(){calc_launch();}void pw_launch(){}
 void solitaire_launch(){launched.push_back(103);menu=false;}
+void hearts_launch(){launched.push_back(119);menu=false;}
+void flight_launch(){launched.push_back(120);menu=false;}
 void restore_pointer(){}
 void present_pointer(){}
 #include "b_drive_stubs.inc"

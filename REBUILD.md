@@ -30,18 +30,24 @@ from the 0.66.90 source and rebuilds what is missing, then goes further.
       keys, the pilot's file is kept after a restart. A busy program's window keeps its last picture. Stray interrupts no longer stop a program.
       Missing: Flight's engine sound (call 108: pitch, loudness, noise; the 0.71.66 kernel shows how, see hdax::synth there).
 
+- [x] 0.75.0-dev: the finished 0.71.66 Browser runs (pages, JavaScript, fetch). Memory is given to a program page by page when it first touches it
+      (userland::lazy_fault), so programs may be over 256 MB. Secure pages without a helper: BearSSL, TLS 1.2 only, Mozilla's authorities (kernel/tls.inc).
+      Tested in Bochs against local servers: good certificates open; wrong name, out of date and unknown authority are refused.
+      NOT yet tried: a real web site over the internet; TLS 1.3 (sites that refuse 1.2 will not open); the second Browser window (call 106).
+
 ## Reusing finished programs
-The .APP files on `main` are complete programs. Next to try the same way: the browser (BROWSER.APP, BROWSER2.APP), Studio, Files, Console.
+The .APP files on `main` are complete programs. Next to try the same way: Studio (needs calls 91, 93, 94, 96 and others), Files (call 82, 64 to 69), Console (call 102).
 The 0.71.66 kernel file (k-0.71.66.0 to .4 joined together) still has all its names: `nm -C` and `objdump -d` show how it answered each call.
 They can be used but not changed; what Joe wants changed later has to be rewritten.
 
 ## To do (what 0.71.66 has and this does not)
-- [ ] Program files over 1 MB; floating point (SSE) and a small C library for programs
+- [ ] A small C library for programs of our own (SSE and big programs work now)
 - [ ] Shared push-in buttons, UPDATE INSTALL / UPDATE KERNEL from GitHub
-- [ ] HTTPS (TLS 1.3 with certificate check); SSH client; DELL command; Wi-Fi watchdog
+- [ ] TLS 1.3; SSH client; DELL command; Wi-Fi watchdog
 - [ ] Files: clipboard copy/move, delete several, undelete list; Console: select text, copy
 - [ ] Studio 0.68 to 0.70 changes
-- [ ] Browser: forms, clicks, JavaScript (QuickJS)
+- [ ] Browser: a second window; a rewrite only if Joe wants it changed
 - [ ] Moki Flight: engine sound; later a rewrite, needed for Level 3 (Dallas)
 
-Known before this work: `test-book.sh` stops at tests/book_gui.cpp line 681 in 0.66.90 too.
+The network card, secure test servers and a faster clock in Bochs: NET=1, IPS=600000000 (tools/bochs/run.sh).
+Known before this work: `test-net.sh` does not compile since 0.66.88; `test-book.sh` stops at tests/book_gui.cpp line 681 in 0.66.90 too.

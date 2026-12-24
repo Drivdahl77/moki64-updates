@@ -1,3 +1,7 @@
+## 0.75.0-dev - OpenForBusiness
+
+The newer Browser is back, from its finished 0.71.66 file: scripts run and pages can fetch data. Secure (https://) pages open without any helper; a site whose certificate is for another name, out of date or from an authority MOKI does not know is refused, and FETCH says why. Big programs get their memory only as they use it.
+
 ## 0.74.0-dev - BackInTheAir
 
 Moki Flight and Hearts are back, from their finished 0.71.66 files: in the Start menu, or type FLIGHT or HEARTS. Flight keeps the pilot's file as before; its engine sound is still missing. While a program is busy its window shows its last picture instead of Working... Messages no longer draw over the desktop. An interrupt nobody asked for is ignored instead of stopping the program that was running.
