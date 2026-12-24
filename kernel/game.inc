@@ -33,7 +33,7 @@ bool game_launch_program(const char* path,const uint8_t* builtin_from,const uint
  if(!img){img=builtin_from;fsize=size_t(builtin_to-builtin_from);}
  if(from_file&&!userland::load(img,fsize)){log("GAME: the file did not load; using the built-in copy\n");from_file=false;img=builtin_from;fsize=size_t(builtin_to-builtin_from);}
  if(!from_file&&!userland::load(img,fsize))return false;
- say(from_file?"GAME LOADED FROM ":"GAME LOADED FROM THE BUILT-IN COPY (");if(from_file)say(path);else say(title);if(!from_file)say(")");say("\n");
+ log(from_file?"GAME LOADED FROM ":"GAME LOADED FROM THE BUILT-IN COPY (");if(from_file)log(path);else log(title);if(!from_file)log(")");log("\n");
  userland::procs[1].gui_call=&game_syscall;gms.program=true;gms.hover_control=-1;gms.prog_in=false;gms.title=title;gms.ticks=false;gms.last_ms=0;gms.capture=false;userland::cur->extra_allowed=0;
  if(!w.open){w.open=true;w.hidden=false;if(!w.max){w.w=game_w;w.h=game_h;}}
  menu=false;fit(w);focus_window(game_window);dirty=true;log("GAME: running as a program outside the kernel\n");

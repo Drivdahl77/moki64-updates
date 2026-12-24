@@ -128,7 +128,7 @@ bool wbp_load(){
  if(!img){own();if(!img)return false;}
  if(from_file&&!userland::load(img,fsize)){log("BROWSER: C:\\APPS\\BROWSER.APP (or BROWSER2.APP) did not load; using the built-in copy\n");from_file=false;own();if(!img)return false;}
  if(!from_file&&!userland::load(img,fsize))return false;
- if(wbi)log("BROWSER: the second window is loaded\n");else say(from_file?"BROWSER PROGRAM LOADED FROM C:\\APPS\\BROWSER.APP\n":"BROWSER PROGRAM LOADED FROM THE BUILT-IN COPY (TYPE APP INSTALL TO PUT IT IN C:\\APPS)\n");
+ if(wbi)log("BROWSER: the second window is loaded\n");else log(from_file?"BROWSER PROGRAM LOADED FROM C:\\APPS\\BROWSER.APP\n":"BROWSER PROGRAM LOADED FROM THE BUILT-IN COPY\n");
  userland::procs[wbp_slots[wbi]].gui_call=&wbp_gui_call;wbh.program=true;wbh.capture=false;wbh.fast=false;wbh.tick_at=0;copystr(wbh.title,"Browser",sizeof wbh.title);
  return true;
 }

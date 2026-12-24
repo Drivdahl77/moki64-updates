@@ -138,7 +138,7 @@ bool spp_load(){
  if(!img){img=app_settings_start;fsize=size_t(app_settings_end-app_settings_start);}
  if(from_file&&!userland::load(img,fsize)){log("SETTINGS: C:\\APPS\\SETTINGS.APP did not load; using the built-in copy\n");from_file=false;img=app_settings_start;fsize=size_t(app_settings_end-app_settings_start);}
  if(!from_file&&!userland::load(img,fsize))return false;
- say(from_file?"SETTINGS PROGRAM LOADED FROM C:\\APPS\\SETTINGS.APP\n":"SETTINGS PROGRAM LOADED FROM THE BUILT-IN COPY (TYPE APP INSTALL TO PUT IT IN C:\\APPS)\n");
+ log(from_file?"SETTINGS PROGRAM LOADED FROM C:\\APPS\\SETTINGS.APP\n":"SETTINGS PROGRAM LOADED FROM THE BUILT-IN COPY\n");
  userland::procs[spp_slot].gui_call=&spp_gui_call;spph.program=true;
  return true;
 }

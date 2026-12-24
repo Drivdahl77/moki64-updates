@@ -75,7 +75,7 @@ bool lanp_load(){
  if(!img){img=app_lan_start;fsize=size_t(app_lan_end-app_lan_start);}
  if(from_file&&!userland::load(img,fsize)){log("MY NETWORK: C:\\APPS\\NETWORK.APP did not load; using the built-in copy\n");from_file=false;img=app_lan_start;fsize=size_t(app_lan_end-app_lan_start);}
  if(!from_file&&!userland::load(img,fsize))return false;
- say(from_file?"MY NETWORK PROGRAM LOADED FROM C:\\APPS\\NETWORK.APP\n":"MY NETWORK PROGRAM LOADED FROM THE BUILT-IN COPY (TYPE APP INSTALL TO PUT IT IN C:\\APPS)\n");
+ log(from_file?"MY NETWORK PROGRAM LOADED FROM C:\\APPS\\NETWORK.APP\n":"MY NETWORK PROGRAM LOADED FROM THE BUILT-IN COPY\n");
  userland::procs[lanp_slot].gui_call=&lanp_gui_call;lph.program=true;lph.tick_at=0;
  return true;
 }

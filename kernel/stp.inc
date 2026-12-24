@@ -98,7 +98,7 @@ bool stp_load(){
  if(!img){img=app_studio_start;fsize=size_t(app_studio_end-app_studio_start);}
  if(from_file&&!userland::load(img,fsize)){log("STUDIO: C:\\APPS\\STUDIO.APP did not load; using the built-in copy\n");from_file=false;img=app_studio_start;fsize=size_t(app_studio_end-app_studio_start);}
  if(!from_file&&!userland::load(img,fsize))return false;
- say(from_file?"STUDIO PROGRAM LOADED FROM C:\\APPS\\STUDIO.APP\n":"STUDIO PROGRAM LOADED FROM THE BUILT-IN COPY (TYPE APP INSTALL TO PUT IT IN C:\\APPS)\n");
+ log(from_file?"STUDIO PROGRAM LOADED FROM C:\\APPS\\STUDIO.APP\n":"STUDIO PROGRAM LOADED FROM THE BUILT-IN COPY\n");
  userland::procs[stp_slot].gui_call=&stp_gui_call;sth.program=true;sth.capture=false;sth.fast=false;sth.tick_at=0;
  return true;
 }

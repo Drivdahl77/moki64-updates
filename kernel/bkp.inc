@@ -39,7 +39,7 @@ bool bkp_launch(const char* path){
   if(!img){img=app_bk_start;fsize=size_t(app_bk_end-app_bk_start);}
   if(from_file&&!userland::load(img,fsize)){log("BOOKKEEPER: C:\\APPS\\BOOKKEEPER.APP did not load; using the built-in copy\n");from_file=false;img=app_bk_start;fsize=size_t(app_bk_end-app_bk_start);}
   if(!from_file&&!userland::load(img,fsize))return false;
-  say(from_file?"BOOKKEEPER PROGRAM LOADED FROM C:\\APPS\\BOOKKEEPER.APP\n":"BOOKKEEPER PROGRAM LOADED FROM THE BUILT-IN COPY (TYPE APP INSTALL TO PUT IT IN C:\\APPS)\n");
+  log(from_file?"BOOKKEEPER PROGRAM LOADED FROM C:\\APPS\\BOOKKEEPER.APP\n":"BOOKKEEPER PROGRAM LOADED FROM THE BUILT-IN COPY\n");
   userland::procs[bkp_slot].gui_call=&bkp_syscall;bph.program=true;bph.quit=false;bph.capture=false;copystr(bph.title,"Bookkeeper",sizeof bph.title);
  }
  char* where=reinterpret_cast<char*>(userland::cur->mail_addr+0x800);

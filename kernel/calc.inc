@@ -196,7 +196,7 @@ void calc_launch_program(){
  if(!img){img=app_calc_start;fsize=size_t(app_calc_end-app_calc_start);}
  if(from_file&&!userland::load(img,fsize)){log("CALC: C:\\APPS\\CALC.APP did not load; using the built-in copy\n");from_file=false;img=app_calc_start;fsize=size_t(app_calc_end-app_calc_start);}
  if(!from_file&&!userland::load(img,fsize)){log("CALC: the program did not load\n");say("THE CALCULATOR PROGRAM DID NOT LOAD. TYPE APP INSTALL, THEN RESTART.\n");return;}   // 0.66.57: the Start menu opens the program; this copy is only the safety net
- say(from_file?"CALCULATOR LOADED FROM C:\\APPS\\CALC.APP\n":"CALCULATOR LOADED FROM THE BUILT-IN COPY\n");
+ log(from_file?"CALCULATOR LOADED FROM C:\\APPS\\CALC.APP\n":"CALCULATOR LOADED FROM THE BUILT-IN COPY\n");
  userland::procs[0].gui_call=&calc_syscall;cs.program=true;cs.prog_in=false;
  log("CALC: running as a program outside the kernel\n");
  calc_launch();

@@ -53,7 +53,7 @@ bool ws_launch(const char* path){
   if(!img){img=app_ws_start;fsize=size_t(app_ws_end-app_ws_start);}
   if(from_file&&!userland::load(img,fsize)){log("WORDSMITH: C:\\APPS\\WORDSMITH.APP did not load; using the built-in copy\n");from_file=false;img=app_ws_start;fsize=size_t(app_ws_end-app_ws_start);}
   if(!from_file&&!userland::load(img,fsize))return false;
-  say(from_file?"WORDSMITH PROGRAM LOADED FROM C:\\APPS\\WORDSMITH.APP\n":"WORDSMITH PROGRAM LOADED FROM THE BUILT-IN COPY (TYPE APP INSTALL TO PUT IT IN C:\\APPS)\n");
+  log(from_file?"WORDSMITH PROGRAM LOADED FROM C:\\APPS\\WORDSMITH.APP\n":"WORDSMITH PROGRAM LOADED FROM THE BUILT-IN COPY\n");
   userland::procs[ws_slot].gui_call=&ws_syscall;wsh.program=true;wsh.quit=false;wsh.capture=false;copystr(wsh.title,"Wordsmith",sizeof wsh.title);
  }
  char* where=reinterpret_cast<char*>(userland::cur->mail_addr+0x800);

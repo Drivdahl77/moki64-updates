@@ -87,7 +87,7 @@ bool edit_launch(const char* path){
   if(!img){img=app_edit_start;fsize=size_t(app_edit_end-app_edit_start);}
   if(from_file&&!userland::load(img,fsize)){log("EDIT: C:\\APPS\\EDIT.APP did not load; using the built-in copy\n");from_file=false;img=app_edit_start;fsize=size_t(app_edit_end-app_edit_start);}
   if(!from_file&&!userland::load(img,fsize))return false;
-  say(from_file?"EDIT LOADED FROM C:\\APPS\\EDIT.APP\n":"EDIT LOADED FROM THE BUILT-IN COPY (TYPE APP INSTALL TO PUT IT IN C:\\APPS)\n");
+  log(from_file?"EDIT LOADED FROM C:\\APPS\\EDIT.APP\n":"EDIT LOADED FROM THE BUILT-IN COPY\n");
   userland::procs[3].gui_call=&edit_syscall;eh.program=true;eh.quit=false;eh.capture=false;copystr(eh.title,"Edit",sizeof eh.title);
  }
  char* where=reinterpret_cast<char*>(userland::cur->mail_addr+edit_path_offset);

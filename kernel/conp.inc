@@ -71,7 +71,7 @@ bool conp_load(){
  if(!img){img=app_console_start;fsize=size_t(app_console_end-app_console_start);}
  if(from_file&&!userland::load(img,fsize)){log("CONSOLE: C:\\APPS\\CONSOLE.APP did not load; using the built-in copy\n");from_file=false;img=app_console_start;fsize=size_t(app_console_end-app_console_start);}
  if(!from_file&&!userland::load(img,fsize))return false;
- log(from_file?"CONSOLE PROGRAM LOADED FROM C:\\APPS\\CONSOLE.APP\n":"CONSOLE PROGRAM LOADED FROM THE BUILT-IN COPY (TYPE APP INSTALL TO PUT IT IN C:\\APPS)\n");
+ log(from_file?"CONSOLE PROGRAM LOADED FROM C:\\APPS\\CONSOLE.APP\n":"CONSOLE PROGRAM LOADED FROM THE BUILT-IN COPY\n");
  userland::procs[conp_slot].gui_call=&conp_gui_call;conh.program=true;
  return true;
 }

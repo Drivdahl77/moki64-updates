@@ -91,7 +91,7 @@ bool fmp_load(){
  if(!img){img=app_files_start;fsize=size_t(app_files_end-app_files_start);}
  if(from_file&&!userland::load(img,fsize)){log("FILES: C:\\APPS\\FILES.APP did not load; using the built-in copy\n");from_file=false;img=app_files_start;fsize=size_t(app_files_end-app_files_start);}
  if(!from_file&&!userland::load(img,fsize))return false;
- say(from_file?"FILES PROGRAM LOADED FROM C:\\APPS\\FILES.APP\n":"FILES PROGRAM LOADED FROM THE BUILT-IN COPY (TYPE APP INSTALL TO PUT IT IN C:\\APPS)\n");
+ log(from_file?"FILES PROGRAM LOADED FROM C:\\APPS\\FILES.APP\n":"FILES PROGRAM LOADED FROM THE BUILT-IN COPY\n");
  userland::procs[fmp_slot].gui_call=&fmp_gui_call;fmh.program=true;
  return true;
 }

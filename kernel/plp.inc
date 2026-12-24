@@ -72,7 +72,7 @@ bool plp_load(){
  if(!img){img=app_player_start;fsize=size_t(app_player_end-app_player_start);}
  if(from_file&&!userland::load(img,fsize)){log("PLAYER: C:\\APPS\\PLAYER.APP did not load; using the built-in copy\n");from_file=false;img=app_player_start;fsize=size_t(app_player_end-app_player_start);}
  if(!from_file&&!userland::load(img,fsize))return false;
- say(from_file?"PLAYER PROGRAM LOADED FROM C:\\APPS\\PLAYER.APP\n":"PLAYER PROGRAM LOADED FROM THE BUILT-IN COPY (TYPE APP INSTALL TO PUT IT IN C:\\APPS)\n");
+ log(from_file?"PLAYER PROGRAM LOADED FROM C:\\APPS\\PLAYER.APP\n":"PLAYER PROGRAM LOADED FROM THE BUILT-IN COPY\n");
  userland::procs[plp_slot].gui_call=&plp_syscall;plh.program=true;plh.hover_control=-1;plh.tick_at=0;plh.click=TuClick{};
  return true;
 }
