@@ -48,7 +48,7 @@ bool wbp_syscall(uint64_t* r){
 bool wbp_gui_call(uint64_t* r){
  if(wbp_syscall(r))return true;
  const uint64_t n=r[14];
- if((n>=3&&n<=6)||n==8||n==9||n==17||(n>=20&&n<=30))return calc_syscall(r);
+ if((n>=3&&n<=6)||n==8||n==9||n==17||n==18||(n>=20&&n<=30))return calc_syscall(r);
  return false;
 }
 bool wbp_on(){return wbh.program;}

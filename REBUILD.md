@@ -38,18 +38,21 @@ from the 0.66.90 source and rebuilds what is missing, then goes further.
 - [x] 0.76.0-dev: Files (several items, clipboard, two kinds of delete, undelete list) and Console (mark, copy, paste), written new. Tested in Bochs
       on C: only: B: (USB stick) and Z: (network folder) go through the same code but were not tried.
 
+- [x] 0.77.0-dev: push-in buttons for every program (call 18) and a person's own song folder (call 83 with 1). With these our Studio source does
+      what the finished 0.71.66 Studio does (compared call by call). Tested in Bochs; no sound card there, so playing and recording were not tried.
+
 ## Reusing finished programs
-The .APP files on `main` are complete programs. Next to try the same way: Studio (needs calls 91, 93, 94, 96 and others), Files (call 82, 64 to 69), Console (call 102).
+The .APP files on `main` are complete programs. Studio, Files and Console did not need it: ours were changed instead.
 The 0.71.66 kernel file (k-0.71.66.0 to .4 joined together) still has all its names: `nm -C` and `objdump -d` show how it answered each call.
 They can be used but not changed; what Joe wants changed later has to be rewritten.
 
 ## To do (what 0.71.66 has and this does not)
 - [ ] A small C library for programs of our own (SSE and big programs work now)
-- [ ] Shared push-in buttons, UPDATE INSTALL / UPDATE KERNEL from GitHub
+- [ ] UPDATE INSTALL / UPDATE KERNEL from GitHub
 - [ ] TLS 1.3; SSH client; DELL command; Wi-Fi watchdog
-- [ ] Studio 0.68 to 0.70 changes
 - [ ] Browser: a second window; a rewrite only if Joe wants it changed
 - [ ] Moki Flight: engine sound; later a rewrite, needed for Level 3 (Dallas)
 
 The network card, secure test servers and a faster clock in Bochs: NET=1, IPS=600000000 (tools/bochs/run.sh).
-Known before this work: `test-net.sh` does not compile since 0.66.88; `test-book.sh` stops at tests/book_gui.cpp line 681 in 0.66.90 too.
+The mouse in Bochs moves half as far as `move` says. The test image's second account trick: ACCOUNT ADD in one run, then boot that run's data.img.
+Known before this work: the Windows host test (print_room is missing) and tests/usb_bridge_test.py (its disk template is not here) do not run; `test-net.sh` does not compile since 0.66.88; `test-book.sh` stops at tests/book_gui.cpp line 681 in 0.66.90 too.

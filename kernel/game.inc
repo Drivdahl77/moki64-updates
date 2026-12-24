@@ -8,7 +8,7 @@ GameState gms;
 constexpr int game_w=820,game_h=680;
 bool game_syscall(uint64_t* r){
  const uint64_t n=r[14];
- if((n>=3&&n<=6)||n==17||(n>=20&&n<=30))return calc_syscall(r);                         // box, text, text width, font metrics, the window canvas
+ if((n>=3&&n<=6)||n==17||n==18||(n>=20&&n<=30))return calc_syscall(r);                         // box, text, text width, font metrics, the window canvas
  if(n==10){uint32_t lo,hi;asm volatile("rdtsc":"=a"(lo),"=d"(hi));r[14]=(uint64_t(hi)<<32)|lo;return true;}   // a number that differs every time
  if(n==107){r[14]=key_held[r[9]&0xff]&&focus==game_window?1:0;return true;}                                  // key_down(scan code, +128 for the grey keys)
  if(n==108){r[14]=0;return true;}                                                        // engine sound (pitch, loudness, noise): not yet

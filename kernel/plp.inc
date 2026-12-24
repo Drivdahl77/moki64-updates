@@ -47,7 +47,7 @@ bool plp_syscall(uint64_t* r){
   if(x<ix)x=ix;if(y<iy)y=iy;if(x2>ix2)x2=ix2;if(y2>iy2)y2=iy2;
   if(x2<x)x2=x;if(y2<y)y2=y;
   tu_clip={x,y,x2-x,y2-y};r[14]=0;return true;}
- if((n>=3&&n<=6)||n==8||n==17||n==9||(n>=20&&n<=30))return calc_syscall(r);   // drawing, text widths, files (calc_syscall's set_width moves the Calculator window; not used here)
+ if((n>=3&&n<=6)||n==8||n==17||n==18||n==9||(n>=20&&n<=30))return calc_syscall(r);   // drawing, text widths, files (calc_syscall's set_width moves the Calculator window; not used here)
  if(n==7){r[14]=~0ull;return true;}
  return false;
 }

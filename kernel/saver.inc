@@ -11,7 +11,7 @@ bool saver_syscall(uint64_t* r){
  const uint64_t n=r[14];
  if(n==10){r[14]=timer_ticks;return true;}
  if(n==13||n==14){r[14]=0;return true;}
- if(n==17)return calc_syscall(r);
+ if(n==17||n==18)return calc_syscall(r);
  if(n==105){clk::Civil c;r[14]=local_now(c)?uint64_t(c.hour)*10000+uint64_t(c.minute)*100+c.second+(settings.h24?1000000u:0u):~0ull;return true;}   // the local time: h*10000+m*100+s, plus 1000000 for a 24-hour clock
  return false;
 }

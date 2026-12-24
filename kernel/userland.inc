@@ -144,7 +144,7 @@ void syscall(uint64_t* r){
  }else if(n==90){cur->worker_active=false;cur->has_saved=false;user_resume(&cur->ctx,0);   // worker_done(): the worker's function returned
  }else if(n==83){                                                                // docs_folder(buf,cap): the logged-in person's own DOCUMENTS folder (empty if none)
   const uint64_t cap=b;if(cap<8||cap>1024||!in_program(a,cap)){r[14]=~0ull;return;}
-  char* d=reinterpret_cast<char*>(a);user_docs_folder(d,unsigned(cap));uint64_t k=0;while(d[k])++k;r[14]=k;
+  char* d=reinterpret_cast<char*>(a);if(r[11]==1)user_studio_folder(d,unsigned(cap));else user_docs_folder(d,unsigned(cap));uint64_t k=0;while(d[k])++k;r[14]=k;
  }else if(cur->gui_call&&cur->gui_call(r)){}                                              // drawing, clipboard...
  else r[14]=~0ull;                                                            // unknown call
 }

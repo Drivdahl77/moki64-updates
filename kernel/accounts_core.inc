@@ -21,6 +21,13 @@ void accounts_set_paths(){
 // True when the person at the keyboard may use things that need `l` (nobody logged in = everything).
 bool accounts_can(accounts::Level l){return !session.in||session.boosted||session.level>=l;}
 bool accounts_policy(const char* path,bool write){return accounts::allowed(&session,path,write);}
+// 0.77.0: where Moki Studio keeps the songs of someone who is not an administrator (C:\STUDIO is not theirs to write): STUDIO in their own folder.
+// Empty for everyone else. The folder need not be there yet: Studio makes it when it saves.
+bool user_studio_folder(char* out,unsigned cap){
+ out[0]=0;if(!session.in||session.boosted||session.level!=accounts::Level::User||!cap)return false;
+ char p[200];size_t at=accounts::home_path(session.name,p,sizeof p);at=accounts::put(p,at,sizeof p,"\\STUDIO");p[at<sizeof p?at:sizeof p-1]=0;
+ unsigned n=0;for(;p[n]&&n+1<cap;++n)out[n]=p[n];out[n]=0;return true;
+}
 // 0.66.33: where a logged-in person's documents go by default: their own DOCUMENTS folder (false when nobody is logged in or it is missing).
 bool user_docs_folder(char* out,unsigned cap){
  out[0]=0;if(!session.in||!filesystem.mounted||!cap)return false;

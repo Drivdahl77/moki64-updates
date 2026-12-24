@@ -6,14 +6,14 @@
 // held back; when the mouse button is let go on the same button, desktop.inc replays the press
 // and the release, so the dialog's own click code runs exactly as before.
 struct PressRect{int x,y,w,h,window;};
-PressRect press_drawn[96];unsigned press_drawn_n=0;   // buttons drawn by the last paint
+PressRect press_drawn[256];unsigned press_drawn_n=0;   // buttons drawn by the last paint
 PressRect press_held{0,0,0,0,0};bool press_active=false,press_replaying=false;
 int press_window=-1;                                   // the window being painted (-1: the taskbar)
 void press_frame(){press_drawn_n=0;}
 bool press_inside(const PressRect& r){return pointer_x>=r.x&&pointer_y>=r.y&&pointer_x<r.x+r.w&&pointer_y<r.y+r.h;}
 // A button drawer calls this: it remembers the button and says whether to draw it pressed in.
 bool press_button(int x,int y,int w,int h){
- if(press_drawn_n<96)press_drawn[press_drawn_n++]={x,y,w,h,press_window};
+ if(press_drawn_n<256)press_drawn[press_drawn_n++]={x,y,w,h,press_window};
  return press_active&&press_held.x==x&&press_held.y==y&&press_held.w==w&&press_held.h==h&&press_inside(press_held);
 }
 // The pressed-in look, shared by every dialog button: a dark rim, the face moved down and right.

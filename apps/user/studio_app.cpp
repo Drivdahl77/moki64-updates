@@ -183,10 +183,11 @@ template<class F> static const char* st_list_dir(const char* path,F fn){
  for(u64 i=0;i<c;++i)fn(copy[i].name,copy[i].dir!=0,copy[i].size);
  return nullptr;
 }
+static const char* st_song_root(bool b);
 // The song folders: B:\STUDIO first, then C:\STUDIO: fn(name,on_b).
 template<class F> static void st_list_songs(F fn){
  for(int pass=0;pass<2;++pass){
-  const char* dir=pass==0?"B:\\STUDIO":"C:\\STUDIO";
+  const char* dir=st_song_root(pass==0);
   static char names[32][64];int cnt=0;
   st_list_dir(dir,[&](const char* name,bool d,uint64_t){if(d&&name[0]!='.'&&cnt<32){studio::copy(names[cnt],name,sizeof names[cnt]);++cnt;}});
   for(int i=0;i<cnt;++i)fn(names[i],pass==0);

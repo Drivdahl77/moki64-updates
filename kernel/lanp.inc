@@ -51,7 +51,7 @@ bool lanp_syscall(uint64_t* r){
 bool lanp_gui_call(uint64_t* r){
  if(lanp_syscall(r))return true;
  const uint64_t n=r[14];
- if((n>=3&&n<=6)||n==8||n==9||n==17||(n>=20&&n<=30))return calc_syscall(r);
+ if((n>=3&&n<=6)||n==8||n==9||n==17||n==18||(n>=20&&n<=30))return calc_syscall(r);
  return false;
 }
 bool lanp_on(){return lph.program;}

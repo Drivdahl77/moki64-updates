@@ -84,8 +84,12 @@ static void copystr(char* d,const char* s,unsigned cap){unsigned i=0;if(!cap)ret
 static void append(char* out,unsigned cap,const char* v){unsigned n=0;while(out[n])++n;copystr(out+n,v,cap>n?cap-n:0);}
 static void decimal(uint64_t v,char* out){char b[24];unsigned n=0;do{b[n++]=char('0'+v%10);v/=10;}while(v);unsigned i=0;while(n)out[i++]=b[--n];out[i]=0;}
 static void log(const char* s){sys_log(s);}
-static bool press_button(int,int,int,int){return false;}
-static void press_face(int,int,int,int){}
+// 0.77.0: buttons sink in while the mouse button is held on them (kernel/press.inc keeps track; call 18).
+static bool press_button(int x,int y,int w,int h){return sys5(18,u64(uint32_t(x)),u64(uint32_t(y)),u64(uint32_t(w)),u64(uint32_t(h)),0)==1;}
+static void press_face(int x,int y,int w,int h){
+ box(x,y,w,h,0x0e171e);box(x+3,y+3,w-4,h-4,0x1f2c37);
+ box(x+1,y+h-1,w-1,1,0x6a8396);box(x+w-1,y+1,1,h-1,0x6a8396);
+}
 static void refresh(){}
 static void focus_window(int){}
 static void focus_visible_window(){}

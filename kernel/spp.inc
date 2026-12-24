@@ -116,7 +116,7 @@ bool spp_syscall(uint64_t* r){
 bool spp_gui_call(uint64_t* r){
  if(spp_syscall(r))return true;
  const uint64_t n=r[14];
- if((n>=3&&n<=6)||n==8||n==9||n==17||(n>=20&&n<=30))return calc_syscall(r);
+ if((n>=3&&n<=6)||n==8||n==9||n==17||n==18||(n>=20&&n<=30))return calc_syscall(r);
  return false;
 }
 bool spp_call(uint64_t type,uint64_t a=0,uint64_t b=0,uint64_t c=0){

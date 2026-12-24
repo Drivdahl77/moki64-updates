@@ -171,6 +171,9 @@ bool calc_syscall(uint64_t* r){
   uint32_t len=clip_text_len>cap?uint32_t(cap):clip_text_len;if(!userland::in_program(r[9],len)){r[14]=~0ull;return true;}
   uint8_t* d=reinterpret_cast<uint8_t*>(r[9]);for(uint32_t i=0;i<len;++i)d[i]=uint8_t(clip_text[i]);r[14]=len;return true;}
  if(n>=20&&n<=30)return progfs_syscall(r);                              // the file service (kernel/progfs.inc)
+ if(n==18){                                                                 // 0.77.0: press_button(x,y,w,h) -> 1 while the mouse holds it down (kernel/press.inc)
+  if(!prog_drawing){r[14]=~0ull;return true;}
+  r[14]=press_button(prog_ox+int(int32_t(r[9])),prog_oy+int(int32_t(r[10])),int(int32_t(r[11])),int(int32_t(r[5])))?1:0;return true;}
  if(n==17){r[14]=prog_blit(r[9])?0:~0ull;return true;}                     // blit(request): the window canvas
  if(n==9){auto& w=windows[calc_window];if(!w.max){w.w=int(int32_t(r[9]));fit(w);}dirty=true;r[14]=0;return true;}   // set_width(w)
  return false;

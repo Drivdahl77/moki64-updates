@@ -1,3 +1,7 @@
+## 0.77.0-dev - PushIn
+
+Buttons in programs (Studio, Wordsmith, Bookkeeper, Browser, My Network, Settings) sink in while the mouse holds them and act when let go; slide off first to change your mind. Moki Studio keeps the songs of someone who is not an administrator in their own folder, C:\USERS\NAME\STUDIO: before, they could not save on C:. This was all that the finished 0.71.66 Studio had and ours did not.
+
 ## 0.76.0-dev - ManyAtOnce
 
 Files: several items at once (Ctrl or Shift with a click, Shift with the arrows, Ctrl+A), Copy, Move and Paste with Ctrl+C, Ctrl+X and Ctrl+V, Copy path, and a delete box with Delete (can be brought back) and Forever. Right-click an empty place: Undelete lists the deleted files and puts one back. Moving to another folder is no longer refused. Console: mark text with the mouse to copy it, Ctrl+V pastes.

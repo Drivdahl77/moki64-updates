@@ -31,7 +31,7 @@ bool edit_path_arg(uint64_t ptr,char (&out)[512]){
 bool edit_syscall(uint64_t* r){
  const uint64_t n=r[14];
  if(n==7){const uint64_t len=r[10]>32768?32768:r[10];if(!userland::in_program(r[9],len)){r[14]=~0ull;return true;}clip_put(edit_window,reinterpret_cast<const char*>(r[9]),uint32_t(len));r[14]=0;return true;}   // clip_put(ptr,len), longer than the Calculator's
- if((n>=3&&n<=8)||n==17||(n>=20&&n<=30))return calc_syscall(r);                         // box, text, widths, clipboard get, the window canvas
+ if((n>=3&&n<=8)||n==17||n==18||(n>=20&&n<=30))return calc_syscall(r);                         // box, text, widths, clipboard get, the window canvas
  if(n==15){                                                                // mono(ptr to EditMono): 10 x 20 cells
   EditMono m;if(!prog_drawing||!userland::from_user(&m,r[9],sizeof m)){r[14]=~0ull;return true;}
   m.text[sizeof m.text-1]=0;

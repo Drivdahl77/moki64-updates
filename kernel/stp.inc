@@ -71,7 +71,7 @@ enum StpEv:uint64_t{SE_PAINT=1,SE_KEY=2,SE_HOVER=4,SE_DOWN=5,SE_MOVE=6,SE_UP=7,S
 bool stp_gui_call(uint64_t* r){
  if(stp_syscall(r))return true;
  const uint64_t n=r[14];
- if((n>=3&&n<=6)||n==8||n==9||n==17||(n>=20&&n<=30))return calc_syscall(r);
+ if((n>=3&&n<=6)||n==8||n==9||n==17||n==18||(n>=20&&n<=30))return calc_syscall(r);
  if(n>=91&&n<=96)return progfs_syscall(r);   // 0.66.41: Z: written in pieces
  if(n==7){r[14]=~0ull;return true;}
  return false;

@@ -159,7 +159,12 @@ void st_name_for(char* out,unsigned cap,const char* text){
 }
 // 0.30.0: songs live in B:\STUDIO (15 GB, and copied to Linux when MOKI 64 stops); C:\STUDIO
 // (128 MB) is used only when B: is not there, and older songs there still open.
-const char* st_song_root(bool b){return b?"B:\\STUDIO":"C:\\STUDIO";}
+#ifdef ST_PROGRAM
+const char* st_c_root(){static char r[160];r[0]=0;sys3(83,(u64)r,sizeof r,1);return r[0]?r:"C:\\STUDIO";}   // 0.77.0: a person's own folder when C:\STUDIO is not theirs to write
+#else
+const char* st_c_root(){return "C:\\STUDIO";}
+#endif
+const char* st_song_root(bool b){return b?"B:\\STUDIO":st_c_root();}
 const char* st_cur_root(){return sts.song_z?"Z:\\STUDIO":st_song_root(sts.song_b);}
 void st_folder_of(char* out,unsigned cap){studio::copy(out,st_cur_root(),cap);studio::cat(out,cap,"\\");studio::cat(out,cap,st_song.name);}
 
@@ -602,7 +607,7 @@ bool st_save(){
  // the copy on C: stays until you delete it); with no B:, a song goes on C: as before.
  bool moved=false;
  if(!sts.song_z&&!sts.song_b&&st_b_ready()){
-  char old[96];studio::copy(old,"C:\\STUDIO\\",sizeof old);studio::cat(old,sizeof old,st_song.name);
+  char old[200];studio::copy(old,st_c_root(),sizeof old);studio::cat(old,sizeof old,"\\");studio::cat(old,sizeof old,st_song.name);
   moved=st_is_folder(old);sts.song_b=true;
  }
  else if(!sts.song_z&&sts.song_b&&!st_b_ready())sts.song_b=false;
@@ -652,7 +657,7 @@ bool st_save(){
  st_song.settings_dirty=false;
  char m[400]="Saved in ";studio::cat(m,sizeof m,folder);studio::cat(m,sizeof m," (");studio::cat_num(m,sizeof m,written);
  studio::cat(m,sizeof m,written==1?" track written).":" tracks written).");
- if(moved)studio::cat(m,sizeof m," It moved there from C:; the old copy in C:\\STUDIO is still there until you delete it (Files).");
+ if(moved)studio::cat(m,sizeof m," It moved there from C:; the old copy on C: is still there until you delete it (Files).");
  else if(sts.song_z)studio::cat(m,sizeof m," It is on Z: (the Dell).");
  else if(sts.song_b)studio::cat(m,sizeof m,ST_NOTE_SAVED);
  else studio::cat(m,sizeof m," B: is not there, so it went on C:, which is small.");
@@ -828,7 +833,7 @@ void st_finish_prompt(){
   }
   char name[32];st_name_for(name,sizeof name,typed);
   if(!name[0]){st_say("Give the song a name (letters, digits, spaces, - and _).",true);sts.prompt=p;return;}
-  char there[96];studio::copy(there,want_z?"Z:\\STUDIO":want_c?"C:\\STUDIO":(sts.song_z&&!want_c)?"Z:\\STUDIO":st_song_root(st_b_ready()||sts.song_b),sizeof there);studio::cat(there,sizeof there,"\\");studio::cat(there,sizeof there,name);
+  char there[96];studio::copy(there,want_z?"Z:\\STUDIO":want_c?st_c_root():(sts.song_z&&!want_c)?"Z:\\STUDIO":st_song_root(st_b_ready()||sts.song_b),sizeof there);studio::cat(there,sizeof there,"\\");studio::cat(there,sizeof there,name);
   if(st_is_folder(there)&&!(sts.saved_once&&jfs::same(name,st_song.name))){
    char m[160]="There is already a song called ";studio::cat(m,sizeof m,name);studio::cat(m,sizeof m,". Choose another name.");
    st_say(m,true);sts.prompt=p;return;
@@ -1041,7 +1046,7 @@ void st_press(int id){
   st_say("");
   st_open_prompt(StPrompt::LoadTracks,st_b_ready()?"B:\\":"C:\\");break;
  case SB_EXPORT:{
-  char p[64];studio::copy(p,st_b_ready()?"B:\\":"C:\\STUDIO\\",sizeof p);studio::cat(p,sizeof p,g.name);studio::cat(p,sizeof p,".WAV");
+  char p[200];studio::copy(p,st_b_ready()?"B:":st_c_root(),sizeof p);studio::cat(p,sizeof p,"\\");studio::cat(p,sizeof p,g.name);studio::cat(p,sizeof p,".WAV");
   st_open_prompt(StPrompt::Export,p);sts.mix_valid=false;st_mix_measure();break;}
  case SB_UNDO:st_undo(false);break;
  case SB_REDO:st_undo(true);break;

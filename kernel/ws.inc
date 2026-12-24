@@ -11,7 +11,7 @@ constexpr unsigned ws_slot=4;
 bool ws_syscall(uint64_t* r){
  const uint64_t n=r[14];
  if(n==7){const uint64_t len=r[10]>131072?131072:r[10];if(!userland::in_program(r[9],len)){r[14]=~0ull;return true;}clip_put(ws_window,reinterpret_cast<const char*>(r[9]),uint32_t(len));r[14]=0;return true;}   // clip_put(ptr,len), up to 128 KB
- if((n>=3&&n<=6)||n==8||n==17||(n>=20&&n<=30))return calc_syscall(r);          // drawing, text widths, clipboard, the window canvas, files, fonts
+ if((n>=3&&n<=6)||n==8||n==17||n==18||(n>=20&&n<=30))return calc_syscall(r);          // drawing, text widths, clipboard, the window canvas, files, fonts
  if(n==37)return progfs_syscall(r);                                      // the word list for spell check
  if(n>=31&&n<=34){r[14]=ws_print_call(r);return true;}                  // printing (kernel/print.inc)
  if(n==35){                                                              // rich_put(text,styles,length): Wordsmith's own copy, with styles
