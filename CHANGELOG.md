@@ -1,3 +1,7 @@
+## 0.84.1 - EasyOut
+
+Eject with the mouse: right-click B: in the list on the left of Files, or an empty place in one of its folders. A message says when the drive can be pulled out, or that it did not answer. The messages about which copy of a program was loaded no longer show in the Console.
+
 ## 0.84.0 - PlugIn
 
 Thumb drives. Plug one in and it becomes drive B: and opens in Files by itself; pull it out and it goes away again. Copying works both ways, in Files and in the Console. EJECT makes sure everything is written before you pull it out. MOKI uses drives set up as FAT32; for exFAT, NTFS and FAT16 it says so and leaves them alone. The pointer is a paw again over a link in the Browser. CORES TEST does the same job as in 0.71.66 and shows the times.

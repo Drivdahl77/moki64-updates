@@ -45,7 +45,7 @@ constexpr int context_width=168,context_row=28;
 // 0.76.0: Copy and Move (cut) put the marked items aside, Paste puts them in the folder on show; Delete asks which way; Undelete lists what can come back
 enum FileAction{FA_OPEN,FA_RENAME,FA_COPY,FA_MOVE,FA_DELETE,FA_COPYPATH,FA_PROPERTIES,FA_ITEM_COUNT};
 const char* file_actions[]={"Open","Rename","Copy","Move","Delete","Copy path","Properties"};
-const char* blank_actions[]={"Refresh","Paste","Undelete..."};
+const char* blank_actions[]={"Refresh","Paste","Undelete...","Eject B:"};
 uint64_t fm_marks[4]{};                                         // the items marked in the Files window (bits)
 constexpr unsigned fm_clip_max=64;char fm_clip_path[fm_clip_max][512];unsigned fm_clip_n=0;bool fm_clip_cut=false;
 struct FmPick{char path[512];bool dir;};FmPick fm_pick[256];unsigned fm_pick_n=0;    // what a Delete box is about
@@ -155,27 +155,39 @@ void properties(const Item& item){
 }
 
 bool contents_hit(const Window& w);
+bool tree_hit(const Window& w){return hit(w.x+6,w.y+rows_y,sidebar-26,visible_rows()*row_height);}
 
 bool action_enabled(int action){
- if(!menu_on_item)return action==0||(action==1&&fm_clip_n>0)||(action==2&&!drive_b&&!drive_z&&filesystem.mounted&&!filesystem.failed);
+ if(!menu_on_item)return action==0||(action==1&&fm_clip_n>0)||(action==2&&!drive_b&&!drive_z&&filesystem.mounted&&!filesystem.failed)||(action==3&&drive_b&&drive_can_eject());
  if(action==FA_OPEN||action==FA_PROPERTIES||action==FA_COPYPATH)return true;
  if(drive_z)return z_mounted();   // 0.62.3: on Z: files can be copied, renamed (moved) and deleted
  if(drive_b)return exchange.mounted&&exchange.writable;   // 0.27.0: B: can be changed too
  if(!filesystem.mounted||filesystem.failed)return false;
  return true;
 }
-int context_count(){return menu_on_item?int(FA_ITEM_COUNT):3;}
+int context_count(){return menu_on_item?int(FA_ITEM_COUNT):drive_b&&drive_can_eject()?4:3;}
 void dismiss_file_menu(){file_menu=false;dirty=true;}
 
+// 0.84.1: Eject, with the mouse: a right-click on B: in the list on the left, or on an empty place in one of its folders.
+void eject_drive(){
+ if(!drive_can_eject())return;
+ if(drive_eject())show_dialog("Thumb drive","Everything is written. You can pull the drive out now.");
+ else show_dialog("Thumb drive","The drive did not answer. Wait a moment and try Eject again. Do not pull it out yet.");
+ dirty=true;
+}
+bool tree_row_b(int visible_row);                                    // navigator.inc
+bool drive_context();                                              // context_actions.inc
 void file_context(){
  dismiss_file_menu();
  reset_click();
  auto& w=windows[0];
- if(!w.open||w.hidden||!contents_hit(w))return;
+ if(!w.open||w.hidden)return;
+ const bool in_tree=!contents_hit(w);if(in_tree&&!tree_hit(w))return;
  if(window_at_pointer()!=navigator_window)return;
  focus_window(0);
- if(fmp_on()){const int where=fmp_context(w);if(!where)return;menu_on_item=where==1;}   // 0.66.29: the program picks the item
+ if(fmp_on()){const int where=fmp_context(w);if(!where)return;if(where==3){if(drive_can_eject())drive_context();return;}menu_on_item=where==1;}   // 0.66.29: the program picks the item
  else{
+ if(in_tree){if(tree_row_b((pointer_y-w.y-rows_y)/row_height)&&drive_can_eject())drive_context();return;}
  int row=top+(pointer_y-w.y-rows_y)/row_height;
  int rows=visible_rows();
  menu_on_item=row<top+rows&&row<int(count);
@@ -397,7 +409,7 @@ void perform_file_operation(){
 void choose_file_action(int action){
  dismiss_file_menu();
  if(!action_enabled(action))return;
- if(!menu_on_item){if(action==0)refresh();else if(action==1)fm_paste();else fm_undelete_list();return;}
+ if(!menu_on_item){if(action==0)refresh();else if(action==1)fm_paste();else if(action==3)eject_drive();else fm_undelete_list();return;}
  if(action==FA_OPEN){open_item();return;}
  const auto& item=items[selected];
  if(action==FA_PROPERTIES){properties(item);return;}

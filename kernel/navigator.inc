@@ -179,6 +179,7 @@ int expansion_slot(const char* location){
  return -1;
 }
 
+bool tree_row_b(int n){const int i=tree_top+n;return i<tree_count&&tree[i].location[0]=='B';}
 bool add_tree_row(int index,const char* location,unsigned depth){
  if(tree_count==tree_capacity){tree_truncated=true;return false;}
  for(int i=tree_count++;i>index;--i)tree[i]=tree[i-1];

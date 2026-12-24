@@ -85,7 +85,13 @@ void drives_tick(){
  for(unsigned i=0;i<usbx::sticks_n;++i){auto& s=usbx::sticks[i];if(s.used&&s.ready&&!s.told){drive_mount(i);return;}}
 }
 // EJECT: everything is written, and the drive is told.
+bool drive_can_eject(){return drive_b_stick>=0;}
+bool drive_eject(){                                                 // false: the drive did not answer, and B: stays
+ usbx::Stick& s=usbx::sticks[drive_b_stick];
+ if(!usbx::stick_flush(&s))return false;
+ usbx::stick_stop(s);drive_leave();log("DRIVE: ejected\n");return true;
+}
 void cmd_eject(){
- if(drive_b_stick<0){say("THERE IS NO THUMB DRIVE IN B:.\n");return;}
- usbx::stick_stop(usbx::sticks[drive_b_stick]);drive_leave();say("B: CAN BE PULLED OUT NOW.\n");
+ if(!drive_can_eject()){say("THERE IS NO THUMB DRIVE IN B:.\n");return;}
+ say(drive_eject()?"B: CAN BE PULLED OUT NOW.\n":"THE DRIVE DID NOT ANSWER. WAIT A MOMENT AND TRY EJECT AGAIN.\n");
 }

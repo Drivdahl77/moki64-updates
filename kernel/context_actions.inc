@@ -41,6 +41,11 @@ bool desktop_context(){
  ctx_sep();ctx_add("Files","",DC_FILES);ctx_add("About MOKI 64","",DC_ABOUT);
  ctx_show();return true;
 }
+bool drive_context(){
+ ctx_clear(CTX_DRIVE);
+ ctx_add("Open","",1);ctx_add("Eject","",2);
+ ctx_show();dirty=true;return true;
+}
 bool console_context(){
  ctx_clear(CTX_CONSOLE);
  ctx_add("Paste","",DC_CONSOLE_PASTE,clip_has());
@@ -89,6 +94,7 @@ void ctx_run(int i){
    if(it.cmd==DC_CONTROL)cp_launch(-1);else if(it.cmd==DC_BACKGROUND)cp_launch(CP_DESKTOP);
    else if(it.cmd==DC_FILES)launch(0);else if(it.cmd==DC_ABOUT)launch(3);
    break;
+  case CTX_DRIVE:if(it.cmd==1)navigate("B:\\");else eject_drive();break;
   case CTX_WEB:web_context_run(it.cmd);break;
   case CTX_LAN:lan_context_run(it.cmd);break;
   case CTX_CONSOLE:

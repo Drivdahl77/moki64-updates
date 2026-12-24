@@ -402,6 +402,8 @@ extern "C" void app_event(){
     const int row=top+(py-body)/ROW_H;
     if(row<int(count)){if(marked[row]){selected=row;send_selection();}else select_item(row);ret=1;}   // a right-click on one of several keeps them all
     else{select_item(-1);ret=2;}
+   }else if(px>=6&&px<SIDEBAR-20&&py>=body&&py<body+h){                 // on the list of drives and folders: B: can be ejected
+    const int i=tree_top+(py-body)/ROW_H;if(i<tree_count&&tree[i].location[0]=='B')ret=3;
    }
    break;
   }

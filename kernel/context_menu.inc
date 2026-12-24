@@ -1,7 +1,7 @@
 // Right-click menus (0.19.0). A program fills the menu (ctx_clear, ctx_add, ctx_sep), then
 // ctx_show puts it at the pointer. A left click or Enter runs the chosen item through
 // ctx_run (kernel/context_actions.inc); a click elsewhere, Esc or another right-click closes it.
-enum CtxOwner{CTX_NONE,CTX_TUEY,CTX_BOOK,CTX_DESKTOP,CTX_CONSOLE,CTX_WEB,CTX_LAN,CTX_WS,CTX_BKP};
+enum CtxOwner{CTX_NONE,CTX_TUEY,CTX_BOOK,CTX_DESKTOP,CTX_CONSOLE,CTX_WEB,CTX_LAN,CTX_WS,CTX_BKP,CTX_DRIVE};
 struct CtxItem{const char* label;const char* keys;int cmd;bool enabled;};   // label "": a separator line
 struct CtxMenu{int owner;int x,y,w,h,count,hot;CtxItem items[32];};
 CtxMenu ctx{};
