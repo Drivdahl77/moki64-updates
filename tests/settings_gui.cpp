@@ -228,7 +228,7 @@ int main(int argc,char**argv){
    }
    pointer_x=r.x+r.w+20;CHECK(start_item_at()<0);}
  // the keys skip the separator and wrap round
- menu_item=12;start_step(1);CHECK(menu_item==14);start_step(-1);CHECK(menu_item==12);   // 0.66.59: Print Queue adds another row above the separator
+ menu_item=14;start_step(1);CHECK(menu_item==16);start_step(-1);CHECK(menu_item==14);   // 0.66.59: Print Queue adds another row above the separator
  menu_item=0;start_step(-1);CHECK(menu_item==start_count-1);
  // each entry does what it says
  auto index_of=[&](StartAction a){for(int i=0;i<start_count;++i)if(start_items[i].action==a)return i;return -1;};

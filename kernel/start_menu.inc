@@ -11,7 +11,10 @@ constexpr StartItem start_items[]={
 StartAction power_arm=SA_SEPARATOR;   // 0.47.0: the first click on Restart or Shut Down arms it; a second click does it
 constexpr int start_count=sizeof start_items/sizeof start_items[0];
 constexpr int start_w=300,start_head=46,start_row=33,start_sep=10;   // 33 (0.27.0, was 36): eleven rows fit a 640x480 screen
-int start_row_now(){return height<500?18:height<560?22:height<640?25:height<760?29:start_row;}   // 0.66.46: 21 on a 640x480 screen, so Solitaire fits too   // 0.47.0: two more rows, so a very small screen gets tighter rows (no hint lines)
+// 0.75.0: the rows are as tall as the screen allows, 33 at most; under 30 there is no room for the hint lines
+constexpr int start_rows=[]{int n=0;for(const auto& it:start_items)n+=it.action!=SA_SEPARATOR;return n;}();
+int start_row_now(){const int fit=(height-panel-start_head-start_sep-18)/start_rows;return fit>start_row?start_row:fit<16?16:fit;}
+bool start_tight(){return start_row_now()<30;}
 int start_item_y(int i){int y=start_head+6;for(int k=0;k<i;++k)y+=start_items[k].action==SA_SEPARATOR?start_sep:start_row_now();return y;}
 TuRect start_rect(){const int h=start_item_y(start_count)+6;return {4,height-panel-h-2,start_w,h};}
 // The item under the pointer, or -1.
@@ -72,9 +75,9 @@ void paint_start_menu(){
   const StartItem& it=start_items[i];const int y=r.y+start_item_y(i);
   if(it.action==SA_SEPARATOR){box(r.x+12,y+start_sep/2,r.w-24,1,0x4b606d);continue;}
   if(i==menu_item)box(r.x+4,y,r.w-8,start_row_now()-2,0x426f87);
-  start_icon(it.action,r.x+12,start_row_now()<start_row?y+1:y+5);
-  tu_label(r.x+48,start_row_now()<start_row?y-3:y,it.name,0xffffff,(r.w-56)/10);
-  if(start_row_now()<start_row){if(power_arm==it.action&&(it.action==SA_RESTART||it.action==SA_SHUTDOWN||it.action==SA_LOGOUT))tu_text(r.x+r.w-190,y+4,tuey::with_size(tuey::default_style,1),"Click again to confirm",0xffb070,180);continue;}
+  start_icon(it.action,r.x+12,start_tight()?y+1:y+5);
+  tu_label(r.x+48,start_tight()?y-3:y,it.name,0xffffff,(r.w-56)/10);
+  if(start_tight()){if(power_arm==it.action&&(it.action==SA_RESTART||it.action==SA_SHUTDOWN||it.action==SA_LOGOUT))tu_text(r.x+r.w-190,y+4,tuey::with_size(tuey::default_style,1),"Click again to confirm",0xffb070,180);continue;}
   if(power_arm==it.action&&(it.action==SA_RESTART||it.action==SA_SHUTDOWN||it.action==SA_LOGOUT))tu_text(r.x+48,y+29,tuey::with_size(tuey::default_style,1),"Click again to confirm",0xffb070,r.w-56);
   else if(it.hint[0])tu_text(r.x+48,y+29,tuey::with_size(tuey::default_style,1),it.hint,i==menu_item?0xd5e6ee:0x9fb1bd,r.w-56);
  }
