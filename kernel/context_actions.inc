@@ -13,7 +13,8 @@ struct CtxWire{int32_t cmd;uint32_t flags;char label[40];char keys[16];};   // f
 char pctx_label[32][40],pctx_keys[32][16];
 bool program_context(int owner,bool (*call)(uint64_t,uint64_t,uint64_t,uint64_t),bool running,const Window& w){
  if(!running)return false;
- if(!call(13,uint64_t(int64_t(pointer_x-w.x)),uint64_t(int64_t(pointer_y-w.y)),0))return false;
+ userland::Whole now;                                             // 0.72.0: the menu needs its answer at once
+ if(!call(13,uint64_t(int64_t(pointer_x-w.x)),uint64_t(int64_t(pointer_y-w.y)),0)||userland::busy())return false;
  const uint64_t n=userland::mail()->ret;if(n==0||n>32)return false;
  const CtxWire* it=reinterpret_cast<const CtxWire*>(userland::cur->mail_addr+0x400);
  ctx_clear(owner);

@@ -31,6 +31,9 @@ struct Proc{
  bool worker_active=false,worker_stack_ready=false;uint64_t worker_entry=0,worker_arg=0,worker_stack=0;uint64_t slice=1;   // 0.66.41: a worker is a second thread of this program (see syscalls 88 to 90)      // 0.65.3: a background program is paused by the timer and its registers kept here
  uint64_t budget=budget_ticks;                                  // 0.66.27: how long one call may take (the Studio program is given a minute: a mixdown is one long call)
  bool (*gui_call)(uint64_t* r)=nullptr;                                     // the desktop's own calls (drawing, clipboard), set by the desktop
+ // 0.72.0: a call that takes too long is paused by the timer (its registers go in psaved) and finished a slice at a time by the desktop loop,
+ // so one slow program no longer stops the others. What happens to it meanwhile (keys, clicks) waits in evq.
+ bool pending=false;uint64_t psaved[22]{},psince=0,cpu=0;struct Ev{uint64_t type,a,b,c,d;}evq[32]{};unsigned evn=0;
  unsigned slot=1;uint64_t base=1ull<<39,limit=(1ull<<39)+(1ull<<30),stack_top=(1ull<<39)+0x40000000ull-0x1000,mail_addr=(1ull<<39)+0x10000000ull;
 };
 Proc procs[15];Proc* cur=&procs[0];   // 0.66.40: 14 parts; part 13 (index 12) is the second background program; 0.66.48: part 14 (index 13) is the Console
@@ -46,6 +49,12 @@ struct RunRec{uint64_t first;uint32_t pages;};RunRec runs_[max_runs];
 void select(unsigned i){cur=&procs[i];
  if(!cur->owned||!cur->owned_cap){cur->owned=cur->own_small;cur->owned_cap=max_owned;cur->budget=budget_ticks;}   // 0.66.30: the kernel runs no start-up code, so a program part that was never set up is set up here (it said HAS 0 OF 0 PAGES)
  if(i==heap_slot){cur->owned=big_owned;cur->owned_cap=big_owned_cap;cur->budget=6000;}cur->slot=i+1;cur->base=uint64_t(i+1)<<39;cur->limit=cur->base+(1ull<<30);cur->stack_top=cur->base+0x40000000ull-0x1000;cur->mail_addr=cur->base+mail_off;}
+// 0.72.0: calls that must be finished on the spot: while a window is being painted, and where the kernel needs the answer at once (Whole).
+constexpr uint64_t first_slice=5,pend_slice=2;
+bool* drawing_flag=nullptr;void (*finished_hook)(unsigned slot)=nullptr;void (*waiting_paint)()=nullptr;
+unsigned whole=0;struct Whole{Whole(){++whole;}~Whole(){--whole;}};
+bool can_pause=false;uint64_t pause_at=0,ran_from=0;
+bool drawing(){return drawing_flag&&*drawing_flag;}
 struct Mail{uint64_t type,a,b,c,d,ret;};
 Mail* mail(){return reinterpret_cast<Mail*>(cur->mail_addr);}
 uint64_t fault_rip=0,fault_addr=0,fault_vector=0;
@@ -158,10 +167,10 @@ bool load(const uint8_t* image,size_t size){
   }}
  if(!ok){say("NOT ENOUGH MEMORY TO START THE PROGRAM.\n");say("(PROGRAM PART ");say_number(cur->slot);say(": HAS ");say_number(cur->owned_n);say(" OF ");say_number(cur->owned_cap);say(" PAGES; THE KERNEL HAS ");say_number(pages.available);say(" FREE)\n");release();return false;}
  flush_tlb();
- cur->entry_point=plan.entry;cur->has_saved=false;cur->resident=true;cur->terminated=false;cur->exit_code=0;
+ cur->entry_point=plan.entry;cur->has_saved=false;cur->resident=true;cur->terminated=false;cur->exit_code=0;cur->pending=false;cur->evn=0;cur->cpu=0;
  return true;
 }
-void unload(){if(!cur->resident)return;cur->worker_active=false;cur->worker_stack_ready=false;cur->has_saved=false;release();cur->resident=false;}
+void unload(){if(!cur->resident)return;cur->worker_active=false;cur->worker_stack_ready=false;cur->has_saved=false;cur->pending=false;cur->evn=0;release();cur->resident=false;}
 // ---- 0.66.27: pages for the Studio program, handed out and taken back while it runs --------------------------------------
 constexpr uint64_t heap_reserve_pages=8192;                    // 32 MB always stay free for the rest of MOKI 64
 bool heap_ok(){return cur==&procs[heap_slot]&&cur->resident;}
@@ -237,14 +246,16 @@ bool run_free(uint64_t vaddr){
  for(unsigned i=0;i<22;++i)cur->saved[i]=r[i];
  cur->has_saved=true;user_resume(&cur->ctx,2);
 }
-// Calls the loaded program once. It sees `type` and four numbers in its mail page and may leave an answer in mail()->ret.
-// False if the program is gone afterwards (it finished, or the processor stopped it).
-bool call(uint64_t type,uint64_t a=0,uint64_t b=0,uint64_t c=0,uint64_t d=0){
- if(!cur->resident||running)return false;
- Mail* m=mail();m->type=type;m->a=a;m->b=b;m->c=c;m->d=d;m->ret=0;
- cur->background=false;cur->terminated=false;deadline=timer_ticks+cur->budget;running=true;
- const uint64_t result=user_enter(cur->entry_point,cur->stack_top,0,&cur->ctx);
- running=false;
+// 0.72.0: a call that ran past its slice: keep its registers; the desktop loop carries on with it (pend_run).
+[[noreturn]] void pause_call(const uint64_t* r){
+ for(unsigned i=0;i<22;++i)cur->psaved[i]=r[i];
+ user_resume(&cur->ctx,3);
+}
+// What is left to do when a program stops running for whatever reason. True while the program is still there.
+bool after_run(uint64_t result){
+ running=false;can_pause=false;cur->cpu+=timer_ticks-ran_from;
+ if(result==3){if(!cur->pending)cur->psince=timer_ticks;cur->pending=true;return true;}
+ cur->pending=false;
  if(result!=0){
   if(fault_vector==0x20)say("A PROGRAM DID NOT ANSWER WITHIN 3 SECONDS AND WAS STOPPED. THE SYSTEM IS FINE.\n");
   else{say("A PROGRAM CRASHED AND WAS STOPPED. THE SYSTEM IS FINE. (PROCESSOR EXCEPTION ");say_number(fault_vector);say(", ADDRESS ");say_number(fault_addr);say(", AT ");say_number(fault_rip);say(")\n");}
@@ -253,15 +264,51 @@ bool call(uint64_t type,uint64_t a=0,uint64_t b=0,uint64_t c=0,uint64_t d=0){
  if(cur->terminated){unload();return false;}
  return true;
 }
+bool busy(){return cur->resident&&cur->pending;}
+// Carries on with a paused call for `ticks` ticks.
+bool pend_step(uint64_t ticks){
+ cur->background=false;cur->terminated=false;can_pause=true;ran_from=timer_ticks;pause_at=timer_ticks+ticks;deadline=timer_ticks+cur->budget;running=true;
+ return after_run(user_continue(&cur->ctx,cur->psaved));
+}
+void queue_event(uint64_t type,uint64_t a,uint64_t b,uint64_t c,uint64_t d){
+ Proc& p=*cur;
+ if(type==11||type==4)return;                                       // ticks and hovers do not keep
+ if(p.evn&&p.evq[p.evn-1].type==type&&type==6){p.evq[p.evn-1]={type,a,b,c,d};return;}   // only the last place of a drag matters
+ if(p.evn<32)p.evq[p.evn++]={type,a,b,c,d};
+}
+// Calls the loaded program once. It sees `type` and four numbers in its mail page and may leave an answer in mail()->ret.
+// False if the program is gone afterwards (it finished, or the processor stopped it).
+bool call(uint64_t type,uint64_t a=0,uint64_t b=0,uint64_t c=0,uint64_t d=0){
+ if(!cur->resident||running)return false;
+ if(cur->pending){
+  if(drawing()){if(waiting_paint)waiting_paint();}                  // still busy with the last call: it cannot paint now
+  else queue_event(type,a,b,c,d);                                   // never hurried and never stopped for this: whoever needs an answer at once checks busy() first
+  return true;
+ }
+ Mail* m=mail();m->type=type;m->a=a;m->b=b;m->c=c;m->d=d;m->ret=0;
+ cur->background=false;cur->terminated=false;deadline=timer_ticks+cur->budget;
+ can_pause=!whole&&!drawing()&&finished_hook;pause_at=timer_ticks+first_slice;ran_from=timer_ticks;running=true;
+ return after_run(user_enter(cur->entry_point,cur->stack_top,0,&cur->ctx));
+}
+// One slice for a program with a paused call. When the call is done, what waited for it is handed over.
+void pend_run(unsigned i){
+ if(running||!procs[i].pending)return;
+ select(i);bool alive=pend_step(pend_slice);
+ while(alive&&!cur->pending&&cur->evn){
+  const Proc::Ev e=cur->evq[0];for(unsigned k=1;k<cur->evn;++k)cur->evq[k-1]=cur->evq[k];--cur->evn;
+  alive=call(e.type,e.a,e.b,e.c,e.d);
+ }
+ if((!alive||!cur->pending)&&finished_hook)finished_hook(i);
+}
 // Runs one background program (part i) for one short slice. False if it is gone afterwards.
 // 0.66.40: any part can be the one; the timer pauses it after a slice and the next slice carries on where it stopped.
 bool bg_slice(unsigned i=2){
  if(!procs[i].resident||running)return false;
  select(i);cur->background=true;
  const bool worker=cur->worker_active;
- slice_end=timer_ticks+(worker?cur->slice:slice_ticks);cur->terminated=false;running=true;
+ slice_end=timer_ticks+(worker?cur->slice:slice_ticks);cur->terminated=false;ran_from=timer_ticks;running=true;
  const uint64_t result=cur->has_saved?user_continue(&cur->ctx,cur->saved):worker?user_enter(cur->worker_entry,cur->worker_stack,cur->worker_arg,&cur->ctx):user_enter(cur->entry_point,cur->stack_top,0,&cur->ctx);
- running=false;
+ running=false;cur->cpu+=timer_ticks-ran_from;
  if(worker)cur->background=false;
  if(result==2)return true;                                  // paused by the timer; it carries on next slice
  if(result!=0){say("A BACKGROUND PROGRAM CRASHED AND WAS STOPPED. THE SYSTEM IS FINE.\n");unload();return false;}
@@ -269,17 +316,18 @@ bool bg_slice(unsigned i=2){
  cur->has_saved=false;return true;
 }
 // 0.66.41: who gets the next slice: the background test programs, and any program whose worker is running. Taking turns.
-bool bg_wants(unsigned i){return procs[i].resident&&(procs[i].worker_active||i==bg_slots[0]||i==bg_slots[1]);}
+bool bg_wants(unsigned i){return procs[i].resident&&(procs[i].pending||procs[i].worker_active||i==bg_slots[0]||i==bg_slots[1]);}
 int bg_next(){for(unsigned k=1;k<=15;++k){const unsigned j=(bg_turn+k)%15;if(bg_wants(j)){bg_turn=j;return int(j);}}return -1;}
 bool any_bg(){for(unsigned j=0;j<15;++j)if(bg_wants(j))return true;return false;}
 // Called by the desktop loop: gives a background program a slice, at most every second tick (so at most half the time), taking turns.
 void background_tick(){
  if(running||timer_ticks<next_bg)return;
  const int i=bg_next();if(i<0)return;
+ if(procs[i].pending){pend_run(unsigned(i));next_bg=timer_ticks+1;return;}      // its worker waits meanwhile: programs count on not being interrupted by it
  bg_slice(unsigned(i));next_bg=timer_ticks+(procs[i].worker_active?procs[i].slice+1:2);
 }
 // The desktop was busy this round. If the background programs have been kept waiting half a second, give one a slice anyway.
-void background_starved(){if(any_bg()&&!running&&timer_ticks>next_bg+50){const int i=bg_next();if(i>=0)bg_slice(unsigned(i));next_bg=timer_ticks+2;}}
+void background_starved(){if(any_bg()&&!running&&timer_ticks>next_bg+50){const int i=bg_next();if(i>=0){if(procs[i].pending)pend_run(unsigned(i));else bg_slice(unsigned(i));}next_bg=timer_ticks+2;}}
 // Runs a program image once with one number as its argument (the APP command's test programs).
 void run(const uint8_t* image,size_t size,uint64_t arg){
  select(0);
@@ -329,6 +377,23 @@ bool install_one(const char* folder,const char* path,const uint8_t* from,const u
 }
 }  // namespace userland
 
+// 0.72.0: TASKS lists the programs that are loaded and what they are doing; TASKS STOP NAME ends one.
+bool tasks_command(int argc,char** a){
+ auto name=[](unsigned i){return i==2?"TEST1":i==12?"TEST2":perm::slot_names[i];};
+ if(argc==3&&jfs::same(a[1],"STOP")){
+  for(unsigned i=0;i<15;++i)if(userland::procs[i].resident&&jfs::same(a[2],name(i))){
+   if(i==13){say("THAT IS THE CONSOLE YOU ARE TYPING IN.\n");return true;}
+   userland::select(i);userland::unload();if(userland::finished_hook)userland::finished_hook(i);say(name(i));say(" WAS STOPPED. ANYTHING NOT SAVED IN IT IS GONE.\n");return true;}
+  say("NO PROGRAM CALLED ");say(a[2]);say(" IS LOADED.\n");return true;}
+ if(argc!=1){say("USE TASKS, OR TASKS STOP NAME.\n");return true;}
+ say("PROGRAM       DOING        PROCESSOR TIME (SECONDS)\n");unsigned n=0;
+ for(unsigned i=0;i<15;++i){const auto& p=userland::procs[i];if(!p.resident)continue;++n;
+  const char* w=p.pending?"WORKING":p.worker_active||p.background?"BACKGROUND":"WAITING";
+  say(name(i));for(size_t k=jfs::length(name(i));k<14;++k)say(" ");say(w);for(size_t k=jfs::length(w);k<13;++k)say(" ");
+  userland::say_number(p.cpu/100);say(".");const char h[3]={char('0'+p.cpu/10%10),char('0'+p.cpu%10),0};say(h);say("\n");}
+ if(!n)say("NO PROGRAMS ARE LOADED.\n");
+ return true;
+}
 // APP TEST [0-4]   OR   APP BG START: run the built-in test program. APP C:\PATH\FILE.APP [number]: run a program file from drive C:.
 bool app_command(int argc,char** a){
  if(argc<2||argc>4){say("USE: APP INSTALL   OR   APP CALC   OR   APP SOLITAIRE   OR   APP TEST [0-4]   OR   APP C:\\FOLDER\\NAME.APP [NUMBER]\n");return true;}

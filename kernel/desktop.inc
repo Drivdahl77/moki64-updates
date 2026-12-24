@@ -655,7 +655,19 @@ bool console_boot(){return file_req.response&&file_req.response->kernel_file&&fi
 #include "../sched/desktop_demo.inc"
 #endif
 bool acct_switch_user();
+// 0.72.0: a program finished a call that had been paused (or it is gone): do what its window would have done straight after the call.
+namespace gui{
+void prog_finished(unsigned slot){
+ dirty=true;
+ if(slot==3&&eh.program&&(eh.quit||!userland::procs[3].resident))edit_close_now();
+ else if(slot==ws_slot&&wsh.program&&(wsh.quit||!userland::procs[slot].resident))ws_close_now();
+ else if(slot==bkp_slot&&bph.program&&(bph.quit||!userland::procs[slot].resident))bkp_close_now();
+ else if(slot==fmp_slot&&userland::procs[slot].resident){if(fmh.open_wanted){fmh.open_wanted=false;open_item();}if(fmh.folder_wanted){fmh.folder_wanted=false;new_folder();}}
+}
+void prog_waiting_paint(){tu_text(prog_ox+24,prog_oy+72,tuey::default_style,"Working...",0x506070);}
+}
 void desktop_once(){
+ userland::drawing_flag=&gui::prog_drawing;userland::finished_hook=&gui::prog_finished;userland::waiting_paint=&gui::prog_waiting_paint;
  using namespace gui;
  if(fb->width>maxw||fb->height>maxh||fb->width<640||fb->height<480){say("DESKTOP: supported modes are 640x480 through 1920x1080. Console available.\n");return;}
  calibrate_click_timer();reset_click();

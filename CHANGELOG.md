@@ -1,3 +1,7 @@
+## 0.72.0-dev - TakingTurns
+
+A program that is busy no longer freezes the desktop and is no longer stopped after 3 seconds. The timer pauses it, everything else gets its turn, and it carries on where it was. Keys and clicks for it wait until it is done; its window says Working... meanwhile. New Console command TASKS: which programs are loaded, what they are doing, and how much processor time they have used. TASKS STOP NAME ends one.
+
 ## 0.66.83 - BluetoothTone
 
 New Console command BT TONE: pairs with the speaker, opens an audio stream (L2CAP, AVDTP, SBC) and plays a 5 second test tone. Kernel only.

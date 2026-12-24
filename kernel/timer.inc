@@ -5,6 +5,7 @@ constexpr unsigned timer_hz=100;
 extern "C" void timer_user(uint64_t* r){
  if(!userland::running)return;
  if(userland::cur->background){if(timer_ticks>=userland::slice_end)userland::preempt(r);}      // background program: pause it
+ else if(userland::can_pause){if(timer_ticks>=userland::pause_at)userland::pause_call(r);}         // 0.72.0: a slow call: pause it, the others get their turn
  else if(timer_ticks>userland::deadline)userland::timeout(r);                                    // anything else: stop it
 }   // called from isr_timer for a tick that interrupted a program
 uint64_t timer_tsc0=0;bool timer_on=false;

@@ -122,6 +122,8 @@ void fmp_click(const Window& w){
 void fmp_wheel(int ticks){const auto& w=windows[0];fmp_call(FM_E_WHEEL,uint64_t(int64_t(ticks)),uint64_t(int64_t(pointer_x-w.x)),uint64_t(int64_t(pointer_y-w.y)));}
 // A right-click on the list: the program picks the item under the pointer. 0: nothing there, 1: an item (now selected), 2: empty space.
 int fmp_context(const Window& w){
+ userland::select(fmp_slot);if(userland::busy())return 0;
+ userland::Whole now;
  if(!fmp_call(FM_E_CONTEXT,uint64_t(int64_t(pointer_x-w.x)),uint64_t(int64_t(pointer_y-w.y))))return 0;
  return int(userland::mail()->ret);
 }

@@ -1,5 +1,5 @@
 diff --git a/bochs/gui/nogui.cc b/bochs/gui/nogui.cc
-index a2b215c..2e09cdc 100644
+index a2b215c..868451b 100644
 --- a/bochs/gui/nogui.cc
 +++ b/bochs/gui/nogui.cc
 @@ -31,6 +31,36 @@
@@ -34,7 +34,7 @@ index a2b215c..2e09cdc 100644
 + if(mk_wait>0){--mk_wait;return;}
 + if(mk_q.empty()){int ch;clearerr(mk_ctl);while((ch=fgetc(mk_ctl))!=EOF){if(ch=='\n'){std::string l=mk_part;mk_part.clear();mk_line(l);break;}mk_part+=char(ch);}}
 + if(mk_q.empty())return;auto e=mk_q.front();mk_q.pop_front();
-+ switch(e.first){case 0:DEV_kbd_gen_scancode((Bit32u)e.second);mk_wait=1;break;case 1:mk_wait=e.second;break;case 2:mk_shot(mk_shots.front().c_str());mk_shots.pop_front();break;
++ switch(e.first){case 0:DEV_kbd_gen_scancode((Bit32u)e.second);mk_wait=250;break;case 1:mk_wait=e.second;break;case 2:DEV_vga_redraw_area(0,0,mk_w,mk_h);DEV_vga_refresh(1);mk_shot(mk_shots.front().c_str());mk_shots.pop_front();break;
 + case 3:DEV_mouse_motion((e.second>>8)-100,-((e.second&255)-100),0,mk_btn,0);mk_wait=1;break;case 4:mk_btn=e.second;DEV_mouse_motion(0,0,0,mk_btn,0);mk_wait=2;break;case 5:fflush(NULL);_exit(0);}}
  
  class bx_nogui_gui_c : public bx_gui_c {

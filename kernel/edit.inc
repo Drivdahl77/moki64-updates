@@ -80,6 +80,7 @@ bool edit_prog_call(uint64_t type,uint64_t a=0,uint64_t b=0,uint64_t c=0){
 bool edit_launch(const char* path){
  userland::select(3);
  auto& w=windows[edit_window];
+ if(eh.program&&userland::busy()){say("EDIT IS STILL WORKING ON SOMETHING. TRY AGAIN WHEN IT IS DONE.\n");return false;}   // 0.72.0
  if(!(eh.program&&userland::procs[3].resident)){
   eh.program=false;
   size_t fsize=0;const uint8_t* img=userland::file_image("C:\\APPS\\EDIT.APP",fsize);bool from_file=img!=nullptr;
@@ -93,7 +94,7 @@ bool edit_launch(const char* path){
  if(path&&path[0]){char full[512];edit_full_path(path,full,sizeof full);copystr(where,full,512);}else where[0]=0;
  if(!w.open){w.open=true;w.hidden=false;if(!w.max){w.w=800;w.h=600;}}
  menu=false;fit(w);focus_window(edit_window);dirty=true;
- if(!edit_prog_call(EE_OPEN))return false;
+ {userland::Whole now;if(!edit_prog_call(EE_OPEN))return false;}
  userland::select(3);
  if(userland::mail()->ret==0){say("EDIT ALREADY HAS UNSAVED CHANGES. SAVE OR CLOSE IT FIRST.\n");return false;}
  return true;
