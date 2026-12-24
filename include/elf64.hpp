@@ -6,13 +6,13 @@
 namespace elf {
 struct Segment{uint64_t vaddr,memsz,filesz,offset;bool write,exec;};
 constexpr unsigned max_segments=8;
-struct Plan{Segment seg[max_segments];unsigned count=0;uint64_t entry=0,pages=0;};
+struct Plan{Segment seg[max_segments];unsigned count=0;uint64_t entry=0,pages=0,end=0;};
 inline uint16_t u16(const uint8_t* p){return uint16_t(p[0]|(p[1]<<8));}
 inline uint32_t u32(const uint8_t* p){return uint32_t(p[0])|(uint32_t(p[1])<<8)|(uint32_t(p[2])<<16)|(uint32_t(p[3])<<24);}
 inline uint64_t u64(const uint8_t* p){return uint64_t(u32(p))|(uint64_t(u32(p+4))<<32);}
 // Returns nullptr when the file is a usable program whose every byte lands inside [low,high); else a plain reason.
 // The program may not ask for memory that is both writable and runnable.
-inline const char* plan(const uint8_t* f,size_t size,uint64_t low,uint64_t high,uint64_t max_pages,Plan& out){
+inline const char* plan(const uint8_t* f,size_t size,uint64_t low,uint64_t high,uint64_t max_pages,Plan& out,bool empty_later=false){   // empty_later: memory that starts out as zeros does not count (it is given when touched)
  out=Plan{};
  if(size<64||f[0]!=0x7f||f[1]!='E'||f[2]!='L'||f[3]!='F')return "NOT A PROGRAM FILE.";
  if(f[4]!=2||f[5]!=1)return "NOT A 64-BIT PROGRAM.";
@@ -35,7 +35,7 @@ inline const char* plan(const uint8_t* f,size_t size,uint64_t low,uint64_t high,
   if(w&&x)return "THE PROGRAM WANTS MEMORY THAT IS WRITABLE AND RUNNABLE.";
   const uint64_t first=va&~0xfffull,last=(va+msz+0xfff)&~0xfffull;
   for(unsigned k=0;k<out.count;++k){const uint64_t a=out.seg[k].vaddr&~0xfffull,b=(out.seg[k].vaddr+out.seg[k].memsz+0xfff)&~0xfffull;if(first<b&&a<last)return "THE PROGRAM'S PARTS OVERLAP.";}
-  pages+=(last-first)/4096;if(pages>max_pages)return "THE PROGRAM IS TOO BIG.";
+  const uint64_t counted=empty_later&&w?((va+fsz+0xfff)&~0xfffull):last;pages+=(counted-first)/4096;if(last>out.end)out.end=last;if(pages>max_pages)return "THE PROGRAM IS TOO BIG.";
   out.seg[out.count++]={va,msz,fsz,off,w,x};
  }
  if(!out.count)return "THE PROGRAM HAS NOTHING TO LOAD.";

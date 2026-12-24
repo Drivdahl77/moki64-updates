@@ -84,6 +84,7 @@ void service(Core& c){
   return;
  }
  if(c.why==CalledBack){++called_back;put_back(c);return;}
+ if(c.why==Crashed&&c.vec==14&&userland::lazy_fault(p,c.cr2)){if(c.stop)put_back(c);else release(c);return;}   // not a crash: it needed more of its memory
  if(c.why==Died)c.alive=0;
  userland::fault_vector=c.vec;userland::fault_rip=c.frame[17];userland::fault_addr=c.cr2;
  log("CORES: a program stopped by the processor, vector=");hex(c.vec);log(" rip=");hex(c.frame[17]);log(" cr2=");hex(c.cr2);log("\n");

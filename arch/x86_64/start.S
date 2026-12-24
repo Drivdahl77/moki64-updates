@@ -94,10 +94,51 @@ isr12:
 isr13:
  pushq $13
  jmp isr_common
+# 0.75.0: a page fault may only mean that a program touched memory it has not used before (userland::lazy_fault): then go on
 .global isr14
 isr14:
  pushq $14
- jmp isr_common
+ cld
+ push %rax
+ push %rbx
+ push %rcx
+ push %rdx
+ push %rsi
+ push %rdi
+ push %rbp
+ push %r8
+ push %r9
+ push %r10
+ push %r11
+ push %r12
+ push %r13
+ push %r14
+ push %r15
+ mov $0x10,%ax
+ mov %ax,%ds
+ mov %ax,%es
+ mov %rsp,%rdi
+ mov %rsp,%rbx
+ and $-16,%rsp
+ call page_fault
+ mov %rbx,%rsp
+ pop %r15
+ pop %r14
+ pop %r13
+ pop %r12
+ pop %r11
+ pop %r10
+ pop %r9
+ pop %r8
+ pop %rbp
+ pop %rdi
+ pop %rsi
+ pop %rdx
+ pop %rcx
+ pop %rbx
+ pop %rax
+ add $16,%rsp
+ iretq
 .global isr15
 isr15:
  pushq $0

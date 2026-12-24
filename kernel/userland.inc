@@ -5,7 +5,7 @@
 // All interrupts are off, so a program that never returns cannot be stopped yet: a timer is the next step.
 #include "elf64.hpp"
 #include "../include/permissions.hpp"
-extern "C" const uint8_t app_bg_start[],app_bg_end[],app_bg2_start[],app_bg2_end[],app_game_start[],app_game_end[],app_hearts_start[],app_hearts_end[],app_flight_start[],app_flight_end[],app_test_start[],app_test_end[],app_calc_start[],app_calc_end[],app_edit_start[],app_edit_end[],app_ws_start[],app_ws_end[],app_bk_start[],app_bk_end[],app_player_start[],app_player_end[],app_studio_start[],app_studio_end[],app_web_start[],app_web_end[],app_files_start[],app_files_end[],app_lan_start[],app_lan_end[],app_settings_start[],app_settings_end[],app_console_start[],app_console_end[],app_saver_start[],app_saver_end[];
+extern "C" const uint8_t app_bg_start[],app_bg_end[],app_bg2_start[],app_bg2_end[],app_game_start[],app_game_end[],app_hearts_start[],app_hearts_end[],app_flight_start[],app_flight_end[],app_browser_start[],app_browser_end[],app_test_start[],app_test_end[],app_calc_start[],app_calc_end[],app_edit_start[],app_edit_end[],app_ws_start[],app_ws_end[],app_bk_start[],app_bk_end[],app_player_start[],app_player_end[],app_studio_start[],app_studio_end[],app_web_start[],app_web_end[],app_files_start[],app_files_end[],app_lan_start[],app_lan_end[],app_settings_start[],app_settings_end[],app_console_start[],app_console_end[],app_saver_start[],app_saver_end[];
 extern "C" uint64_t user_enter(uint64_t entry,uint64_t stack,uint64_t arg,void* ctx);
 extern "C" [[noreturn]] void user_resume(void* ctx,uint64_t value);
 extern "C" uint64_t user_continue(void* ctx,const uint64_t* frame);
@@ -21,6 +21,7 @@ constexpr uint64_t stack_pages=16,worker_stack_pages=32,worker_slice_ticks=4;
 constexpr unsigned max_owned=16384;                // 0.66.11: 64 MB per program (was 3 MB until 0.66.9)
 // 0.66.11: where the message page sits above the start of a program's 1 GiB part. It used to be 1 MB up, which meant a program could be
 // no bigger than 1 MB. Now it is 256 MB up. Programs built for the old place still work while they are smaller than 1 MB (the page is also shown there).
+constexpr uint64_t high_mail_off=0x3f000000ull,lazy_least=8ull<<20;
 constexpr uint64_t mail_off=0x10000000ull,old_mail_off=0x100000ull;
 uint64_t root=0;bool nx=false;
 // 0.64.5: two programs can be loaded at once, each in its own 1 GiB part of the address space (PML4 slot 1, 2 and 3; slot 3 is the background program).
@@ -30,6 +31,7 @@ struct Proc{
  bool resident=false,terminated=false;uint64_t entry_point=0,exit_code=0;   // resident: stays loaded between calls
  bool background=false,has_saved=false;uint64_t saved[22]{};
  bool worker_active=false,worker_stack_ready=false;uint64_t worker_entry=0,worker_arg=0,worker_stack=0;uint64_t slice=1;   // 0.66.41: a worker is a second thread of this program (see syscalls 88 to 90)      // 0.65.3: a background program is paused by the timer and its registers kept here
+ uint64_t lazy_from=0,lazy_to=0;bool high_mail=false;            // 0.75.0: zero memory between these is given page by page when the program first touches it; high_mail: a program of over 256 MB has its mail page near the top
  uint32_t extra_allowed=0;                                      // 0.74.0: kinds of calls the program in this part may make beyond its list (Flight keeps a pilot's log)
  uint64_t budget=budget_ticks;                                  // 0.66.27: how long one call may take (the Studio program is given a minute: a mixdown is one long call)
  bool (*gui_call)(uint64_t* r)=nullptr;                                     // the desktop's own calls (drawing, clipboard), set by the desktop
@@ -47,11 +49,12 @@ constexpr unsigned heap_slot=7,heap_pages=65536,big_owned_cap=70000,run_pages=61
 constexpr uint64_t heap_off=0x20000000ull,run_off=0x30000000ull;
 uint64_t big_owned[big_owned_cap];uint32_t heap_idx[heap_pages],heap_freev[heap_pages],run_idx[run_pages],ofree[big_owned_cap];
 uint8_t heap_used[heap_pages];
+constexpr unsigned web_slot=8,web_owned_cap=131072;uint64_t web_owned[web_owned_cap];   // 0.75.0: the Browser may use up to 512 MB
 unsigned heap_next=0,heap_nfree=0,ofree_n=0,run_n=0;
 struct RunRec{uint64_t first;uint32_t pages;};RunRec runs_[max_runs];
 void select(unsigned i){cur=&procs[i];
  if(!cur->owned||!cur->owned_cap){cur->owned=cur->own_small;cur->owned_cap=max_owned;cur->budget=budget_ticks;}   // 0.66.30: the kernel runs no start-up code, so a program part that was never set up is set up here (it said HAS 0 OF 0 PAGES)
- if(i==heap_slot){cur->owned=big_owned;cur->owned_cap=big_owned_cap;cur->budget=6000;}cur->slot=i+1;cur->base=uint64_t(i+1)<<39;cur->limit=cur->base+(1ull<<30);cur->stack_top=cur->base+0x40000000ull-0x1000;cur->mail_addr=cur->base+mail_off;}
+ if(i==heap_slot){cur->owned=big_owned;cur->owned_cap=big_owned_cap;cur->budget=6000;}cur->slot=i+1;cur->base=uint64_t(i+1)<<39;cur->limit=cur->base+(1ull<<30);cur->stack_top=cur->base+0x40000000ull-0x1000;cur->mail_addr=cur->base+(cur->high_mail?high_mail_off:mail_off);if(i==web_slot){cur->owned=web_owned;cur->owned_cap=web_owned_cap;}}
 // 0.72.0: calls that must be finished on the spot: while a window is being painted, and where the kernel needs the answer at once (Whole).
 constexpr uint64_t first_slice=5,pend_slice=2;
 bool* drawing_flag=nullptr;void (*finished_hook)(unsigned slot)=nullptr;void (*waiting_paint)()=nullptr;void (*paused_hook)(unsigned slot)=nullptr;
@@ -74,6 +77,21 @@ bool map_page(uint64_t vaddr,uint64_t phys,bool write,bool exec){
  }
  t[unsigned(vaddr>>12)&511]=phys|P|US|(write?RW:0)|((!exec&&nx)?NX:0);
  return true;
+}
+// 0.75.0: the program touched memory it has but never used: give it (and the next few pages) now. False: it is not its memory.
+bool lazy_fault(Proc& p,uint64_t addr){
+ if(!p.resident||addr<p.lazy_from||addr>=p.lazy_to)return false;
+ Proc* was=cur;cur=&p;bool ok=false;
+ const uint64_t first=addr&~0xfffull;
+ for(uint64_t v=first;v<first+16*4096&&v<p.lazy_to;v+=4096){
+  uint64_t* t=table_at(root);bool there=true;
+  for(int level=3;level>=1;--level){const unsigned i=unsigned(v>>(12+9*level))&511;if(!(t[i]&P)){there=false;break;}t=table_at(t[i]&ADDR);}
+  if(there&&(t[unsigned(v>>12)&511]&P)){if(v==first)ok=true;continue;}
+  if(pages.available<2048)break;                                // 8 MB always stay for MOKI itself
+  const uint64_t q=take_page();if(!q||!map_page(v,q,true,false))break;
+  if(v==first)ok=true;
+ }
+ cur=was;return ok;
 }
 void flush_tlb(){uint64_t c;asm volatile("mov %%cr3,%0":"=r"(c));asm volatile("mov %0,%%cr3"::"r"(c):"memory");}
 uint64_t efer(){uint32_t lo,hi;asm volatile("rdmsr":"=a"(lo),"=d"(hi):"c"(0xC0000080u));return (uint64_t(hi)<<32)|lo;}
@@ -144,8 +162,9 @@ void perm_load_once();   // 0.66.54: reads C:\\APPS\\PERMS.TXT the first time an
 bool load(const uint8_t* image,size_t size){
  perm_load_once();
  if(running||cur->resident){say("A PROGRAM IS ALREADY LOADED.\n");return false;}
- elf::Plan plan;
- if(const char* e=elf::plan(image,size,cur->base+0x1000,cur->mail_addr,16000,plan)){say(e);say("\n");return false;}
+ elf::Plan plan;cur->high_mail=false;cur->mail_addr=cur->base+mail_off;cur->lazy_from=cur->lazy_to=0;
+ if(const char* e=elf::plan(image,size,cur->base+0x1000,cur->base+high_mail_off,16000,plan,true)){say(e);say("\n");return false;}
+ if(plan.end>cur->base+mail_off){cur->high_mail=true;cur->mail_addr=cur->base+high_mail_off;}
  uint64_t cr3;asm volatile("mov %%cr3,%0":"=r"(cr3));root=cr3&ADDR;
  uint64_t cr4;asm volatile("mov %%cr4,%0":"=r"(cr4));
  if(cr4&(1ull<<12)){say("THIS COMPUTER USES 5-LEVEL MEMORY; PROGRAMS ARE NOT READY FOR THAT.\n");return false;}
@@ -155,7 +174,8 @@ bool load(const uint8_t* image,size_t size){
  bool ok=true;
  for(unsigned s=0;s<plan.count&&ok;++s){
   const auto& g=plan.seg[s];
-  const uint64_t first=g.vaddr&~0xfffull,last=(g.vaddr+g.memsz+0xfff)&~0xfffull;
+  const uint64_t first=g.vaddr&~0xfffull;uint64_t last=(g.vaddr+g.memsz+0xfff)&~0xfffull;
+  if(g.write&&!cur->lazy_to&&g.memsz-g.filesz>lazy_least){cur->lazy_to=last;last=(g.vaddr+g.filesz+0xfff)&~0xfffull;cur->lazy_from=last;}
   for(uint64_t v=first;v<last&&ok;v+=4096){
    const uint64_t p=take_page();if(!p||!map_page(v,p,g.write,g.exec)){ok=false;break;}
    uint8_t* dst=reinterpret_cast<uint8_t*>(table_at(p));                                   // the page through the kernel's own mapping
@@ -173,7 +193,7 @@ bool load(const uint8_t* image,size_t size){
  cur->entry_point=plan.entry;cur->has_saved=false;cur->resident=true;cur->terminated=false;cur->exit_code=0;cur->pending=false;cur->evn=0;cur->cpu=0;
  return true;
 }
-void unload(){if(!cur->resident)return;smp::fetch(unsigned(cur-procs),false);cur->worker_active=false;cur->worker_stack_ready=false;cur->has_saved=false;cur->pending=false;cur->evn=0;release();cur->resident=false;}
+void unload(){if(!cur->resident)return;smp::fetch(unsigned(cur-procs),false);cur->worker_active=false;cur->worker_stack_ready=false;cur->has_saved=false;cur->pending=false;cur->evn=0;cur->lazy_from=cur->lazy_to=0;release();cur->resident=false;}
 // ---- 0.66.27: pages for the Studio program, handed out and taken back while it runs --------------------------------------
 constexpr uint64_t heap_reserve_pages=8192;                    // 32 MB always stay free for the rest of MOKI 64
 bool heap_ok(){return cur==&procs[heap_slot]&&cur->resident;}
@@ -367,7 +387,7 @@ void run(const uint8_t* image,size_t size,uint64_t arg){
 }
 // 0.65.0: programs live in folders on drive C: (C:\\APPS\\CALC.APP). Reads one into a shared buffer; null if the file is not there.
 const uint8_t* file_image(const char* path,size_t& size){
- static uint8_t image[1<<20];
+ static uint8_t image[4<<20];
  if(!filesystem.mounted)return nullptr;
  const int id=filesystem.resolve(path);if(id<0||filesystem.entries()[id].kind!=1)return nullptr;
  const uint64_t n=filesystem.entries()[id].size;if(n==0||n>sizeof image)return nullptr;
@@ -434,7 +454,7 @@ bool app_command(int argc,char** a){
   userland::install_one("C:\\APPS","C:\\APPS\\BOOKKEEPER.APP",app_bk_start,app_bk_end);
   userland::install_one("C:\\APPS","C:\\APPS\\PLAYER.APP",app_player_start,app_player_end);
   userland::install_one("C:\\APPS","C:\\APPS\\STUDIO.APP",app_studio_start,app_studio_end);
-  userland::install_one("C:\\APPS","C:\\APPS\\BROWSER.APP",app_web_start,app_web_end);
+  userland::install_one("C:\\APPS","C:\\APPS\\BROWSER.APP",app_browser_start,app_browser_end);
   userland::install_one("C:\\APPS","C:\\APPS\\FILES.APP",app_files_start,app_files_end);
   userland::install_one("C:\\APPS","C:\\APPS\\NETWORK.APP",app_lan_start,app_lan_end);
   userland::install_one("C:\\APPS","C:\\APPS\\SETTINGS.APP",app_settings_start,app_settings_end);

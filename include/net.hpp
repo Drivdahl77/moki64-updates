@@ -223,7 +223,7 @@ struct Http{
  uint64_t total=0;               // every byte that arrived, including what did not fit in buf (SPEED)
  bool connected=false,done=false,failed=false,truncated=false;
  err_t error=ERR_OK;
- char request[1600];uint32_t request_len=0,request_sent=0;
+ char request[3000];uint32_t request_len=0,request_sent=0;
  const uint8_t* out=nullptr;   // a caller's request (http_send) instead of `request`
 };
 inline Http http;

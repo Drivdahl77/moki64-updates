@@ -41,6 +41,7 @@ bool wbp_syscall(uint64_t* r){
  if(n==62){
   uint64_t len=net::http.len;if(len>r[10])len=r[10];if(!userland::in_program(r[9],len)){r[14]=~0ull;return true;}
   uint8_t* d=reinterpret_cast<uint8_t*>(r[9]);for(uint64_t i=0;i<len;++i)d[i]=web_buffer[i];r[14]=len;return true;}
+ if(n==106){r[14]=~0ull;return true;}                                   // open this address in the second Browser: there is none yet
  if(n==63){net::http_cancel();r[14]=0;return true;}
  return false;
 }
@@ -70,8 +71,8 @@ bool wbp_load(){
  if(wbh.program&&userland::procs[wbp_slot].resident)return true;
  wbh.program=false;
  size_t fsize=0;const uint8_t* img=userland::file_image("C:\\APPS\\BROWSER.APP",fsize);bool from_file=img!=nullptr;
- if(!img){img=app_web_start;fsize=size_t(app_web_end-app_web_start);}
- if(from_file&&!userland::load(img,fsize)){log("BROWSER: C:\\APPS\\BROWSER.APP did not load; using the built-in copy\n");from_file=false;img=app_web_start;fsize=size_t(app_web_end-app_web_start);}
+ if(!img){img=app_browser_start;fsize=size_t(app_browser_end-app_browser_start);}
+ if(from_file&&!userland::load(img,fsize)){log("BROWSER: C:\\APPS\\BROWSER.APP did not load; using the built-in copy\n");from_file=false;img=app_browser_start;fsize=size_t(app_browser_end-app_browser_start);}
  if(!from_file&&!userland::load(img,fsize))return false;
  say(from_file?"BROWSER PROGRAM LOADED FROM C:\\APPS\\BROWSER.APP\n":"BROWSER PROGRAM LOADED FROM THE BUILT-IN COPY (TYPE APP INSTALL TO PUT IT IN C:\\APPS)\n");
  userland::procs[wbp_slot].gui_call=&wbp_gui_call;wbh.program=true;wbh.capture=false;wbh.fast=false;wbh.tick_at=0;copystr(wbh.title,"Browser",sizeof wbh.title);

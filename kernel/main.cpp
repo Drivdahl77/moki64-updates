@@ -633,6 +633,11 @@ extern "C" [[noreturn]] void exception_panic(const uint64_t*r){
  const char* names[]={"r15","r14","r13","r12","r11","r10","r9","r8","rbp","rdi","rsi","rdx","rcx","rbx","rax"};
  for(unsigned i=0;i<15;++i){log(names[i]);put('=');hex(r[i]);put(' ');}log("\nHALTED\n");fault_screen("CPU EXCEPTION - SEE SERIAL LOG");halt();
 }
+extern "C" void page_fault(const uint64_t* r){
+ uint64_t cr2;asm volatile("mov %%cr2,%0":"=r"(cr2));
+ for(auto& p:userland::procs)if(p.resident&&cr2>=p.lazy_from&&cr2<p.lazy_to){if(userland::lazy_fault(p,cr2))return;break;}
+ exception_panic(r);
+}
 extern "C" void kernel_main(){
  serial_init();log("MOKIE64: ENTER 0.11.0-gui-phase1-candidate\n");tables();
  if constexpr(JOE_TEST==3){fb_req.response=nullptr;}

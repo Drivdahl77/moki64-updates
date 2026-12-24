@@ -32,7 +32,7 @@ constexpr uint32_t for_call(unsigned n){
  if(n==11||n==12||(n>=20&&n<=29)||n==53||n==54||n==83)return Files;
  if((n>=64&&n<=69)||n==82)return FileManager;
  if(n>=31&&n<=34)return Print;
- if(n>=56&&n<=63)return Network;
+ if((n>=56&&n<=63)||n==106)return Network;
  if(n>=70&&n<=75)return HomeNetwork;
  if(n>=91&&n<=96)return ServerFiles;
  if((n>=38&&n<=43)||(n>=49&&n<=52))return Sound;

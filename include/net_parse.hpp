@@ -4,7 +4,7 @@
 #include <stdint.h>
 namespace net {
 // URLs ------------------------------------------------------------------------------------------------
-struct Url{char host[256];uint16_t port=80;char path[1024];bool https=false;};
+struct Url{char host[256];uint16_t port=80;char path[2048];bool https=false;};
 // Splits http://host[:port][/path]. "http://" may be left out. False if it is not a web address.
 inline bool parse_url(const char* s,Url& u){
  u.host[0]=0;u.path[0]='/';u.path[1]=0;u.port=80;u.https=false;

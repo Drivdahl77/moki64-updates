@@ -26,6 +26,11 @@ app_hearts_end:
 app_flight_start:
 .incbin "apps/finished/FLIGHT.APP"
 app_flight_end:
+.global app_browser_start
+.global app_browser_end
+app_browser_start:
+.incbin "apps/finished/BROWSER.APP"
+app_browser_end:
 .global app_bg_start
 .global app_bg_end
 app_bg_start:
