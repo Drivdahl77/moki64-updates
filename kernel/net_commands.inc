@@ -187,13 +187,14 @@ void cmd_fetch(const char* address,const char* file){
  if(!net_need_address())return;
  for(int hop=0;hop<6;++hop){
   ip_addr_t to;
-  if(u.https){to=net::computer();say("CONNECTING SECURELY TO ");}   // through run.sh's helper, which looks the name up
+  if(u.https){to=net::computer();tls::last_error=0;say("CONNECTING SECURELY TO ");}   // through run.sh's helper, which looks the name up
   else{if(!net_resolve(u.host,to))return;say("CONNECTING TO ");}
   say(u.host);if(u.port!=(u.https?443:80)){say(":");number(u.port);}say("...\n");
   if(!net::http_start(to,u,fetch_buffer,sizeof fetch_buffer,u.https?net_https_port():0)){say("COULD NOT OPEN A CONNECTION.\n");return;}
   const int w=net::wait([]{return net::http.done||net::http.failed;},30000,net_cancel_key);
   if(w!=net::W_DONE){net::http_cancel();say(w==net::W_CANCEL?"STOPPED.\n":"THE SERVER STOPPED ANSWERING.\n");return;}
   if(net::http.failed){
+   if(net::http.secure&&tls::last_error){say(tls::why(tls::last_error));say(".\n");return;}
    say(!net::http.connected?(net::http.error==ERR_RST?"THE SERVER REFUSED THE CONNECTION.\n":"COULD NOT CONNECT TO THE SERVER.\n"):"THE CONNECTION BROKE.\n");return;
   }
   net::Reply r;

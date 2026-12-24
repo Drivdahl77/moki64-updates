@@ -11,3 +11,9 @@ QEMU, OVMF, GCC/binutils and xorriso are external host tools, not bundled in thi
 
 Console font: DejaVu Sans Mono, rasterized into 8x16 ASCII cells.
 Source font and license: assets/fonts/DejaVuSansMono.ttf and assets/fonts/LICENSE.txt.
+
+BearSSL (secure web pages): https://bearssl.org/, taken from FreeBSD's source tree, contrib/bearssl at commit b7e8f277eb262fdda9618cef1074897c74d55ecc.
+MIT license, reproduced in bearssl/LICENSE.txt. The .t0 sources of the generated state machines are left out.
+
+Trusted certificate authorities (include/trust_anchors.inc): Mozilla's list from Debian/Ubuntu's ca-certificates package 20261130 (MPL 2.0),
+converted with BearSSL's "brssl ta". To renew it: cat /usr/share/ca-certificates/mozilla/*.crt > all.pem; brssl ta all.pem.

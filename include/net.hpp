@@ -217,13 +217,18 @@ inline int dns_count(){int n=0;for(u8_t i=0;i<DNS_MAX_SERVERS;++i){const ip_addr
 
 // HTTP client -----------------------------------------------------------------------------------------
 // HTTP/1.0 GET over TCP into a caller's buffer. One transfer at a time.
+// 0.75.0: secure pages (kernel/tls.inc). Nothing here when the kernel has not filled it in (the host tests).
+struct SecureOps{bool(*begin)(const Url&)=nullptr;void(*connected)()=nullptr;void(*received)(tcp_pcb*,pbuf*)=nullptr;void(*pump)()=nullptr;void(*end)()=nullptr;};
+inline SecureOps secure_ops;
 struct Http{
+ bool secure=false;uint16_t port=80;
  tcp_pcb* pcb=nullptr;
  uint8_t* buf=nullptr;uint32_t cap=0,len=0;
  uint64_t total=0;               // every byte that arrived, including what did not fit in buf (SPEED)
  bool connected=false,done=false,failed=false,truncated=false;
  err_t error=ERR_OK;
  char request[3000];uint32_t request_len=0,request_sent=0;
+ bool aborted=false;               // tcp_abort was used inside one of lwIP's own calls: lwIP must be told
  const uint8_t* out=nullptr;   // a caller's request (http_send) instead of `request`
 };
 inline Http http;
@@ -234,12 +239,13 @@ inline void http_detach(){
 inline void http_finish(){
  if(!http.pcb)return;
  http_detach();
- if(tcp_close(http.pcb)!=ERR_OK)tcp_abort(http.pcb);
+ if(tcp_close(http.pcb)!=ERR_OK){tcp_abort(http.pcb);http.aborted=true;}
  http.pcb=nullptr;
 }
 inline void http_cancel(){
+ if(http.secure&&secure_ops.end)secure_ops.end();
  if(!http.pcb)return;
- http_detach();tcp_abort(http.pcb);http.pcb=nullptr;
+ http_detach();tcp_abort(http.pcb);http.pcb=nullptr;http.aborted=true;
 }
 inline void http_push(){
  // As much of the request as the send buffer takes.
@@ -251,9 +257,10 @@ inline void http_push(){
  }
  if(http.pcb)tcp_output(http.pcb);
 }
-inline err_t http_sent(void*,tcp_pcb*,u16_t){http_push();return ERR_OK;}
+inline err_t http_sent(void*,tcp_pcb*,u16_t){if(http.secure){secure_ops.pump();return http.aborted?(http.aborted=false,ERR_ABRT):ERR_OK;}http_push();return ERR_OK;}
 inline bool reply_complete(const uint8_t* data,uint32_t len);
 inline err_t http_recv(void*,tcp_pcb* pcb,pbuf* p,err_t){
+ if(http.secure){secure_ops.received(pcb,p);return http.aborted?(http.aborted=false,ERR_ABRT):ERR_OK;}
  if(!p){http.done=true;http_finish();return ERR_OK;}         // the server closed: the reply is complete
  http.total+=p->tot_len;
  for(pbuf* q=p;q;q=q->next){
@@ -276,7 +283,15 @@ inline void http_err(void*,err_t e){
 }
 inline err_t http_connected(void*,tcp_pcb*,err_t e){
  if(e!=ERR_OK){http.failed=true;http.error=e;return e;}
- http.connected=true;http_push();return ERR_OK;
+ http.connected=true;if(http.secure){secure_ops.connected();return http.aborted?(http.aborted=false,ERR_ABRT):ERR_OK;}http_push();return ERR_OK;
+}
+// Connects for the request that is ready in `http`.
+inline bool http_connect(const ip_addr_t& to){
+ http.pcb=tcp_new_ip_type(IPADDR_TYPE_V4);
+ if(!http.pcb)return false;
+ tcp_arg(http.pcb,nullptr);tcp_recv(http.pcb,http_recv);tcp_sent(http.pcb,http_sent);tcp_err(http.pcb,http_err);
+ if(tcp_connect(http.pcb,&to,http.port,http_connected)!=ERR_OK){http_cancel();return false;}
+ http.aborted=false;return true;
 }
 // Opens the connection and queues the request. False if it cannot start.
 // With `via_port` (0.25.0), the connection goes to `to`:via_port instead, and the request
@@ -284,6 +299,8 @@ inline err_t http_connected(void*,tcp_pcb*,err_t e){
 // secure pages go through run.sh's helper on the computer.
 inline bool http_start(const ip_addr_t& to,const Url& u,uint8_t* buf,uint32_t cap,uint16_t via_port=0){
  http_cancel();
+ const bool secure=u.https&&(via_port==0||via_port==443)&&secure_ops.begin;if(secure)via_port=0;   // MOKI does it itself; `to` is not used
+ http.secure=secure;http.aborted=false;
  http.buf=buf;http.cap=cap;http.len=0;http.total=0;http.connected=http.done=http.failed=http.truncated=false;http.error=ERR_OK;http.out=nullptr;
  // the request
  uint32_t n=0;auto add=[&](const char* s){while(*s&&n+1<sizeof http.request)http.request[n++]=*s++;};
@@ -297,11 +314,9 @@ inline bool http_start(const ip_addr_t& to,const Url& u,uint8_t* buf,uint32_t ca
  if(u.port!=(u.https?443:80)){char p[8];uint32_t k=0;char t[8];uint32_t v=u.port;do{t[k++]=char('0'+v%10);v/=10;}while(v);uint32_t j=0;p[j++]=':';while(k)p[j++]=t[--k];p[j]=0;add(p);}
  add("\r\nUser-Agent: MOKI64/0.27.0\r\nAccept: */*\r\nConnection: close\r\n\r\n");
  http.request_len=n;http.request_sent=0;
- http.pcb=tcp_new_ip_type(IPADDR_TYPE_V4);
- if(!http.pcb)return false;
- tcp_arg(http.pcb,nullptr);tcp_recv(http.pcb,http_recv);tcp_sent(http.pcb,http_sent);tcp_err(http.pcb,http_err);
- if(tcp_connect(http.pcb,&to,via_port?via_port:u.port,http_connected)!=ERR_OK){http_cancel();return false;}
- return true;
+ http.port=via_port?via_port:u.port;
+ if(secure)return secure_ops.begin(u);
+ return http_connect(to);
 }
 // The computer MOKI 64 runs on, in QEMU's network: where run.sh's helpers are.
 inline ip_addr_t computer(){ip_addr_t a;IP_ADDR4(&a,10,0,2,2);return a;}
@@ -309,7 +324,7 @@ inline ip_addr_t computer(){ip_addr_t a;IP_ADDR4(&a,10,0,2,2);return a;}
 // Sends a request the caller has written in full (`data`, which must stay put until the
 // transfer ends) to port `port` and collects the reply in buf, like http_start (0.23.0).
 inline bool http_send(const ip_addr_t& to,uint16_t port,const uint8_t* data,uint32_t len,uint8_t* buf,uint32_t cap){
- http_cancel();
+ http_cancel();http.secure=false;
  http.buf=buf;http.cap=cap;http.len=0;http.total=0;http.connected=http.done=http.failed=http.truncated=false;http.error=ERR_OK;
  http.out=data;http.request_len=len;http.request_sent=0;
  http.pcb=tcp_new_ip_type(IPADDR_TYPE_V4);

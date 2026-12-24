@@ -26,6 +26,9 @@
 #include "rtl8168.hpp"
 #include "rtw8821c.hpp"
 #include "net.hpp"
+extern "C" {
+#include "bearssl.h"
+}
 #include "html.hpp"
 #include "netscan.hpp"
 #include "print.hpp"
@@ -648,7 +651,7 @@ extern "C" void kernel_main(){
  if constexpr(JOE_TEST==1){asm volatile("xor %%edx,%%edx; mov $1,%%eax; xor %%ecx,%%ecx; div %%ecx":::"rax","rcx","rdx");}
  if constexpr(JOE_TEST==2){*reinterpret_cast<volatile uint64_t*>(0x400000000000ull)=1;}
  clear_console();say("MOKI 64 " MOKI_VERSION "\nNo Windows. No Gates. No Problems.\nPgUp/PgDn: scrollback. HELP: commands.\n\n");
- log("CONSOLE: full-display DOS grid, 500 scrollback rows\n");keyboard_init();pointer_init();usb_boot();touchpad_boot();userland::fpu_start();smp::start();timer_start();shell();
+ log("CONSOLE: full-display DOS grid, 500 scrollback rows\n");keyboard_init();pointer_init();usb_boot();touchpad_boot();userland::fpu_start();tls::start();smp::start();timer_start();shell();
 }
 extern "C" void* memset(void*p,int v,size_t n){auto b=static_cast<uint8_t*>(p);for(size_t i=0;i<n;++i)b[i]=uint8_t(v);return p;}
 extern "C" void* memcpy(void*d,const void*s,size_t n){auto a=static_cast<uint8_t*>(d);auto b=static_cast<const uint8_t*>(s);for(size_t i=0;i<n;++i)a[i]=b[i];return d;}

@@ -10,6 +10,21 @@ LWIP_CFLAGS=['-std=c11','-O2','-Wall','-ffreestanding','-fno-builtin','-fno-stac
 def lwip_sources():
  core=ROOT/'third_party/lwip/src/core'
  return sorted(core.glob('*.c'))+sorted((core/'ipv4').glob('*.c'))+[ROOT/'third_party/lwip/src/netif/ethernet.c',ROOT/'third_party/lwip-port/moki_libc.c']
+# BearSSL (third_party/bearssl): compiled once, then kept in build/bearssl until a source file or these flags change.
+BEARSSL_CFLAGS=['-std=c99','-O2','-w','-ffreestanding','-fno-builtin','-fno-stack-protector','-fno-pic','-fno-pie','-fno-asynchronous-unwind-tables','-m64','-mno-red-zone','-mcmodel=kernel','-mgeneral-regs-only','-DBR_AES_X86NI=0','-DBR_SSE2=0','-DBR_RDRAND=0','-DBR_USE_URANDOM=0','-DBR_USE_GETENTROPY=0','-DBR_USE_UNIX_TIME=0','-DBR_USE_WIN32_TIME=0','-DBR_USE_WIN32_RAND=0','-DBR_INT128=1','-DBR_64=1','-DBR_LOMUL=0','-DBR_LE_UNALIGNED=1']
+def bearssl():
+ src=ROOT/'third_party/bearssl';files=sorted(src.glob('src/**/*.c'))
+ h=hashlib.sha256(' '.join(BEARSSL_CFLAGS).encode())
+ for f in files+sorted(src.glob('**/*.h')):h.update(f.read_bytes())
+ out=ROOT/'build/bearssl';lib=out/'bearssl.a';mark=out/'made-from'
+ if lib.exists() and mark.exists() and mark.read_text()==h.hexdigest():return lib
+ from concurrent.futures import ThreadPoolExecutor
+ shutil.rmtree(out,ignore_errors=True);out.mkdir(parents=True)
+ def one(f):
+  o=out/(f.relative_to(src/'src').as_posix().replace('/','_')[:-2]+'.o')
+  run(['gcc',*BEARSSL_CFLAGS,*LWIP_INCLUDES[:1],'-Ithird_party/bearssl/inc','-Ithird_party/bearssl/src','-c',str(f),'-o',str(o)]);return str(o)
+ with ThreadPoolExecutor(os.cpu_count() or 2) as pool:objs=list(pool.map(one,files))
+ run(['ar','rcs',str(lib),*objs]);mark.write_text(h.hexdigest());return lib
 def build(mode=0,publish=True,console=False,task_demo=False,legacy_terminal=False):
  os.chdir(ROOT)
  if platform.machine() not in ("x86_64","AMD64"):raise RuntimeError("This build requires an x86-64 host.")
@@ -28,7 +43,7 @@ def build(mode=0,publish=True,console=False,task_demo=False,legacy_terminal=Fals
   run([sys.executable,'scripts/convert_logo.py'])
   run([sys.executable,'scripts/make_wifi_fw.py'])
   run([sys.executable,'scripts/make_bt_fw.py'])
-  run(['g++',*flags,f'-DJOE_TEST={mode}','-Ibuild/wifi','-Ibuild/bt','-Iinclude','-Ithird_party/limine',*LWIP_INCLUDES,'-c','kernel/main.cpp','-o',str(stage/'main.o')])
+  run(['g++',*flags,f'-DJOE_TEST={mode}','-Ibuild/wifi','-Ibuild/bt','-Iinclude','-Ithird_party/limine','-Ithird_party/bearssl/inc',*LWIP_INCLUDES,'-c','kernel/main.cpp','-o',str(stage/'main.o')])
   lwip_objects=[]
   for i,source in enumerate(lwip_sources()):
    obj=stage/f'lwip{i:02d}.o';run(['gcc',*LWIP_CFLAGS,*LWIP_INCLUDES,'-c',str(source),'-o',str(obj)]);lwip_objects.append(str(obj))
@@ -71,7 +86,7 @@ def build(mode=0,publish=True,console=False,task_demo=False,legacy_terminal=Fals
   run(['gcc','-m64','-ffreestanding','-fno-pie','-c','arch/x86_64/cores.S','-o',str(stage/'cores.o')])
   run(['gcc','-m64','-c','arch/x86_64/logo.S','-o',str(stage/'logo.o')])
   run(['gcc','-m64','-ffreestanding','-fno-pie','-c','arch/x86_64/start.S','-o',str(stage/'start.o')])
-  run(['ld','-nostdlib','-static','-z','max-page-size=0x1000','-T','kernel/linker.ld',str(stage/'start.o'),str(stage/'user.o'),str(stage/'cores.o'),str(stage/'main.o'),str(stage/'logo.o'),str(stage/'userapps.o'),*lwip_objects,'-o',str(stage/'kernel.elf')])
+  run(['ld','-nostdlib','-static','-z','max-page-size=0x1000','-T','kernel/linker.ld',str(stage/'start.o'),str(stage/'user.o'),str(stage/'cores.o'),str(stage/'main.o'),str(stage/'logo.o'),str(stage/'userapps.o'),*lwip_objects,str(bearssl()),'-o',str(stage/'kernel.elf')])
   iso=stage/'iso';(iso/'boot').mkdir(parents=True);(iso/'EFI/BOOT').mkdir(parents=True)
   shutil.copy(stage/'kernel.elf',iso/'boot/kernel.elf');shutil.copy(ROOT/'boot/limine.conf',iso/'limine.conf')
   if console:

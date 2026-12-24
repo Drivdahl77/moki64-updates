@@ -14,6 +14,7 @@ void pci_write(uint8_t bus,uint8_t dev,uint8_t fn,uint8_t off,uint32_t v){
  out32(0xcf8,0x80000000u|(uint32_t(bus)<<16)|(uint32_t(dev)<<11)|(uint32_t(fn)<<8)|(off&0xfcu));
  out32(0xcfc,v);
 }
+#include "tls.inc"
 #include "net_commands.inc"
 void pci_scan(){
  pci_count=0;
@@ -125,7 +126,7 @@ void fwcfg_init(){
   if(v>0&&v<65536){fwcfg_ruth=uint16_t(v);log("NET: Ruth's voice helper on port ");log(p);log("\n");}
  }
 }
-uint16_t net_https_port(){return fwcfg_https;}
+uint16_t net_https_port(){return fwcfg_https?fwcfg_https:443;}   // 0.75.0: 443 means MOKI does it itself (tls.inc)
 uint16_t net_ruth_port(){return fwcfg_ruth;}
 bool net_home_lan(char* out,unsigned cap){if(!fwcfg_lan[0])return false;unsigned i=0;while(fwcfg_lan[i]&&i+1<cap){out[i]=fwcfg_lan[i];++i;}out[i]=0;return true;}
 
