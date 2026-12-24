@@ -37,12 +37,19 @@ void paint_file_icon(int x,int y,const Item& item){
  }
 }
 
-enum class FileDialog { None, Details, Rename,NewFolder, Copy, Delete, Move };
+enum class FileDialog { None, Details, Rename,NewFolder, Copy, Delete, Move, Undelete };
 FileDialog file_dialog=FileDialog::None;
 bool file_menu=false,menu_on_item=false;
 int file_menu_x=0,file_menu_y=0,file_menu_choice=0;
 constexpr int context_width=168,context_row=28;
-const char* file_actions[]={"Open","Rename","Copy","Move","Delete","Properties"};   // 0.63.6: Move added
+// 0.76.0: Copy and Move (cut) put the marked items aside, Paste puts them in the folder on show; Delete asks which way; Undelete lists what can come back
+enum FileAction{FA_OPEN,FA_RENAME,FA_COPY,FA_MOVE,FA_DELETE,FA_COPYPATH,FA_PROPERTIES,FA_ITEM_COUNT};
+const char* file_actions[]={"Open","Rename","Copy","Move","Delete","Copy path","Properties"};
+const char* blank_actions[]={"Refresh","Paste","Undelete..."};
+uint64_t fm_marks[4]{};                                         // the items marked in the Files window (bits)
+constexpr unsigned fm_clip_max=64;char fm_clip_path[fm_clip_max][512];unsigned fm_clip_n=0;bool fm_clip_cut=false;
+struct FmPick{char path[512];bool dir;};FmPick fm_pick[256];unsigned fm_pick_n=0;    // what a Delete box is about
+int undel_at[8],undel_n=0,undel_sel=0;
 char operation_source[1280],operation_name[128];
 unsigned operation_length=0;
 bool operation_directory=false;
@@ -150,14 +157,14 @@ void properties(const Item& item){
 bool contents_hit(const Window& w);
 
 bool action_enabled(int action){
- if(!menu_on_item)return action==0;
- if(action==0||action==5)return true;
+ if(!menu_on_item)return action==0||(action==1&&fm_clip_n>0)||(action==2&&!drive_b&&!drive_z&&filesystem.mounted&&!filesystem.failed);
+ if(action==FA_OPEN||action==FA_PROPERTIES||action==FA_COPYPATH)return true;
  if(drive_z)return z_mounted();   // 0.62.3: on Z: files can be copied, renamed (moved) and deleted
  if(drive_b)return exchange.mounted&&exchange.writable;   // 0.27.0: B: can be changed too
  if(!filesystem.mounted||filesystem.failed)return false;
  return true;
 }
-int context_count(){return menu_on_item?6:1;}
+int context_count(){return menu_on_item?int(FA_ITEM_COUNT):3;}
 void dismiss_file_menu(){file_menu=false;dirty=true;}
 
 void file_context(){
@@ -189,7 +196,7 @@ void paint_file_menu(){
  for(int i=0;i<context_count();++i){
   int yy=y+4+i*context_row;
   if(i==file_menu_choice)box(x+4,yy,context_width-8,context_row,0x345c73);
-  label(x+12,yy+4,menu_on_item?file_actions[i]:"Refresh",
+  label(x+12,yy+4,menu_on_item?file_actions[i]:blank_actions[i],
         action_enabled(i)?0xffffff:0x8f9da8);
  }
 }
@@ -262,11 +269,94 @@ const char* fm_transfer(const char* src,const char* dst_in,bool move){
  }
  return nullptr;
 }
+// The full names of the marked items (or of the selected one).
+void fm_collect(){
+ fm_pick_n=0;bool any=false;for(uint64_t w:fm_marks)any=any||w;
+ for(unsigned i=0;i<count&&i<256;++i){
+  if(any?!((fm_marks[i/64]>>(i%64))&1):int(i)!=selected)continue;
+  char full[1280];item_path(full,sizeof full,items[i].name);if(jfs::length(full)>=sizeof fm_pick[0].path)continue;
+  copystr(fm_pick[fm_pick_n].path,full,sizeof fm_pick[0].path);fm_pick[fm_pick_n++].dir=items[i].directory;
+ }
+}
+void fm_result(const char* title,unsigned done,unsigned all,const char* what,const char* name,const char* why){
+ char body[900]="";number_line(body,sizeof body,"",done," of ");number_line(body,sizeof body,"",all,"");append(body,sizeof body,what);
+ append(body,sizeof body,"\nThe first problem was with:\n");append(body,sizeof body,name);append(body,sizeof body,"\n");append(body,sizeof body,why?why:"It could not be done.");
+ show_dialog(title,body);file_dialog=FileDialog::Details;
+}
+void fm_clip(bool cut){
+ fm_collect();if(!fm_pick_n)return;
+ fm_clip_n=0;fm_clip_cut=cut;for(unsigned i=0;i<fm_pick_n&&fm_clip_n<fm_clip_max;++i)copystr(fm_clip_path[fm_clip_n++],fm_pick[i].path,sizeof fm_clip_path[0]);
+ if(fm_pick_n>fm_clip_max){char b[160]="";number_line(b,sizeof b,"Only the first ",fm_clip_max," were taken. Paste them, then do the rest.");show_dialog("Too many at once",b);file_dialog=FileDialog::Details;}
+ dirty=true;
+}
+void fm_paste(){
+ if(!fm_clip_n)return;
+ unsigned done=0;const char* first=nullptr;char first_name[512]="";char into[1280];copystr(into,path,sizeof into);if(into[0]&&into[jfs::length(into)-1]!='\\')append(into,sizeof into,"\\");
+ for(unsigned i=0;i<fm_clip_n;++i){
+  const char* src=fm_clip_path[i];const char* base=src;for(const char* q=src;*q;++q)if(*q=='\\')base=q+1;
+  char dst[1280];copystr(dst,into,sizeof dst);append(dst,sizeof dst,base);
+  if(!fm_clip_cut&&fm_exists(dst))for(unsigned k=2;k<100;++k){       // a copy beside the original: NAME (2).TXT
+   char stem[200];copystr(stem,base,sizeof stem);char ext[60]="";
+   if(!fm_is_dir(src)){int dot=-1;for(int j=0;stem[j];++j)if(stem[j]=='.')dot=j;if(dot>0){copystr(ext,stem+dot,sizeof ext);stem[dot]=0;}}
+   copystr(dst,into,sizeof dst);append(dst,sizeof dst,stem);number_line(dst,sizeof dst," (",k,")");append(dst,sizeof dst,ext);if(!fm_exists(dst))break;}
+  const char* e=fm_transfer(src,dst,fm_clip_cut);
+  if(!e)++done;else if(!first){first=e;copystr(first_name,src,sizeof first_name);}
+ }
+ const unsigned all=fm_clip_n;const bool cut=fm_clip_cut;if(cut&&done){fm_clip_n=0;fm_clip_cut=false;}
+ refresh();if(first)fm_result("Paste",done,all,cut?" were moved.":" were copied.",first_name,first);
+}
+void fm_delete_ask(){
+ fm_collect();if(!fm_pick_n)return;
+ unsigned dirs=0;for(unsigned i=0;i<fm_pick_n;++i)dirs+=fm_pick[i].dir;
+ char body[1500]="";
+ if(fm_pick_n==1){append(body,sizeof body,dirs?"Delete this folder and everything in it?\n":"Delete this file?\n");append(body,sizeof body,fm_pick[0].path);}
+ else{number_line(body,sizeof body,"Delete these ",fm_pick_n," items");if(dirs)append(body,sizeof body,", and everything in the folders");append(body,sizeof body,"?\n");
+  for(unsigned i=0;i<fm_pick_n&&i<4;++i){const char* b=fm_pick[i].path;for(const char* q=b;*q;++q)if(*q=='\\')b=q+1;append(body,sizeof body,b);append(body,sizeof body,"\n");}
+  if(fm_pick_n>4)number_line(body,sizeof body,"and ",fm_pick_n-4," more");}
+ append(body,sizeof body,drive_z?"\nZ: (the Dell) has no undelete.":drive_b?"\nB: has no undelete.":"\nDelete keeps files for a while, so Undelete can bring them back. Forever does not.");
+ show_dialog("Delete",body);file_dialog=FileDialog::Delete;auto& w=windows[1];if(!w.max){w.h+=50;fit(w);}
+}
+bool fm_can_keep(){return !drive_b&&!drive_z;}
+void fm_delete_run(bool forever){
+ unsigned done=0;const char* first=nullptr;char first_name[512]="";const unsigned all=fm_pick_n;
+ close_file_dialog();
+ for(unsigned i=0;i<all;++i){
+  const auto& p=fm_pick[i];const char* e=nullptr;
+  if(p.dir)e=fm_delete_tree(p.path,0,forever);
+  else if(is_z_path(p.path))e=zhooks.remove?zhooks.remove(p.path,false):"Z: is not connected.";
+  else if(is_b_path(p.path))e=exchange.remove(p.path)?nullptr:exchange.error;
+  else if(forever)e=filesystem.remove(p.path,false)?nullptr:filesystem.error;
+  else{const uint64_t now=clock_now();e=filesystem.cleanup(now)&&filesystem.protected_delete(p.path,now)?nullptr:filesystem.error;}
+  if(!e)++done;else if(!first){first=jfs::same(e,"RECOVERY CATALOG FULL. FILE LEFT INTACT.")?"Only 8 files at a time can be kept for Undelete, so this one was left alone. Use Forever for it, or bring back or wait for the older ones.":e;copystr(first_name,p.path,sizeof first_name);}
+ }
+ refresh();if(first)fm_result("Delete",done,all," were deleted.",first_name,first);
+}
+void fm_undelete_list(){
+ undel_n=0;const uint64_t now=clock_now();filesystem.cleanup(now);
+ const auto& all=filesystem.recovery_array();for(unsigned i=0;i<jfs::recovery_capacity;++i)if(all[i].file.kind)undel_at[undel_n++]=int(i);
+ if(undel_sel>=undel_n)undel_sel=undel_n?undel_n-1:0;
+ show_dialog("Undelete",undel_n?"Pick a file and press Restore. It goes back where it was.":"There is nothing to bring back. (UNDELETE /OLD in the Console looks for older ones.)");
+ file_dialog=undel_n?FileDialog::Undelete:FileDialog::Details;auto& w=windows[1];if(undel_n&&!w.max){w.h=130+undel_n*24+44;fit(w);}
+}
+void fm_undelete_do(){
+ if(undel_sel<0||undel_sel>=undel_n)return;
+ const bool ok=filesystem.restore(unsigned(undel_at[undel_sel]),nullptr);const char* why=filesystem.error;
+ close_file_dialog();refresh();
+ if(!ok){show_dialog("Undelete",why?why:"It could not be brought back.");file_dialog=FileDialog::Details;}else fm_undelete_list();
+}
+void clip_put(int owner,const char* s,uint32_t n);
+void fm_copy_paths(){
+ fm_collect();static char t[16384];unsigned n=0;
+ for(unsigned i=0;i<fm_pick_n;++i){for(const char* q=fm_pick[i].path;*q&&n+2<sizeof t;++q)t[n++]=*q;if(i+1<fm_pick_n&&n+1<sizeof t)t[n++]='\n';}
+ if(n)clip_put(-1,t,n);
+}
 bool fm_pathlike(const char* n){for(;*n;++n)if(*n==':'||*n=='\\')return true;return false;}
 
 void perform_file_operation(){
  auto action=file_dialog;
  if(action==FileDialog::Details){close_file_dialog();return;}
+ if(action==FileDialog::Undelete){fm_undelete_do();return;}
+ if(action==FileDialog::Delete){fm_delete_run(!fm_can_keep());return;}
  if(action!=FileDialog::Delete&&!operation_length)return;
  bool ok=false;
  const char* failure=nullptr;
@@ -306,24 +396,20 @@ void perform_file_operation(){
 void choose_file_action(int action){
  dismiss_file_menu();
  if(!action_enabled(action))return;
- if(!menu_on_item){refresh();return;}
- if(action==0){open_item();return;}
+ if(!menu_on_item){if(action==0)refresh();else if(action==1)fm_paste();else fm_undelete_list();return;}
+ if(action==FA_OPEN){open_item();return;}
  const auto& item=items[selected];
- if(action==5){properties(item);return;}
+ if(action==FA_PROPERTIES){properties(item);return;}
+ if(action==FA_COPY||action==FA_MOVE){fm_clip(action==FA_MOVE);return;}
+ if(action==FA_COPYPATH){fm_copy_paths();return;}
+ if(action==FA_DELETE){fm_delete_ask();return;}
  item_path(operation_source,sizeof operation_source,item.name);
  operation_directory=item.directory;
  operation_length=0;
  operation_name[0]=0;
  char body[1500]="";
- if(action==4){
-  if(drive_z)append(body,sizeof body,item.directory?"Delete this empty folder from Z: (the Dell)?\n":"Delete this file from Z: (the Dell)? There is no UNDELETE there.\n");
-  else if(drive_b)append(body,sizeof body,item.directory?"Delete this empty folder from B:?\n":"Delete this file from B:? B: has no UNDELETE.\n");
-  else append(body,sizeof body,item.directory?"Delete this empty folder?\n":"Delete this file? UNDELETE protection applies.\n");
-  append(body,sizeof body,operation_source);
-  show_dialog("Confirm Delete",body);
-  file_dialog=FileDialog::Delete;
- }else{
-  append(body,sizeof body,action==1?"Enter a new name for it in this folder.\n":action==3?"Type the folder to MOVE it to, like Z:\\MUSIC\\ or C:\\DOCS\\ (or a full new name). Folders move with everything in them.\n":"Enter a name for the copy in this folder, or a folder to copy it to, like Z:\\MUSIC\\ or C:\\DOCS\\ . Folders copy with everything in them.\n");
+ {
+  append(body,sizeof body,action==FA_RENAME?"Enter a new name for it in this folder.\n":action==3?"Type the folder to MOVE it to, like Z:\\MUSIC\\ or C:\\DOCS\\ (or a full new name). Folders move with everything in them.\n":"Enter a name for the copy in this folder, or a folder to copy it to, like Z:\\MUSIC\\ or C:\\DOCS\\ . Folders copy with everything in them.\n");
   append(body,sizeof body,"Source: ");
   append(body,sizeof body,operation_source);
   show_dialog(action==1?"Rename":action==3?"Move":"Copy",body);
@@ -359,6 +445,12 @@ void paint_file_dialog(Window& w){
   unsigned skip=operation_length>=unsigned(columns)?operation_length-columns+1:0;
   label(w.x+20,buttons-27,operation_name+skip);
  }
+ if(file_dialog==FileDialog::Undelete){
+  for(int i=0;i<undel_n;++i){const int y=w.y+100+i*24;if(y+24>buttons)break;if(i==undel_sel)box(w.x+12,y,w.w-24,24,0x345c73);
+   label(w.x+18,y+2,filesystem.recovery_array()[undel_at[i]].path,0xffffff,(w.w-40)/10);}
+  button(w.x+w.w-190,buttons,84,"Restore");button(w.x+w.w-96,buttons,84,"Close");return;
+ }
+ if(file_dialog==FileDialog::Delete&&fm_can_keep()){button(w.x+w.w-280,buttons,76,"Cancel");button(w.x+w.w-194,buttons,96,"Forever");button(w.x+w.w-88,buttons,76,"Delete");return;}
  if(file_dialog==FileDialog::Details)button(w.x+w.w-84,buttons,72,"Close");
  else{
   button(w.x+w.w-170,buttons,76,"Cancel");
@@ -369,6 +461,12 @@ void file_dialog_click(){
  auto& w=windows[1];
  int y=w.y+w.h-38;
  if(hit(w.x+w.w-36,w.y,36,30)){close_file_dialog();return;}   // the title bar's close button
+ if(file_dialog==FileDialog::Undelete){
+  if(hit(w.x+w.w-190,y,84,30)){fm_undelete_do();return;}
+  if(hit(w.x+w.w-96,y,84,30)){close_file_dialog();return;}
+  const int i=(pointer_y-w.y-100)/24;if(pointer_y>=w.y+100&&i<undel_n&&pointer_y<y&&hit(w.x+12,w.y+100,w.w-24,undel_n*24))undel_sel=i;return;}
+ if(file_dialog==FileDialog::Delete&&fm_can_keep()){
+  if(hit(w.x+w.w-280,y,76,30))close_file_dialog();else if(hit(w.x+w.w-194,y,96,30))fm_delete_run(true);else if(hit(w.x+w.w-88,y,76,30))fm_delete_run(false);return;}
  if(file_dialog!=FileDialog::Details&&hit(w.x+w.w-170,y,76,30)){close_file_dialog();return;}
  if(hit(w.x+w.w-84,y,72,30))perform_file_operation();
 }
@@ -378,7 +476,9 @@ void file_dialog_key(char c){
  if(file_dialog==FileDialog::Delete){
   if(c=='y'||c=='Y'){perform_file_operation();return;}
   if(c=='n'||c=='N'){close_file_dialog();return;}
+  if((c=='f'||c=='F')&&fm_can_keep()){fm_delete_run(true);return;}
  }
+ if(file_dialog==FileDialog::Undelete&&(c==1||c==2)){undel_sel=c==1?(undel_sel?undel_sel-1:0):(undel_sel+1<undel_n?undel_sel+1:undel_sel);dirty=true;return;}
  if(c=='\n'&&file_dialog!=FileDialog::Delete){perform_file_operation();return;}
  if(file_dialog_input()){
   if(c==8&&operation_length)operation_name[--operation_length]=0;

@@ -10,7 +10,7 @@ extern "C" void* memcpy(void* d,const void* s,unsigned long n){unsigned char* a=
 #endif
 enum {SYS_FS_ERRTEXT=28,SYS_FM_LIST=64,SYS_FM_WHERE=65,SYS_FM_SELECT=66,SYS_FM_INFO=67,SYS_FM_DO=68,SYS_FM_LABEL=69,SYS_FM_HOME=82};
 enum Ev{PE_PAINT=1,PE_KEY=2,PE_CLICK=3,PE_WHEEL=8,PE_OPEN=9,PE_CONTEXT=13,PE_COMMAND=14};
-constexpr unsigned MOD_CTRL=1;
+constexpr unsigned MOD_CTRL=1,MOD_SHIFT=4;
 #ifdef HOST_SHIM
 extern char host_path[1024];
 #endif
@@ -48,6 +48,9 @@ static char error_text[200];static bool has_error=false;
 static char title[1100]="Moki Navigator";
 static Entry items[ITEM_MAX];
 static Entry fetch[ITEM_MAX];
+// 0.76.0: several items at once. Ctrl+click adds or removes one, Shift+click takes everything in between, Ctrl+A all. The kernel gets the marks as bits.
+static bool marked[ITEM_MAX];static int anchor=-1;static bool key_shift=false;static u64 mark_bits[4];
+static int mark_count(){int n=0;for(unsigned i=0;i<count;++i)n+=marked[i];return n;}
 struct TreeRow{char location[PATH_MAX];unsigned depth;bool expanded;};
 static TreeRow tree[TREE_MAX];
 static char expanded[EXPAND_MAX][PATH_MAX];
@@ -58,7 +61,17 @@ static int visible_rows(){return (win_h-ROWS_Y-FOOTER)/ROW_H;}
 static void set_error(const char* s){copystr(error_text,s,sizeof error_text);has_error=true;}
 static void why_error(const char* fallback){char t[160];t[0]=0;sys3(SYS_FS_ERRTEXT,(u64)t,sizeof t,0);set_error(t[0]?t:fallback);}
 static void send_title(){sys3(SYS_TITLE,(u64)title,slen(title),0);}
-static void select_item(int i){selected=i;sys3(SYS_FM_SELECT,u64(i+1),0,0);}
+static void send_selection(){
+ for(auto& w:mark_bits)w=0;for(unsigned i=0;i<count;++i)if(marked[i])mark_bits[i/64]|=1ul<<(i%64);
+ sys3(SYS_FM_SELECT,u64(selected+1),(u64)mark_bits,0);
+}
+static void clear_marks(){for(auto& b:marked)b=false;}
+static void select_item(int i){clear_marks();selected=anchor=i;if(i>=0)marked[i]=true;send_selection();}
+static void select_more(int i,bool range){
+ if(range){const int from=anchor<0?i:anchor;clear_marks();for(int k=from<i?from:i;k<=(from<i?i:from);++k)marked[k]=true;selected=i;}
+ else{if(anchor<0)anchor=i;marked[i]=!marked[i];anchor=i;if(marked[i])selected=i;else{selected=-1;for(unsigned k=0;k<count;++k)if(marked[k])selected=int(k);}}
+ send_selection();
+}
 
 static bool child_path(char (&out)[PATH_MAX],const char* parent,const char* name){
  unsigned n=slen(parent),m=slen(name);
@@ -135,7 +148,7 @@ static bool load_location(const char* target,bool preserve){
  copystr(path,where,sizeof path);
  location_readable=true;count=(unsigned)n;
  for(unsigned i=0;i<count;++i)items[i]=fetch[i];
- selected=sel?int(sel)-1:-1;
+ selected=sel?int(sel)-1:-1;clear_marks();anchor=selected;if(selected>=0&&selected<int(count))marked[selected]=true;send_selection();
  if(!preserve)top=0;
  has_error=false;
  copystr(title,"Moki Navigator - ",sizeof title);append(title,sizeof title,path);
@@ -235,7 +248,7 @@ static void paint_files(){
  }
  for(int n=0;n<visible&&top+n<int(count);++n){
   const int i=top+n,yy=body+n*ROW_H;
-  if(i==selected)box(x+SIDEBAR+3,yy,w-SIDEBAR-24,ROW_H,0x345c73);
+  if(marked[i]||i==selected)box(x+SIDEBAR+3,yy,w-SIDEBAR-24,ROW_H,0x345c73);
   paint_file_icon(x+SIDEBAR+12,yy+2,items[i]);
   label(x+SIDEBAR+36,yy+2,items[i].name,0xffffff,10000,r-22);
  }
@@ -247,7 +260,9 @@ static void paint_files(){
  else{
   decimal(count,number);append(status,sizeof status,number);
   append(status,sizeof status,count==1?" item":" items");
-  append(status,sizeof status,selected>=0?" | 1 selected | ":" | 0 selected | ");
+  append(status,sizeof status," | ");decimal(unsigned(mark_count()),number);append(status,sizeof status,number);append(status,sizeof status," selected | ");
+  const unsigned held=unsigned(sys3(SYS_FM_INFO,0,0,0)>>8)&0xff;
+  if(held){decimal(held,number);append(status,sizeof status,number);append(status,sizeof status,info&16?" to move (Ctrl+V puts them here) | ":" to paste (Ctrl+V) | ");}
   append(status,sizeof status,path);
   if(tree_truncated)append(status,sizeof status," | Tree limit");
  }
@@ -318,6 +333,7 @@ static void on_click(int clicks){
  }else if(in(x+SIDEBAR,body,win_w-SIDEBAR-20,h)){
   const int row=top+(py-body)/ROW_H;
   if(row<int(count)){
+   if(key_ctrl||key_shift){select_more(row,key_shift);return;}
    const bool twice=row==selected&&clicks>=2;
    select_item(row);
    if(twice)open_selected();
@@ -329,6 +345,12 @@ static void on_key(char c){
  if(key_ctrl&&(c=='l'||c=='L')){begin_address();address_selected=true;return;}
  if(editing_address){address_key(c);return;}
  if(c=='\t'){begin_address();address_selected=true;return;}
+ if(key_ctrl&&(c=='a'||c=='A')){for(unsigned i=0;i<count;++i)marked[i]=true;if(count&&selected<0)selected=0;send_selection();return;}
+ if(key_ctrl&&(c=='c'||c=='C')){sys3(SYS_FM_DO,4,0,0);return;}
+ if(key_ctrl&&(c=='x'||c=='X')){sys3(SYS_FM_DO,5,0,0);return;}
+ if(key_ctrl&&(c=='v'||c=='V')){sys3(SYS_FM_DO,6,0,0);return;}
+ if(c==7){if(selected>=0)sys3(SYS_FM_DO,3,0,0);return;}         // the Delete key
+ if(key_shift&&(c==1||c==2)&&selected>=0&&count){const int to=clamp_list(selected+(c==1?-1:1),0,int(count)-1);select_more(to,true);reveal();return;}
  if(c==1||c==2||c==12||c==13){
   const int delta=c==1?-1:c==2?1:c==12?-visible_rows():visible_rows();
   if(count)select_item(clamp_list(selected<0?0:selected+delta,0,int(count)-1));
@@ -359,8 +381,8 @@ extern "C" void app_event(){
  u64 ret=0;
  switch(m->type){
   case PE_PAINT:win_w=int(m->a);win_h=int(m->b);start_up();clamp_lists();paint_files();break;
-  case PE_KEY:key_ctrl=(m->b&MOD_CTRL)!=0;start_up();on_key(char(m->a));break;
-  case PE_CLICK:px=int(long(m->a));py=int(long(m->b));start_up();on_click(int(m->c));break;
+  case PE_KEY:key_ctrl=(m->b&MOD_CTRL)!=0;key_shift=(m->b&MOD_SHIFT)!=0;start_up();on_key(char(m->a));break;
+  case PE_CLICK:px=int(long(m->a));py=int(long(m->b));key_ctrl=((m->c>>8)&MOD_CTRL)!=0;key_shift=((m->c>>8)&MOD_SHIFT)!=0;start_up();on_click(int(m->c&0xff));break;
   case PE_WHEEL:px=int(long(m->b));py=int(long(m->c));start_up();on_wheel(int(long(m->a)));break;
   case PE_OPEN:{
 #ifdef HOST_SHIM
@@ -378,7 +400,7 @@ extern "C" void app_event(){
    const int body=ROWS_Y,h=visible_rows()*ROW_H;
    if(px>=SIDEBAR&&py>=body&&px<win_w-20&&py<body+h){
     const int row=top+(py-body)/ROW_H;
-    if(row<int(count)){select_item(row);ret=1;}else{select_item(-1);ret=2;}
+    if(row<int(count)){if(marked[row]){selected=row;send_selection();}else select_item(row);ret=1;}   // a right-click on one of several keeps them allelse{select_item(-1);ret=2;}
    }
    break;
   }

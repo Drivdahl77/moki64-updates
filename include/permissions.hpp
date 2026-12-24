@@ -39,7 +39,7 @@ constexpr uint32_t for_call(unsigned n){
  if((n>=44&&n<=48)||n==55)return Memory;
  if((n>=76&&n<=81)||(n>=84&&n<=87)||(n>=102&&n<=104))return Settings;
  if(n>=88&&n<=90)return Background;
- if(n>=97&&n<=101)return Console;
+ if(n>=97&&n<=102)return Console;
  if(n==105)return Clock;
  return unknown;
 }

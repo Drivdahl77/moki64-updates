@@ -21,14 +21,15 @@ template<class F> void fm_each(const char* folder,F fn){
 }
 constexpr unsigned fm_tree_names=96,fm_tree_depth=6;
 char fm_names[fm_tree_depth][fm_tree_names][96];bool fm_isdir[fm_tree_depth][fm_tree_names];
-const char* fm_delete_tree(const char* src,unsigned depth){
+const char* fm_delete_tree(const char* src,unsigned depth,bool forever=false){
  if(depth>=fm_tree_depth)return "Folders are nested too deeply.";
  unsigned n=0;fm_each(src,[&](const char* name,bool d){if(n<fm_tree_names&&jfs::length(name)<95){copystr(fm_names[depth][n],name,96);fm_isdir[depth][n]=d;++n;}});
  for(unsigned i=0;i<n;++i){
   char child[1280];fm_join(child,sizeof child,src,fm_names[depth][i]);
-  if(fm_isdir[depth][i]){const char* e=fm_delete_tree(child,depth+1);if(e)return e;}
+  if(fm_isdir[depth][i]){const char* e=fm_delete_tree(child,depth+1,forever);if(e)return e;}
   else if(is_z_path(child)){const char* e=zhooks.remove?zhooks.remove(child,false):"Z: is not connected.";if(e)return e;}
   else if(is_b_path(child)){if(!exchange.remove(child))return exchange.error;}
+  else if(forever){if(!filesystem.remove(child,false))return filesystem.error;}
   else{const uint64_t now=clock_now();if(!(filesystem.cleanup(now)&&filesystem.protected_delete(child,now)))return filesystem.error;}
  }
  if(is_z_path(src))return zhooks.remove?zhooks.remove(src,true):"Z: is not connected.";

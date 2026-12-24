@@ -501,6 +501,7 @@ void pointer_event(){
  if(edit_mouse_active()){edit_mouse(held);return;}
  if(ws_mouse_active()){ws_mouse(held);return;}
  if(bkp_mouse_active()){bkp_mouse(held);return;}
+ if(conp_mouse_active()){conp_mouse(held);return;}
  if(game_mouse_active()){game_mouse(held);return;}   // 0.66.11: dragging cards in Solitaire
  if(tuey_mouse_active()){tuey_mouse(held);return;}
  if(book_mouse_active()){book_mouse(held);return;}
@@ -586,7 +587,7 @@ void pointer_event(){
   return;
  }
  if(pointer_y<w.y+30){if(id==0)cancel_address();if(!w.max){drag=id;dragx=pointer_x-w.x;dragy=pointer_y-w.y;}return;}
- if(id==0)navigator_click(w);else if(id==tuey_window)tuey_click(w);else if(id==book_window)book_click(w);else if(id==settings_window)settings_click(w);else if(id==web_window)web_click(w);else if(id==lan_window)lan_click(w);else if(id==calc_window)calc_click(w);else if(id==game_window)game_press(w);else if(id==edit_window)edit_press(w);else if(id==ws_window)ws_press(w);else if(id==bkp_window)bkp_press(w);else if(id==printq_window)printq_click(w);else if(id==ruth_window)ruth_click(w);else if(id==player_window)player_click(w);else if(id==studio_window)studio_click(w);return;}
+ if(id==0)navigator_click(w);else if(id==console_window)conp_press(w);else if(id==tuey_window)tuey_click(w);else if(id==book_window)book_click(w);else if(id==settings_window)settings_click(w);else if(id==web_window)web_click(w);else if(id==lan_window)lan_click(w);else if(id==calc_window)calc_click(w);else if(id==game_window)game_press(w);else if(id==edit_window)edit_press(w);else if(id==ws_window)ws_press(w);else if(id==bkp_window)bkp_press(w);else if(id==printq_window)printq_click(w);else if(id==ruth_window)ruth_click(w);else if(id==player_window)player_click(w);else if(id==studio_window)studio_click(w);return;}
  if(!desk_press()){book_desktop_press();tuey_desktop_press();}   // a press on the empty desktop: the desktop icons
  logo_desktop_press();
  dirty=true;
@@ -662,7 +663,7 @@ void prog_finished(unsigned slot){
  if(slot==3&&eh.program&&(eh.quit||!userland::procs[3].resident))edit_close_now();
  else if(slot==ws_slot&&wsh.program&&(wsh.quit||!userland::procs[slot].resident))ws_close_now();
  else if(slot==bkp_slot&&bph.program&&(bph.quit||!userland::procs[slot].resident))bkp_close_now();
- else if(slot==fmp_slot&&userland::procs[slot].resident){if(fmh.open_wanted){fmh.open_wanted=false;open_item();}if(fmh.folder_wanted){fmh.folder_wanted=false;new_folder();}}
+ else if(slot==fmp_slot&&userland::procs[slot].resident){if(fmh.open_wanted){fmh.open_wanted=false;open_item();}if(fmh.folder_wanted){fmh.folder_wanted=false;new_folder();}if(fmh.op)fmp_call(FM_E_COMMAND,0);}
 }
 // While a program is busy its window keeps showing the last picture. It is copied when the program is paused (only the window
 // in front is sure to be whole on the desktop's own picture of the screen); two programs at a time, the others say Working...

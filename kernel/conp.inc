@@ -8,12 +8,13 @@
 //                                      bit 7 of a character = bold. Returns the length, or ~0 past the top. buf needs 512 bytes
 //   99 con_info(u32[4])                lines kept, command running (1 or 0), lines in the history, 0
 //  100 con_row(x,y,chars,tints,n)      draw n console characters (10 x 20 pixels each) at x,y in the window
+//  102 con_copy(text,len)           the text marked with the mouse goes to the clipboard
 //  101 con_history(i,buf,cap)          the i-th remembered command; returns its length or ~0
 // Included inside namespace gui by kernel/desktop.inc, after spp.inc.
 #ifdef MOKI_USERLAND
-struct ConHost{bool program=false,failed=false;};
+struct ConHost{bool program=false,failed=false,capture=false;int lx=-9999,ly=-9999;};
 ConHost conh;
-enum ConEv:uint64_t{CO_E_PAINT=1,CO_E_KEY=2,CO_E_WHEEL=8,CO_E_OPEN=9};
+enum ConEv:uint64_t{CO_E_PAINT=1,CO_E_KEY=2,CO_E_DOWN=5,CO_E_MOVE=6,CO_E_UP=7,CO_E_WHEEL=8,CO_E_PASTE=12,CO_E_OPEN=9};
 constexpr unsigned conp_slot=13;
 char conp_line[wc_input_max+2];bool conp_pending=false,conp_overflow=false;
 bool conp_syscall(uint64_t* r){
@@ -40,6 +41,7 @@ bool conp_syscall(uint64_t* r){
   const int x=prog_ox+int(int32_t(r[9])),y=prog_oy+int(int32_t(r[10]));
   for(uint64_t i=0;i<cnt;++i){const unsigned code=c[i]&0x7f;if(code!=' ')tu_glyph(x+int(i)*10,y,code,c[i]&0x80?0xffffff:console_tint_rgb(t[i],0xb8bcc0));}
   r[14]=0;return true;}
+ if(n==102){const uint64_t len=r[10]>clip_text_max?clip_text_max:r[10];if(!userland::in_program(r[9],len)){r[14]=~0ull;return true;}clip_put(-1,reinterpret_cast<const char*>(r[9]),uint32_t(len));r[14]=0;return true;}
  if(n==101){
   const uint64_t cap=r[11];if(cap<2||!userland::in_program(r[10],cap)||r[9]>=history_count){r[14]=~0ull;return true;}
   char* d=reinterpret_cast<char*>(r[10]);const char* s=history_lines[r[9]];uint64_t k=0;
@@ -91,14 +93,33 @@ void conp_paint(const Window& w){
 }
 void conp_key(char c){
  if(!conp_use())return;
+ if(key_ctrl&&(c=='v'||c=='V')){                               // 0.76.0: Ctrl+V types what is on the clipboard (one line; Enter runs it)
+  userland::select(conp_slot);if(userland::busy()||!clip_has())return;
+  char* where=reinterpret_cast<char*>(userland::cur->mail_addr+0x400);const uint32_t n=clip_text_len<1000?clip_text_len:1000;for(uint32_t i=0;i<n;++i)where[i]=clip_text[i];where[n]=0;
+  conp_call(CO_E_PASTE);dirty=true;return;}
  conp_pending=false;
  conp_call(CO_E_KEY,uint64_t(uint8_t(c)),0);dirty=true;
  if(conp_pending){conp_pending=false;char line[wc_input_max+2];jfs::copy(line,conp_line,jfs::length(conp_line)+1);wc_run_line(line,conp_overflow);}
+}
+void conp_press(const Window& w){
+ if(!conp_use())return;
+ conh.capture=true;conh.lx=pointer_x;conh.ly=pointer_y;
+ if(conp_call(CO_E_DOWN,uint64_t(int64_t(pointer_x-w.x)),uint64_t(int64_t(pointer_y-w.y))))dirty=true;else conh.capture=false;
+}
+bool conp_mouse_active(){return conh.capture;}
+void conp_mouse(bool held){
+ auto& w=windows[console_window];if(!w.open){conh.capture=false;return;}
+ if(held&&pointer_x==conh.lx&&pointer_y==conh.ly)return;
+ conh.lx=pointer_x;conh.ly=pointer_y;if(!held)conh.capture=false;
+ if(conp_call(held?CO_E_MOVE:CO_E_UP,uint64_t(int64_t(pointer_x-w.x)),uint64_t(int64_t(pointer_y-w.y))))dirty=true;
 }
 void conp_wheel(int ticks){if(conp_use())conp_call(CO_E_WHEEL,uint64_t(int64_t(ticks)));dirty=true;}
 #else
 bool conp_use(){return false;}
 void conp_paint(const Window&){}
 void conp_key(char){}
+void conp_press(const Window&){}
+bool conp_mouse_active(){return false;}
+void conp_mouse(bool){}
 void conp_wheel(int){}
 #endif

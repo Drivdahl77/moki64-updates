@@ -6,11 +6,12 @@
 //   64 fm_list(path,Entry*,max,flags) -> count or ~0 (call 28 says why). flags: 1 make this the folder the menus work on, 2 keep the selected name
 //   65 fm_where(buf,cap) -> selected item + 1 (0: none); buf gets the folder's full name     66 fm_select(item+1, 0: none)
 //   67 fm_info() -> 1 B: is there, 2 B: can be written, 4 Z: is there, 8 C: is usable
-//   68 fm_do(op) op 1: the New Folder box, op 2: open the selected item     69 fm_label(UFmLabel*): text in the Files font
+//   66 also takes a second argument: which of the 256 items are marked (4 x 64 bits)
+//   68 fm_do(op) op 1: the New Folder box, op 2: open the selected item, 3: delete, 4: copy, 5: cut, 6: paste     69 fm_label(UFmLabel*): text in the Files font
 // If the program cannot be loaded or stops, the built-in Files (kernel/navigator.inc) takes over.
 // Included inside namespace gui by kernel/desktop.inc, after wbp.inc.
 #ifdef MOKI_USERLAND
-struct FmpHost{bool program=false,failed=false,editing=false,open_wanted=false,folder_wanted=false;char title[1080]="Moki Navigator";};
+struct FmpHost{bool program=false,failed=false,editing=false,open_wanted=false,folder_wanted=false;int op=0;char title[1080]="Moki Navigator";};
 FmpHost fmh;
 enum FmpEv:uint64_t{FM_E_PAINT=1,FM_E_KEY=2,FM_E_CLICK=3,FM_E_WHEEL=8,FM_E_OPEN=9,FM_E_CONTEXT=13,FM_E_COMMAND=14};
 constexpr unsigned fmp_slot=9;
@@ -47,12 +48,14 @@ bool fmp_syscall(uint64_t* r){
   char* d=reinterpret_cast<char*>(r[9]);d[0]=0;char roots[8][80];const unsigned c=user_roots(roots,8);uint64_t k=0;
   for(unsigned i=0;i<c;++i){for(const char* q=roots[i];*q&&k+2<cap;++q)d[k++]=*q;d[k++]='\n';}
   d[k]=0;r[14]=k;return true;}
- if(n==66){selected=(r[9]>0&&r[9]<=count)?int(r[9])-1:-1;r[14]=0;return true;}
- if(n==67){r[14]=uint64_t(exchange.mounted?1:0)|(exchange.mounted&&exchange.writable?2:0)|(z_mounted()?4:0)|((filesystem.mounted&&!filesystem.failed)?8:0);return true;}
+ if(n==66){selected=(r[9]>0&&r[9]<=count)?int(r[9])-1:-1;for(auto& w:fm_marks)w=0;if(r[10]&&!userland::from_user(fm_marks,r[10],sizeof fm_marks)){r[14]=~0ull;return true;}
+  r[14]=0;return true;}
+ if(n==67){r[14]=uint64_t(exchange.mounted?1:0)|(exchange.mounted&&exchange.writable?2:0)|(z_mounted()?4:0)|((filesystem.mounted&&!filesystem.failed)?8:0)|(fm_clip_cut?16:0)|(uint64_t(fm_clip_n)<<8);return true;}
  if(n==68){
   // These may start other programs. A program cannot be called while another one is running, so they wait until Files has answered.
   if(r[9]==1){fmh.folder_wanted=true;r[14]=0;return true;}
   if(r[9]==2){fmh.open_wanted=true;r[14]=0;return true;}
+  if(r[9]>=3&&r[9]<=6){fmh.op=int(r[9]);r[14]=0;return true;}
   r[14]=~0ull;return true;}
  if(n==69){
   UFmLabel q;if(!prog_drawing||!userland::from_user(&q,r[9],sizeof q)){r[14]=~0ull;return true;}
@@ -77,6 +80,7 @@ bool fmp_call(uint64_t type,uint64_t a=0,uint64_t b=0,uint64_t c=0){
  if(type!=FM_E_PAINT){dirty=true;if(type!=FM_E_CONTEXT)fmh.editing=(userland::mail()->ret&1)!=0;}
  if(fmh.open_wanted){fmh.open_wanted=false;open_item();}
  if(fmh.folder_wanted){fmh.folder_wanted=false;new_folder();}
+ if(fmh.op){const int op=fmh.op;fmh.op=0;menu_on_item=true;if(op==3)fm_delete_ask();else if(op==6)fm_paste();else fm_clip(op==5);}
  return true;
 }
 bool fmp_load(){
@@ -117,7 +121,7 @@ void fmp_key(char c){fmp_call(FM_E_KEY,uint64_t(uint8_t(c)),fmp_mods());}
 TuClick fmp_clicks{};
 void fmp_click(const Window& w){
  const int clicks=tu_click_count(fmp_clicks,0);
- fmp_call(FM_E_CLICK,uint64_t(int64_t(pointer_x-w.x)),uint64_t(int64_t(pointer_y-w.y)),uint64_t(clicks));
+ fmp_call(FM_E_CLICK,uint64_t(int64_t(pointer_x-w.x)),uint64_t(int64_t(pointer_y-w.y)),uint64_t(clicks)|(fmp_mods()<<8));
 }
 void fmp_wheel(int ticks){const auto& w=windows[0];fmp_call(FM_E_WHEEL,uint64_t(int64_t(ticks)),uint64_t(int64_t(pointer_x-w.x)),uint64_t(int64_t(pointer_y-w.y)));}
 // A right-click on the list: the program picks the item under the pointer. 0: nothing there, 1: an item (now selected), 2: empty space.
