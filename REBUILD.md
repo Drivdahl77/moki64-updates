@@ -59,6 +59,11 @@ from the 0.66.90 source and rebuilds what is missing, then goes further.
 
 - [x] 0.82.0-dev: memory above 1 GiB for programs (HighPages in include/pages.hpp). Tested in Bochs with 1 and 2 GB.
 
+- [x] 0.83.0-dev: moving from 0.71.66 (image_mark in kernel/userland.inc, list_mark in include/permissions.hpp, tests/espupdate.cpp). Practice
+      run in Bochs with the real 0.71.66 kernel: it downloaded and checked this kernel in 5 pieces; this one then ran on the same drive C with
+      every program opened, files, deleted files, settings and the Flight pilot kept; 0.71.66 ran again on that drive afterwards. The swap on
+      the boot partition was tested with the power cut at 400 places (host). NOT tested: Joe's real drive, Wi-Fi, touchpad and sound with this kernel.
+
 ## Reusing finished programs
 The .APP files on `main` are complete programs. Studio, Files and Console did not need it: ours were changed instead.
 The 0.71.66 kernel file (k-0.71.66.0 to .4 joined together) still has all its names: `nm -C` and `objdump -d` show how it answered each call.

@@ -1,3 +1,7 @@
+## 0.83.0-dev - MovingDay
+
+Made ready to take over from 0.71.66. Program files an older MOKI left in C:\APPS and C:\GAMES are not run any more (they were made for the older one); the programs inside this version run, and the old files stay where they are because the previous version in the boot menu uses them. The same for C:\APPS\PERMS.TXT. APP INSTALL leaves them alone too. With many windows open the buttons on the taskbar get narrower instead of running under Ruth and the clock.
+
 ## 0.82.0-dev - Upstairs
 
 Programs use the memory above the first gigabyte (up to 64), so the memory below stays free for MOKI and the devices. MEM shows both.

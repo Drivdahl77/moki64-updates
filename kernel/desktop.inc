@@ -374,10 +374,12 @@ const char* menu_names[]={"Files","Browser","Terminal","About MOKI 64","Exit to 
 // The taskbar clock sits at the right; the Wordsmith and Bookkeeper buttons to its left, then Ruth.
 int panel_clock_x(){char clock[48];taskbar_clock_text(clock,sizeof clock);return width-int(jfs::length(clock))*10-12;}
 int panel_ruth_x(){return panel_clock_x()-114-(width>=800?120:0)-70;}
+// 0.83.0: how far apart the open windows' buttons are: 114 as before, closer when many are open, so they never run under Ruth and the clock.
+int panel_step(){int n=0;for(int id=0;id<window_count;++id)if(windows[id].open)++n;const int room=panel_ruth_x()-4-230;if(!n||room<n*30)return n?30:114;return room/n<114?room/n:114;}
 void paint_panel(){press_window=-1;int y=height-panel;box(0,y,width,panel,0x29353f);box(0,y,width,1,0x4b606d);
  paint_menu_button(y+6,menu||hover==0);
  for(int i=0;i<3;++i){int x=94+i*44;if(hover==i+1)box(x,y+2,42,40,0x4b606d);icon(i,x+3,y+3,0xffffff);}
- int x=230;for(int id=0;id<window_count;++id)if(windows[id].open){button(x,y+7,108,id==navigator_window?"Files":window_title(id),focus==id&&!windows[id].hidden);x+=114;}
+ int x=230;const int step=panel_step();for(int id=0;id<window_count;++id)if(windows[id].open){button(x,y+7,step-6,id==navigator_window?"Files":window_title(id),focus==id&&!windows[id].hidden);x+=step;}
  const int cx=panel_clock_x();
  button(cx-114,y+7,102,"Wordsmith",false);
  if(width>=800)button(cx-114-120,y+7,112,"Bookkeeper",false);   // the desktop icon also opens it
@@ -568,7 +570,7 @@ void pointer_event(){
  auto& files=windows[0];
  if(focus!=0||!files.open||files.hidden||!contents_hit(files))reset_click();
  if(menu){const int i=start_item_at();if(i>=0){start_press(i);return;}const TuRect r=start_rect();if(hit(r.x,r.y,r.w,r.h))return;menu=false;dirty=true;return;}
- if(pointer_y>=height-panel){if(hit(panel_clock_x()-114,height-panel+6,102,32)){cancel_address();wordsmith_open(nullptr);dirty=true;return;}if(width>=800&&hit(panel_clock_x()-114-120,height-panel+6,112,32)){cancel_address();bookkeeper_open(nullptr);dirty=true;return;}if(hit(panel_ruth_x(),height-panel+6,62,32)){cancel_address();ruth_launch();dirty=true;return;}if(pointer_x>=panel_clock_x()-6){cancel_address();cp_launch(CP_TIME);return;}if(pointer_x<92){cancel_address();menu=true;menu_item=0;}else if(pointer_x>=94&&pointer_x<226)launch((pointer_x-94)/44);else {int x=230;for(int id=0;id<window_count;++id)if(windows[id].open){if(hit(x,height-panel,108,panel))focus_window(id);x+=114;}}dirty=true;return;}
+ if(pointer_y>=height-panel){if(hit(panel_clock_x()-114,height-panel+6,102,32)){cancel_address();wordsmith_open(nullptr);dirty=true;return;}if(width>=800&&hit(panel_clock_x()-114-120,height-panel+6,112,32)){cancel_address();bookkeeper_open(nullptr);dirty=true;return;}if(hit(panel_ruth_x(),height-panel+6,62,32)){cancel_address();ruth_launch();dirty=true;return;}if(pointer_x>=panel_clock_x()-6){cancel_address();cp_launch(CP_TIME);return;}if(pointer_x<92){cancel_address();menu=true;menu_item=0;}else if(pointer_x>=94&&pointer_x<226)launch((pointer_x-94)/44);else {int x=230;const int step=panel_step();for(int id=0;id<window_count;++id)if(windows[id].open){if(hit(x,height-panel,step-6,panel))focus_window(id);x+=step;}}dirty=true;return;}
  const auto grip=resize_grip();
  if(grip.window>=0){
   focus_window(grip.window);

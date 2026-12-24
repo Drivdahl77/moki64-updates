@@ -109,6 +109,9 @@ inline void parse(const char* t,unsigned n){
   file_allowed[slot]=k;file_set[slot]=true;++file_programs;
  }
 }
+// 0.83.0: the first line says which kind of list it is. One without it was written for programs that asked for other things.
+constexpr const char* list_mark="# MOKI 64 PROGRAM LIST 2";
+inline bool current(const char* t,unsigned n){for(unsigned i=0;list_mark[i];++i)if(i>=n||t[i]!=list_mark[i])return false;return true;}
 inline void forget_file(){parse("",0);}
 inline uint32_t allowed_in_slot(unsigned slot){
  if(slot>=16||!slot_names[slot][0])return None;
@@ -117,6 +120,7 @@ inline uint32_t allowed_in_slot(unsigned slot){
 // The text of the built-in list as a file (what APP INSTALL writes). Returns the length.
 inline unsigned render(char* out,unsigned cap){
  unsigned l=0;auto put=[&](const char* x){while(*x&&l+1<cap)out[l++]=*x++;};
+ put(list_mark);put("\n");
  put("# What each program may ask the kernel for. One line per program:  NAME=WORD,WORD\n");
  put("# Words: CLIPBOARD FILES FILEMANAGER PRINT INTERNET HOMENETWORK SERVERFILES SOUND BIGMEMORY SETTINGS BACKGROUND CONSOLE CLOCK\n");
  put("# Every program may always draw, read keys and the mouse, and quit. A program not listed here keeps its built-in list.\n");

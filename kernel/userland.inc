@@ -396,22 +396,31 @@ void run(const uint8_t* image,size_t size,uint64_t arg,const char* word=nullptr,
   char h[20];int k=0;for(int i=60;i>=0;i-=4)h[k++]="0123456789ABCDEF"[(fault_rip>>i)&15];h[k]=0;say(h);say(")\n");}
 }
 // 0.65.0: programs live in folders on drive C: (C:\\APPS\\CALC.APP). Reads one into a shared buffer; null if the file is not there.
-const uint8_t* file_image(const char* path,size_t& size){
+// 0.83.0: the programs that belong to MOKI are only taken from C:\\APPS and C:\\GAMES when they end with this mark. Copies from before 0.72 do not
+// have it: they were made for another kernel, so the built-in program runs, and the old file stays for the old version of MOKI (the previous
+// version in the boot menu needs it). own=false: any program will do (JS).
+constexpr char image_mark[]="MOKI64 PROGRAM 2";constexpr size_t image_mark_n=sizeof image_mark-1;
+const uint8_t* file_image(const char* path,size_t& size,bool own=true){
  static uint8_t image[4<<20];
  if(!filesystem.mounted)return nullptr;
  const int id=filesystem.resolve(path);if(id<0||filesystem.entries()[id].kind!=1)return nullptr;
  const uint64_t n=filesystem.entries()[id].size;if(n==0||n>sizeof image)return nullptr;
  for(uint64_t at=0;at<n;){const unsigned c=unsigned(n-at<4096?n-at:4096);if(!filesystem.read_at(unsigned(id),at,image+at,c))return nullptr;at+=c;}
+ if(own){
+  bool marked=n>image_mark_n;for(size_t i=0;i<image_mark_n&&marked;++i)if(image[n-image_mark_n+i]!=uint8_t(image_mark[i]))marked=false;
+  if(!marked){log("APP: older copy left alone, using the built-in program: ");log(path);log("\n");return nullptr;}
+ }
  size=size_t(n);return image;
 }
 // 0.66.54: C:\\APPS\\PERMS.TXT (see include/permissions.hpp). Missing or empty means the built-in list. Returns the number of lines that took effect.
-bool perm_loaded=false;
+bool perm_loaded=false,perm_old=false;                                  // perm_old: the file is there, but an older MOKI wrote it
 unsigned perm_load(){
  static char text[4096];unsigned n=0;
  perm::forget_file();
  if(filesystem.mounted){const int id=filesystem.resolve("C:\\APPS\\PERMS.TXT");
   if(id>=0&&filesystem.entries()[id].kind==1){const uint64_t sz=filesystem.entries()[id].size;
    if(sz>0&&sz<=sizeof text&&filesystem.read_at(unsigned(id),0,text,unsigned(sz)))n=unsigned(sz);}}
+ if(n&&!perm::current(text,n)){log("APP: C:\\APPS\\PERMS.TXT is from an older MOKI: left alone, using the built-in lists\n");perm_old=true;n=0;}else perm_old=false;
  perm::parse(text,n);perm_loaded=true;return perm::file_programs;
 }
 void perm_load_once(){if(!perm_loaded)perm_load();}
@@ -426,7 +435,16 @@ bool perm_write_default(bool only_if_missing){
 // Writes one built-in program out to a folder on C: (creating the folder).
 bool install_one(const char* folder,const char* path,const uint8_t* from,const uint8_t* to){
  if(!filesystem.mounted){say("DRIVE C IS NOT MOUNTED.\n");return false;}
- if(!filesystem.make_dirs(folder)||!filesystem.store_text(path,from,size_t(to-from))){say(filesystem.error);say("\n");return false;}
+ {const int old=filesystem.resolve(path);                                                                          // an older MOKI's copy stays: the previous version in the boot menu runs it
+  if(old>=0&&filesystem.entries()[old].kind==1&&filesystem.entries()[old].size>=image_mark_n){
+   uint8_t end[image_mark_n];bool marked=filesystem.read_at(unsigned(old),filesystem.entries()[old].size-image_mark_n,end,unsigned(image_mark_n));
+   for(size_t i=0;i<image_mark_n&&marked;++i)if(end[i]!=uint8_t(image_mark[i]))marked=false;
+   if(!marked){say("LEFT ALONE: ");say(path);say(" (THE PREVIOUS VERSION OF MOKI USES IT; THIS ONE HAS ITS OWN COPY INSIDE)\n");return true;}}}
+ const size_t n=size_t(to-from),all=n+image_mark_n;size_t at=0;
+ const bool ok=filesystem.make_dirs(folder)&&filesystem.store_stream(path,all,[&](uint8_t* out,unsigned k){          // the program, and the mark after it
+  for(unsigned i=0;i<k;++i,++at)out[i]=at<n?from[at]:uint8_t(image_mark[at-n]);
+  return true;});
+ if(!ok){say(filesystem.error);say("\n");return false;}
  say("WROTE ");say(path);say("\n");return true;
 }
 }  // namespace userland
@@ -456,7 +474,7 @@ bool js_command(int argc,char** a){
  if(!filesystem.mounted){say("DRIVE C IS NOT MOUNTED.\n");return true;}
  const int id=filesystem.resolve(a[1]);if(id<0||filesystem.entries()[id].kind!=1){say("THERE IS NO FILE ");say(a[1]);say(".\n");return true;}
  static char path[512];if(!filesystem.path(unsigned(id),path,sizeof path)){say("CANNOT WORK OUT THAT FILE'S PATH.\n");return true;}
- size_t size=0;const uint8_t* image=userland::file_image("C:\\APPS\\QJS.APP",size);
+ size_t size=0;const uint8_t* image=userland::file_image("C:\\APPS\\QJS.APP",size,false);
  if(!image){say("THAT NEEDS C:\\APPS\\QJS.APP..\n");return true;}
  auto& p=userland::procs[0];const auto before=p.gui_call;p.gui_call=gui::progfs_syscall;           // it may use files, but not draw
  userland::run(image,size,3,path,30);p.gui_call=before;return true;
@@ -491,6 +509,7 @@ bool app_command(int argc,char** a){
   if(userland::perm_last[0]){say("LAST: ");say(userland::perm_last);say("\n");}
   userland::perm_load_once();
   if(perm::file_programs){say("THE LISTS COME FROM C:\\APPS\\PERMS.TXT FOR ");char c[8];unsigned x=perm::file_programs;int m=0;char u[8];do{u[m++]=char('0'+x%10);x/=10;}while(x);for(int i=0;i<m;++i)c[i]=u[m-1-i];c[m]=0;say(c);say(" PROGRAMS.\n");}
+  else if(userland::perm_old)say("C:\\APPS\\PERMS.TXT IS FROM AN OLDER MOKI, SO THE BUILT-IN LISTS ARE IN USE. (APP PERMISSIONS RESET WRITES A NEW FILE.)\n");
   else say("NO C:\\APPS\\PERMS.TXT: THE BUILT-IN LISTS ARE IN USE. (APP PERMISSIONS RESET WRITES THE FILE.)\n");
   if(perm::file_bad){say("LINES NOT UNDERSTOOD (LEFT OUT): ");char c[8];unsigned x=perm::file_bad;int m=0;char u[8];do{u[m++]=char('0'+x%10);x/=10;}while(x);for(int i=0;i<m;++i)c[i]=u[m-1-i];c[m]=0;say(c);say(". FIRST: ");say(perm::file_first_bad);say("\n");}
   say("TYPE APP PERMISSIONS OFF IF A PROGRAM MISBEHAVES, AND TELL CLAUDE WHAT THE LAST LINE SAID.\n");return true;}

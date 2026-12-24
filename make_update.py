@@ -10,6 +10,7 @@ program. Everything goes to the GitHub page together; latest.txt goes LAST so MO
 files are not there yet. Piece names carry the version so an old download can never be mixed with a new one."""
 import os, sys, zlib
 PIECE = 3 * 1000 * 1000
+MARK = b'MOKI64 PROGRAM 2'   # from 0.83.0 MOKI only runs its own programs from C:\\APPS when they end with this (kernel/userland.inc)
 
 def crc(b): return zlib.crc32(b) & 0xffffffff
 
@@ -34,6 +35,7 @@ def main(argv):
         name, path = a.split('=', 1)
         b = open(path, 'rb').read()
         if b[:4] != b'\x7fELF': sys.exit(name + ' is not an ELF file')
+        if not b.endswith(MARK): b += MARK
         f = '%s-%s' % (name.lower().replace('.', '-'), version)
         open(os.path.join(out, f), 'wb').write(b)
         lines.append('app %s %d %08x %s' % (name, len(b), crc(b), f))
