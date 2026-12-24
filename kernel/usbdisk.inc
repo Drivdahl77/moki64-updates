@@ -56,10 +56,27 @@ void stick_unhalt(Stick& s,StickEnd& e,unsigned code){
  command(e.ring.here()|e.ring.cycle,(16u<<10)|(e.dci<<16)|(s.dev.slot<<24));       // go on after the blocks that failed
  control(s.dev,0x02,1,0,uint16_t(e.addr),0);                                       // and the drive's own mark
 }
-void stick_reset(Stick& s,unsigned code){
+// Tells the controller about the two channels (again: they are dropped and made anew, which also starts their packet counts from the beginning).
+unsigned stick_channels(Stick& s,bool again){
+ const Device& d=s.dev;uint32_t* ic=ctx_at(d.in_ctx,0);for(unsigned i=0;i<X.ctx/4*33;++i)ic[i]=0;
+ const uint32_t both=(1u<<s.out.dci)|(1u<<s.in.dci);const unsigned top=s.out.dci>s.in.dci?s.out.dci:s.in.dci;
+ if(again)ic[0]=both;
+ ic[1]=1u|both;
+ uint32_t* sl=ctx_at(d.in_ctx,1);const uint32_t* cur=reinterpret_cast<const uint32_t*>(virt(d.out_ctx));
+ for(unsigned i=0;i<4;++i)sl[i]=cur[i];
+ sl[3]=0;sl[0]=(sl[0]&~(31u<<27))|(top<<27);
+ const auto end=[&](StickEnd& e,unsigned type){uint32_t* c=ctx_at(d.in_ctx,e.dci+1);const uint64_t at=e.ring.here();c[0]=0;c[1]=(3u<<1)|(type<<3)|(e.mps<<16);c[2]=uint32_t(at)|e.ring.cycle;c[3]=uint32_t(at>>32);c[4]=e.mps;};
+ end(s.out,2);end(s.in,6);
+ return command(d.in_ctx,(12u<<10)|(d.slot<<24));
+}
+// Starting over after a real failure: the drive forgets the command, and both sides of both channels begin again.
+void stick_reset(Stick& s,unsigned){
  if(!stick_there(s))return;
  control(s.dev,0x21,0xFF,0,uint16_t(s.iface),0);pause_ms(20);
- stick_unhalt(s,s.in,code);stick_unhalt(s,s.out,code);
+ StickEnd* const ends[2]={&s.in,&s.out};
+ for(StickEnd* e:ends){command(0,(15u<<10)|(e->dci<<16)|(s.dev.slot<<24));command(0,(14u<<10)|(e->dci<<16)|(s.dev.slot<<24));}   // stop it if it runs, reset it if it is halted
+ stick_channels(s,true);
+ control(s.dev,0x02,1,0,uint16_t(s.in.addr),0);control(s.dev,0x02,1,0,uint16_t(s.out.addr),0);
 }
 // One command. 0: done, 1: the drive says no (stick_sense tells why), 2: it did not work. all: every byte has to come; fewer is a failure.
 unsigned stick_command(Stick& s,const uint8_t* cdb,unsigned cdb_len,bool in,const uint64_t* pages_at,unsigned first,unsigned len,unsigned ms,bool all=false){
@@ -158,14 +175,7 @@ void stick_add(Device& d,unsigned cfgvalue,unsigned iface,unsigned in,unsigned i
  if(!fresh(s->out.ring)||!fresh(s->in.ring)){usay("   OUT OF MEMORY.\n");return;}
  unsigned code=control(s->dev,0x00,9,uint16_t(cfgvalue),0,0);
  if(code!=1){usay("   SET CONFIGURATION FAILED (");unum(code);usay(").\n");return;}
- uint32_t* ic=ctx_at(d.in_ctx,0);for(unsigned i=0;i<X.ctx/4*33;++i)ic[i]=0;
- const unsigned top=s->out.dci>s->in.dci?s->out.dci:s->in.dci;ic[1]=1u|(1u<<s->out.dci)|(1u<<s->in.dci);
- uint32_t* sl=ctx_at(d.in_ctx,1);const uint32_t* cur=reinterpret_cast<const uint32_t*>(virt(d.out_ctx));
- for(unsigned i=0;i<4;++i)sl[i]=cur[i];
- sl[3]=0;sl[0]=(sl[0]&~(31u<<27))|(top<<27);
- const auto end=[&](StickEnd& e,unsigned type){uint32_t* c=ctx_at(d.in_ctx,e.dci+1);c[0]=0;c[1]=(3u<<1)|(type<<3)|(e.mps<<16);c[2]=uint32_t(e.ring.phys)|1u;c[3]=uint32_t(e.ring.phys>>32);c[4]=e.mps;};
- end(s->out,2);end(s->in,6);
- code=command(d.in_ctx,(12u<<10)|(d.slot<<24));
+ code=stick_channels(*s,false);
  if(code!=1){usay("   CONFIGURE ENDPOINT FAILED (");unum(code);usay(").\n");return;}
  code=control(s->dev,0xA1,0xFE,0,uint16_t(iface),1);                                 // how many units (slots of a card reader)
  if(code==6){command(0,(14u<<10)|(1u<<16)|(d.slot<<24));command(s->dev.ep0.here()|s->dev.ep0.cycle,(16u<<10)|(1u<<16)|(d.slot<<24));}

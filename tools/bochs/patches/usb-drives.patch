@@ -1,0 +1,67 @@
+--- /home/claude/tools/bochs/bochs/iodev/usb/usb_xhci.cc	2026-12-23 18:59:59.496787325 -0700
++++ /tmp/moki/bochs-amd/iodev/usb/usb_xhci.cc	2026-12-24 13:26:31.323545173 -0700
+@@ -2121,6 +2121,7 @@
+         // Normal TRB
+         case NORMAL:
+           is_transfer_trb = 1;
++          if (cur_direction == 0) cur_direction = (ep & 1) ? USB_TOKEN_IN : USB_TOKEN_OUT; // after a No Op
+           BX_DEBUG(("0x" FORMATADDRESS ": Transfer Ring (slot = %d) (ep = %d) (len = %d): Found NORMAL TRB",
+             (bx_phy_address) org_addr, slot, ep, transfer_length));
+           break;
+@@ -2222,6 +2223,7 @@
+             break;
+           }
+         }
++        if(getenv("USBDBG")&&ep>1)fprintf(stderr,"XHCI ep %d dir %x len %d ret %d addr %llx compl %d d0 %02x\n",ep,cur_direction,(int)transfer_length,ret,(long long)address,completion,p->packet.data[0]);
+         if (cur_direction == USB_TOKEN_IN) {
+           if (ret >= 0) {
+             len = ret;
+@@ -2375,7 +2377,7 @@
+     if ((slot >= MAX_SLOTS) &&
+         ((trb_command == DISABLE_SLOT) || (trb_command == ADDRESS_DEVICE) ||
+          (trb_command == CONFIG_EP) || (trb_command == EVALUATE_CONTEXT) ||
+-         (trb_command == STOP_EP) || (trb_command == SET_TR_DEQUEUE) ||
++         (trb_command == STOP_EP) || (trb_command == RESET_EP) || (trb_command == SET_TR_DEQUEUE) ||
+          (trb_command == RESET_DEVICE))) {
+       BX_ERROR(("0x" FORMATADDRESS ": Command Ring: Slot ID out of range (slot = %d, command = %d)",
+         (bx_phy_address) org_addr, slot, trb_command));
+@@ -2760,11 +2762,7 @@
+           BX_DEBUG(("  New address: 0x" FORMATADDRESS " state = %d", temp_addr, temp_dcs));
+         break;
+ 
+-//      case RESET_EP:
+-          // May only be sent to EP's in the HALTED state. (page 105)
+-//        BX_XHCI_THIS hub.slots[slot].ep_context[ep].ep_context.ep_state == EP_STATE_STOPPED;
+-//        break;
+-
++      case RESET_EP:
+       case STOP_EP:
+         slot = TRB_GET_SLOT(trb.command);  // slots are 1 based
+         ep = TRB_GET_EP(trb.command);
+--- /home/claude/tools/bochs/bochs/iodev/usb/usb_msd.cc	2026-12-23 18:59:59.496787325 -0700
++++ /tmp/moki/bochs-amd/iodev/usb/usb_msd.cc	2026-12-24 13:24:50.747908499 -0700
+@@ -1053,6 +1053,7 @@
+     BX_DEBUG(("EP%d transfer length (%d) is greater than Max Packet Size (%d).", p->devep, p->len, get_mps(p->devep)));
+   }
+ 
++  static const char* MT=getenv("MSDT");if(MT)fprintf(stderr,"MSD pid %02x len %d mode %d data_len %d scsi_len %d d0 %02x cmd %02x\n",p->pid,len,s.mode,s.data_len,s.scsi_len,data[0],len==31?data[15]:0);
+   // are we doing bbb interface?
+   if (aIface == MSD_PROTO_BBB) {
+     switch (p->pid) {
+@@ -1257,6 +1258,7 @@
+   USBPacket *p = s.packet;
+   Bit8u aIface = get_aIface();
+ 
++  if(getenv("MSDT"))fprintf(stderr,"MSD complete reason %d arg %d mode %d data_len %d pkt %p\n",reason,arg,s.mode,s.data_len,(void*)p);
+   // if bulk/bulk/bulk
+   if (aIface == MSD_PROTO_BBB) {
+     if (tag != s.tag) {
+@@ -1267,7 +1269,7 @@
+       s.residue = s.data_len;
+       s.result = arg != 0;  // result = 0 = good return, else = 1 = Command Failed
+       if (s.packet) {
+-        if ((s.data_len == 0) && (s.mode == USB_MSDM_DATAOUT)) {
++        if ((s.data_len == 0) && (s.mode == USB_MSDM_DATAOUT) && (p->pid == USB_TOKEN_IN)) {
+           send_status(p);
+           s.mode = USB_MSDM_CBW;
+         } else if (s.mode == USB_MSDM_CSW) {

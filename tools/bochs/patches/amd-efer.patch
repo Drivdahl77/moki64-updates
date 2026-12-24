@@ -1,0 +1,11 @@
+--- /home/claude/tools/bochs/bochs/cpu/crregs.cc	2026-12-23 18:59:59.463838135 -0700
++++ /tmp/moki/bochs-amd/cpu/crregs.cc	2026-12-24 12:20:10.712386416 -0700
+@@ -1541,6 +1541,8 @@
+   }
+ #endif
+ 
++  /* AMD: #GP when software tries to change LMA */
++  if ((val32 ^ BX_CPU_THIS_PTR efer.get32()) & BX_EFER_LMA_MASK) { fprintf(stderr,"AMDTEST: cpu %d changed LMA: #GP\n",BX_CPU_ID); return false; }
+   BX_CPU_THIS_PTR efer.set32((val32 & BX_CPU_THIS_PTR efer_suppmask & ~BX_EFER_LMA_MASK)
+         | (BX_CPU_THIS_PTR efer.get32() & BX_EFER_LMA_MASK)); // keep LMA untouched
+ 
