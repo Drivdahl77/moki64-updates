@@ -71,6 +71,8 @@ from the 0.66.90 source and rebuilds what is missing, then goes further.
       TEST EVERY RELEASE THAT WAY. The laptop now has kernel.elf = 0.83.0 (bad), kernel.old = 0.71.66 (good), and the installer in 0.71.66 copies kernel.elf over
       kernel.old. So FIRST put 0.71.66 on again as 0.71.67 (same file, only the number changed), and only then a new version.
 
+- [x] 2026-12-24: the laptop took 0.71.67 (works; Wi-Fi missed one start, came up on the next). Then 0.83.2 put on `main` after Joe said yes. If it fails: put the 0.71.67 latest.txt (commit 34f3eda) back.
+
 ## Reusing finished programs
 The .APP files on `main` are complete programs. Studio, Files and Console did not need it: ours were changed instead.
 The 0.71.66 kernel file (k-0.71.66.0 to .4 joined together) still has all its names: `nm -C` and `objdump -d` show how it answered each call.
