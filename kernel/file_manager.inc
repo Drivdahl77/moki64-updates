@@ -158,8 +158,9 @@ bool contents_hit(const Window& w);
 bool tree_hit(const Window& w){return hit(w.x+6,w.y+rows_y,sidebar-26,visible_rows()*row_height);}
 
 bool action_enabled(int action){
- if(!menu_on_item)return action==0||(action==1&&fm_clip_n>0)||(action==2&&!drive_b&&!drive_z&&filesystem.mounted&&!filesystem.failed)||((action==3||action==4)&&drive_b&&drive_can_eject());
+ if(!menu_on_item)return action==0||(action==1&&fm_clip_n>0&&path[0]!='D')||(action==2&&!drive_b&&!drive_z&&filesystem.mounted&&!filesystem.failed)||((action==3||action==4)&&drive_b&&drive_can_eject());
  if(action==FA_OPEN||action==FA_PROPERTIES||action==FA_COPYPATH)return true;
+ if(drive_z&&path[0]=='D')return action==FA_COPY;                    // a disc can only be read
  if(drive_z)return z_mounted();   // 0.62.3: on Z: files can be copied, renamed (moved) and deleted
  if(drive_b)return exchange.mounted&&exchange.writable;   // 0.27.0: B: can be changed too
  if(!filesystem.mounted||filesystem.failed)return false;
@@ -170,6 +171,7 @@ void dismiss_file_menu(){file_menu=false;dirty=true;}
 
 void close_file_dialog();void home_target(char*,unsigned);
 // 0.84.1: Eject, with the mouse: a right-click on B: in the list on the left, or on an empty place in one of its folders.
+
 void eject_drive(){
  if(!drive_can_eject())return;
  if(drive_eject())show_dialog("Thumb drive","Everything is written. You can pull the drive out now.");
@@ -199,8 +201,8 @@ void format_tick(){                                                 // from the 
  char t[200];copystr(t,"The drive was not formatted.\n",sizeof t);append(t,sizeof t,format_job.error);
  show_dialog("Format",t);file_dialog=FileDialog::Details;
 }
-bool tree_row_b(int visible_row);                                    // navigator.inc
-bool drive_context();                                              // context_actions.inc
+char tree_row_letter(int visible_row);                                    // navigator.inc
+bool drive_context(char letter);                                              // context_actions.inc
 void file_context(){
  dismiss_file_menu();
  reset_click();
@@ -209,9 +211,9 @@ void file_context(){
  const bool in_tree=!contents_hit(w);if(in_tree&&!tree_hit(w))return;
  if(window_at_pointer()!=navigator_window)return;
  focus_window(0);
- if(fmp_on()){const int where=fmp_context(w);if(!where)return;if(where==3){if(drive_can_eject())drive_context();return;}menu_on_item=where==1;}   // 0.66.29: the program picks the item
+ if(fmp_on()){const int where=fmp_context(w);if(!where)return;if(where==3||where==4){drive_context(where==4?'D':'B');return;}menu_on_item=where==1;}   // 0.66.29: the program picks the item
  else{
- if(in_tree){if(tree_row_b((pointer_y-w.y-rows_y)/row_height)&&drive_can_eject())drive_context();return;}
+ if(in_tree){const char l=tree_row_letter((pointer_y-w.y-rows_y)/row_height);if(l=='B'||l=='D')drive_context(l);return;}
  int row=top+(pointer_y-w.y-rows_y)/row_height;
  int rows=visible_rows();
  menu_on_item=row<top+rows&&row<int(count);
@@ -299,7 +301,7 @@ const char* fm_transfer(const char* src,const char* dst_in,bool move){
  st_stage_free(buf,size?size:1);
  if(err)return err;
  if(move){
-  if(sb){if(is_z_path(src)){const char* e=zhooks.remove?zhooks.remove(src,false):"Z: is not connected.";if(e)return e;}
+  if(sb){if(is_z_path(src)){const char* e=hooks(src).remove?hooks(src).remove(src,false):hook_off(src);if(e)return e;}
          else if(!exchange.remove(src))return exchange.error;}
   else{const uint64_t now=clock_now();if(!(filesystem.cleanup(now)&&filesystem.protected_delete(src,now)))return filesystem.error;}
  }
@@ -349,7 +351,7 @@ void fm_delete_ask(){
  else{number_line(body,sizeof body,"Delete these ",fm_pick_n," items");if(dirs)append(body,sizeof body,", and everything in the folders");append(body,sizeof body,"?\n");
   for(unsigned i=0;i<fm_pick_n&&i<4;++i){const char* b=fm_pick[i].path;for(const char* q=b;*q;++q)if(*q=='\\')b=q+1;append(body,sizeof body,b);append(body,sizeof body,"\n");}
   if(fm_pick_n>4)number_line(body,sizeof body,"and ",fm_pick_n-4," more");}
- append(body,sizeof body,drive_z?"\nZ: (the Dell) has no undelete.":drive_b?"\nB: has no undelete.":"\nDelete keeps files for a while, so Undelete can bring them back. Forever does not.");
+ append(body,sizeof body,drive_z?path[0]=='D'?"\nD: is a disc: nothing on it can be deleted.":"\nZ: (the Dell) has no undelete.":drive_b?"\nB: has no undelete.":"\nDelete keeps files for a while, so Undelete can bring them back. Forever does not.");
  show_dialog("Delete",body);file_dialog=FileDialog::Delete;auto& w=windows[1];if(!w.max){w.h+=50;fit(w);}
 }
 bool fm_can_keep(){return !drive_b&&!drive_z;}
@@ -359,7 +361,7 @@ void fm_delete_run(bool forever){
  for(unsigned i=0;i<all;++i){
   const auto& p=fm_pick[i];const char* e=nullptr;
   if(p.dir)e=fm_delete_tree(p.path,0,forever);
-  else if(is_z_path(p.path))e=zhooks.remove?zhooks.remove(p.path,false):"Z: is not connected.";
+  else if(is_z_path(p.path))e=hooks(p.path).remove?hooks(p.path).remove(p.path,false):hook_off(p.path);
   else if(is_b_path(p.path))e=exchange.remove(p.path)?nullptr:exchange.error;
   else if(forever)e=filesystem.remove(p.path,false)?nullptr:filesystem.error;
   else{const uint64_t now=clock_now();e=filesystem.cleanup(now)&&filesystem.protected_delete(p.path,now)?nullptr:filesystem.error;}
@@ -398,7 +400,7 @@ void perform_file_operation(){
  bool ok=false;
  const char* failure=nullptr;
  if(drive_z){
-  if(action==FileDialog::Delete){failure=zhooks.remove?zhooks.remove(operation_source,operation_directory):"Z: is not connected.";ok=!failure;}
+  if(action==FileDialog::Delete){failure=hooks(operation_source).remove?hooks(operation_source).remove(operation_source,operation_directory):hook_off(operation_source);ok=!failure;}
   else{char dest[1280];if(fm_pathlike(operation_name))copystr(dest,operation_name,sizeof dest);else item_path(dest,sizeof dest,operation_name);
    failure=fm_transfer(operation_source,dest,action==FileDialog::Rename||action==FileDialog::Move);ok=!failure;}
  }else if(fm_pathlike(operation_name)&&action!=FileDialog::Delete){

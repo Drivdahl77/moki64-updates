@@ -18,6 +18,7 @@ clock: sync=none, time0=1798000000
 ata0-master: type=disk, path=$W/data.img, mode=flat, cylinders=$CY, heads=16, spt=63
 ata1: enabled=1, ioaddr1=0x170, ioaddr2=0x370, irq=15
 ata1-master: type=disk, path=$W/boot.img, mode=flat, cylinders=130, heads=16, spt=63
+${CD:+ata1-slave: type=cdrom, path=$CD, status=inserted}
 floppya: 1_44=$W/boot.flp, status=inserted
 boot: floppy
 com1: enabled=1, mode=file, dev=$W/serial.log

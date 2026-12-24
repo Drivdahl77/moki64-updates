@@ -245,8 +245,17 @@ void request_close_window(int cw){
 bool logout_pending=false;
 // 0.84.0: a thumb drive was plugged in or pulled out (kernel/drives.inc).
 bool sv_on();
+void player_open_file(const char* full);
+void disc_tick(){                                                    // 0.84.2: a disc went in or came out (kernel/optical.inc)
+ using optical::news;if(!news)return;
+ if(news&2){news&=~2u;cancel_address();if(windows[0].open){if(path[0]=='D'){char h[80];home_target(h,sizeof h);navigate(h);}refresh();}dirty=true;return;}
+ if(menu||file_menu||file_dialog!=FileDialog::None||drag>=0||sv_on()||pointer_buttons)return;
+ if(news&1){news&=~1u;cancel_address();launch(0);navigate("D:\\");dirty=true;return;}
+ if(news&8){news&=~8u;if(windows[0].open)refresh();player_open_file("D:\\");dirty=true;return;}
+ if(news&4){news&=~4u;show_dialog("Disc",optical::note);dirty=true;}
+}
 void drive_tick(){
- format_tick();
+ format_tick();disc_tick();
  if(!drive_news)return;
  if(drive_news&2){                                                  // gone: Files does not stay in it
   drive_news&=~2u;cancel_address();if(file_menu)file_menu=false;

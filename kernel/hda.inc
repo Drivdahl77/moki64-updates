@@ -316,7 +316,10 @@ void cmd_hda_tone(bool headphone,int side){   // side: 0 both ears, 1 left only,
 // 8, 16 and 24 bit PCM, mono or stereo (more channels: the first two), at 8000 to 96000 Hz where the sound
 // chip can make the rate. The file is read in pieces while a half-second-sized ring buffer plays.
 namespace hdax{
-struct Src{bool z=false;smb::FileId id{};unsigned cid=0;uint64_t size=0;
+}
+namespace optical{bool song_open(const char* p,uint64_t& n);bool song_read(uint64_t at,uint8_t* to,unsigned n);}      // optical.inc
+namespace hdax{
+struct Src{bool z=false,d=false;smb::FileId id{};unsigned cid=0;uint64_t size=0;
  bool b=false;uint32_t first=0,at=0,nth=0;};                                          // 0.84.2: a song on B:, the thumb drive: its first cluster, and the one read last (the nth)
 uint8_t src_window[64*512];uint64_t src_window_at=0;unsigned src_window_n=0;          // the sectors of B: read last (0 of them: none)
 // Reads from a song on B:, wherever in the file.
@@ -357,16 +360,18 @@ bool src_open(const char* arg,Src& s){
   if(!exchange_path(arg,full)||!exchange_exists(full,e)||e.directory||!e.size){hsay("FILE NOT FOUND.\n");return false;}
   s.b=true;s.first=e.cluster;s.at=s.nth=0;s.size=e.size;src_window_n=0;return true;
  }
- if(d&&d!='C'){hsay("ONLY FILES ON C:, B: AND Z: CAN BE PLAYED.\n");return false;}
+ s.d=false;if(d=='D'){if(!optical::song_open(arg,s.size)){hsay("THAT SONG IS NOT ON A DISC IN D:.\n");return false;}s.d=true;return true;}
+ if(d&&d!='C'){hsay("ONLY FILES ON C:, B:, D: AND Z: CAN BE PLAYED.\n");return false;}
  const int id=filesystem.resolve(arg);
  if(id<0||filesystem.entries()[id].kind!=1){hsay("FILE NOT FOUND.\n");return false;}
  s.cid=unsigned(id);s.size=filesystem.entries()[id].size;return true;
 }
-void src_close(Src& s){if(s.z)smbk::cl.close(s.id);s.z=s.b=false;}
+void src_close(Src& s){if(s.z)smbk::cl.close(s.id);s.z=s.b=s.d=false;}
 // Reads exactly n bytes (or fewer at the end of the file). Returns the count, -1 on an error.
 int src_read(Src& s,uint64_t off,uint8_t* out,unsigned n){
  if(off>=s.size)return 0;
  if(n>s.size-off)n=unsigned(s.size-off);
+ if(s.d)return optical::song_read(off,out,n)?int(n):-1;
  if(s.b)return src_read_b(s,off,out,n)?int(n):-1;
  if(!s.z)return filesystem.read_at(s.cid,off,out,n)?int(n):-1;
  unsigned got=0;

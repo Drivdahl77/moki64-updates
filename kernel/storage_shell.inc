@@ -36,7 +36,7 @@ extern bool history_dirty;
 const char* power_prepare(){history_save();if(history_dirty&&filesystem.mounted)return "The command history could not be saved. Nothing was changed.";if(data_present()&&!data_flush())return "The disk could not be flushed. Nothing was changed.";return nullptr;}
 void exchange_init();
 bool exchange_prompt_active();
-bool exchange_command(int,char**);
+bool exchange_command(int,char**);namespace optical{bool command(int,char**);}
 uint64_t joefs_clock();
 void storage_init(){
  exchange_init();
@@ -341,7 +341,7 @@ bool storage_command(int argc,char** a){
  if(jfs::same(cmd,"DEL"))cmd="DELETE";
  if(jfs::same(cmd,"A:")){say("A: IS NOT AVAILABLE. USE C: OR B:.\n");return true;}
  for(int i=1;i<argc;++i)if(!((jfs::same(cmd,"WRITE")||jfs::same(cmd,"APPEND"))&&i==2)&&a[i][0]&&a[i][1]==':'&&jfs::fold(a[i][0])=='A'){say("A: IS NOT AVAILABLE. USE C: OR B:.\n");return true;}
- a[0]=const_cast<char*>(cmd);if(pattern_command(argc,a))return true;if(exchange_command(argc,a))return true;
+ a[0]=const_cast<char*>(cmd);if(optical::command(argc,a))return true;if(pattern_command(argc,a))return true;if(exchange_command(argc,a))return true;
  if(jfs::same(cmd,"HELP")){if(argc>2)say("USE HELP [COMMAND].\n");else filesystem_help(argc==2?a[1]:nullptr);return true;}
  if(jfs::same(cmd,"SHUTDOWN")||jfs::same(cmd,"REBOOT")){const bool reboot=jfs::same(cmd,"REBOOT");if(argc!=1){say(reboot?"USE REBOOT.\n":"USE SHUTDOWN.\n");return true;}history_save();if(history_dirty&&filesystem.mounted){say("HISTORY FLUSH FAILED. SYSTEM LEFT RUNNING.\n");return true;}if(data_present()&&!data_flush()){say("FLUSH FAILED. SYSTEM LEFT RUNNING.\n");return true;}
   if(reboot){say("DISK FLUSHED. RESTARTING.\n");power_reboot();say("COULD NOT RESTART. HOLD THE POWER BUTTON FOR 5 SECONDS.\n");return true;}

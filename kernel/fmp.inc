@@ -6,6 +6,7 @@
 //   64 fm_list(path,Entry*,max,flags) -> count or ~0 (call 28 says why). flags: 1 make this the folder the menus work on, 2 keep the selected name
 //   65 fm_where(buf,cap) -> selected item + 1 (0: none); buf gets the folder's full name     66 fm_select(item+1, 0: none)
 //   67 fm_info() -> 1 B: is there, 2 B: can be written, 4 Z: is there, 8 C: is usable
+//   (0.84.2: 32 there is a disc in D:)
 //   66 also takes a second argument: which of the 256 items are marked (4 x 64 bits)
 //   68 fm_do(op) op 1: the New Folder box, op 2: open the selected item, 3: delete, 4: copy, 5: cut, 6: paste     69 fm_label(UFmLabel*): text in the Files font
 // If the program cannot be loaded or stops, the built-in Files (kernel/navigator.inc) takes over.
@@ -50,7 +51,7 @@ bool fmp_syscall(uint64_t* r){
   d[k]=0;r[14]=k;return true;}
  if(n==66){selected=(r[9]>0&&r[9]<=count)?int(r[9])-1:-1;for(auto& w:fm_marks)w=0;if(r[10]&&!userland::from_user(fm_marks,r[10],sizeof fm_marks)){r[14]=~0ull;return true;}
   r[14]=0;return true;}
- if(n==67){r[14]=uint64_t(exchange.mounted?1:0)|(exchange.mounted&&exchange.writable?2:0)|(z_mounted()?4:0)|((filesystem.mounted&&!filesystem.failed)?8:0)|(fm_clip_cut?16:0)|(uint64_t(fm_clip_n)<<8);return true;}
+ if(n==67){r[14]=uint64_t(exchange.mounted?1:0)|(exchange.mounted&&exchange.writable?2:0)|(z_mounted()?4:0)|(d_mounted()?32:0)|((filesystem.mounted&&!filesystem.failed)?8:0)|(fm_clip_cut?16:0)|(uint64_t(fm_clip_n)<<8);return true;}
  if(n==68){
   // These may start other programs. A program cannot be called while another one is running, so they wait until Files has answered.
   if(r[9]==1){fmh.folder_wanted=true;r[14]=0;return true;}

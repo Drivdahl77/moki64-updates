@@ -41,7 +41,9 @@ bool desktop_context(){
  ctx_sep();ctx_add("Files","",DC_FILES);ctx_add("About MOKI 64","",DC_ABOUT);
  ctx_show();return true;
 }
-bool drive_context(){
+bool drive_context(char letter){
+ if(letter=='D'){ctx_clear(CTX_DRIVE);ctx_add("Open","",4);ctx_add("Eject","",5);ctx_show();dirty=true;return true;}      // the disc drive
+ if(!drive_can_eject())return false;
  ctx_clear(CTX_DRIVE);
  ctx_add("Open","",1);ctx_add("Eject","",2);ctx_sep();ctx_add("Format...","",3);
  ctx_show();dirty=true;return true;
@@ -94,7 +96,7 @@ void ctx_run(int i){
    if(it.cmd==DC_CONTROL)cp_launch(-1);else if(it.cmd==DC_BACKGROUND)cp_launch(CP_DESKTOP);
    else if(it.cmd==DC_FILES)launch(0);else if(it.cmd==DC_ABOUT)launch(3);
    break;
-  case CTX_DRIVE:if(it.cmd==1)navigate("B:\\");else if(it.cmd==2)eject_drive();else format_ask();break;
+  case CTX_DRIVE:if(it.cmd==1)navigate("B:\\");else if(it.cmd==4)navigate("D:\\");else if(it.cmd==5)optical::eject();else if(it.cmd==2)eject_drive();else format_ask();break;
   case CTX_WEB:web_context_run(it.cmd);break;
   case CTX_LAN:lan_context_run(it.cmd);break;
   case CTX_CONSOLE:

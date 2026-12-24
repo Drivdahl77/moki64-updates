@@ -83,7 +83,7 @@ static bool normalize_path(const char* input,char (&target)[PATH_MAX]){
  if(!input[0])return false;
  const char drive=fold(input[0]);
  if(input[1]==':'){
-  if(drive!='C'&&drive!='B'&&drive!='Z')return false;
+  if(drive!='C'&&drive!='B'&&drive!='D'&&drive!='Z')return false;
   target[0]=drive;target[1]=':';target[2]='\\';target[3]=0;input+=2;
  }else{copystr(target,path,sizeof target);if(*input=='/'||*input=='\\')target[3]=0;}
  unsigned length=slen(target);
@@ -135,6 +135,7 @@ static void rebuild_tree(){
  if(confined){for(int i=0;i<root_count;++i)add_tree_row(tree_count,roots[i],0);}
  else add_tree_row(0,"C:\\",0);
  if(info&1)add_tree_row(tree_count,"B:\\",0);
+ if(info&32)add_tree_row(tree_count,"D:\\",0);
  if(info&4)add_tree_row(tree_count,"Z:\\",0);
  for(int i=0;i<tree_count;++i)if(tree[i].expanded&&!expand_tree_row(i))tree[i].expanded=false;
  clamp_lists();
@@ -186,6 +187,7 @@ static void reveal(){
 static void cancel_address(){editing_address=false;}
 static bool can_create_folder(){
  info=(unsigned)sys3(SYS_FM_INFO,0,0,0);
+ if(path[0]=='D')return false;
  if(path[0]=='Z')return location_readable&&(info&4);
  if(path[0]=='B')return location_readable&&(info&1)&&(info&2);
  return location_readable&&(info&8);
@@ -243,7 +245,7 @@ static void paint_files(){
   label(xx,yy,row.expanded?"-":"+",0xb9dce8);
   const char* name=row.location;
   if(row.depth){for(const char* c=name;*c;++c)if(*c=='\\')name=c+1;}
-  else name=row.location[0]=='C'&&row.location[3]?row.location+(row.location[3]=='U'||row.location[3]=='u'?9:3):row.location[0]=='C'?"C: JoeFS":row.location[0]=='Z'?"Z: Dell":"B: FAT32";
+  else name=row.location[0]=='C'&&row.location[3]?row.location+(row.location[3]=='U'||row.location[3]=='u'?9:3):row.location[0]=='C'?"C: JoeFS":row.location[0]=='Z'?"Z: Dell":row.location[0]=='D'?"D: Disc":"B: FAT32";
   label(xx+15,yy,name,0xffffff,10000,x+SIDEBAR-21);
  }
  for(int n=0;n<visible&&top+n<int(count);++n){
@@ -403,7 +405,7 @@ extern "C" void app_event(){
     if(row<int(count)){if(marked[row]){selected=row;send_selection();}else select_item(row);ret=1;}   // a right-click on one of several keeps them all
     else{select_item(-1);ret=2;}
    }else if(px>=6&&px<SIDEBAR-20&&py>=body&&py<body+h){                 // on the list of drives and folders: B: can be ejected
-    const int i=tree_top+(py-body)/ROW_H;if(i<tree_count&&tree[i].location[0]=='B')ret=3;
+    const int i=tree_top+(py-body)/ROW_H;if(i<tree_count&&tree[i].location[0]=='B')ret=3;else if(i<tree_count&&tree[i].location[0]=='D')ret=4;
    }
    break;
   }

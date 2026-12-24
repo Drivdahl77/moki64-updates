@@ -1,6 +1,8 @@
 ## 0.84.2 - Jukebox
 
-The Player plays songs straight from a thumb drive: it has a fourth tab, Thumb Drive, and a song on B: opened in Files plays too. So does PLAY B:\SONG.WAV. When the drive is ejected or pulled out the song stops. Thumb drives can be formatted (FAT32): right-click B: in Files and choose Format, or press Format in the message about a drive MOKI cannot use, or type FORMAT B: NAME. It names the drive, warns that everything is erased and only starts with the button (or YES). Pressing Return does not start it.
+The Player plays songs straight from a thumb drive: it has a fourth tab, Thumb Drive, and a song on B: opened in Files plays too. So does PLAY B:\SONG.WAV. When the drive is ejected or pulled out the song stops. Discs: the disc drive is drive D:. A disc with files opens in Files, a music CD opens in the Player's new Disc tab with every track as a song (tracks can be copied to C: or B: like files). Right-click D: and choose Eject, or type EJECT D:. DIR, TYPE, COPY and PLAY work on D: in the Console. Discs are only read, never written. A movie DVD shows its files; MOKI does not play movies.
+
+Thumb drives can be formatted (FAT32): right-click B: in Files and choose Format, or press Format in the message about a drive MOKI cannot use, or type FORMAT B: NAME. It names the drive, warns that everything is erased and only starts with the button (or YES). Pressing Return does not start it.
 
 CORES TEST times one core twice, with the others asleep and awake, because 0.71.66 never let them sleep.
 

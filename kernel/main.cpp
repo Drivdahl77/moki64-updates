@@ -8,6 +8,7 @@
 #include "ata.hpp"
 #include "fat32.hpp"
 #include "fat32_format.hpp"
+#include "disc.hpp"
 #include "pattern.hpp"
 #include "partitions.hpp"
 #include "update.hpp"
@@ -427,6 +428,7 @@ void console_size(unsigned& c,unsigned& r){if(wc_capture){gui::wc_size(c,r);retu
 #include "storage_shell.inc"
 #include "net.inc"
 #include "drives.inc"
+#include "optical.inc"
 #define MOKI_USERLAND 1
 #include "userland.inc"
 #include "timer.inc"

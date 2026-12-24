@@ -115,6 +115,8 @@ void studio_right_click(){}
 inline void navigate(const char*){}
 inline void eject_drive(){}
 inline void format_ask(){}
+inline bool drive_can_eject(){return true;}
+namespace optical{inline bool eject(){return true;}}
 #include "../kernel/context_actions.inc"
 bool web_context(const Window&){return false;}   // the Browser has its own test (tests/web_gui.cpp)
 void web_context_run(int){}

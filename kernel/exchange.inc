@@ -123,23 +123,24 @@ bool exchange_command(int argc,char**a){const char*cmd=a[0];if(argc==1&&(jfs::sa
 // ---- 0.27.0: helpers for programs that open and save on B: (Wordsmith, Bookkeeper, Ruth) ----
 #include "zhooks.inc"
 // 0.52.5: other drives offered as rows at the top of a drive's root in Open/Save dialogs.
-inline unsigned drive_choices(const char* folder,char out[3][4]){
+inline unsigned drive_choices(const char* folder,char out[4][4]){
  unsigned n=0;const char me=folder&&folder[0]>='a'&&folder[0]<='z'?char(folder[0]-32):(folder?folder[0]:0);
  if(me!='C'){out[n][0]='C';out[n][1]=':';out[n][2]='\\';out[n++][3]=0;}
  if(me!='B'&&exchange.mounted){out[n][0]='B';out[n][1]=':';out[n][2]='\\';out[n++][3]=0;}
+ if(me!='D'&&d_mounted()){out[n][0]='D';out[n][1]=':';out[n][2]='\\';out[n++][3]=0;}
  if(me!='Z'&&z_mounted()){out[n][0]='Z';out[n][1]=':';out[n][2]='\\';out[n++][3]=0;}
  return n;
 }
 // "Not on C:": B: (the exchange stick) or Z: (the Dell). The programs' Open and Save dialogs use these.
-bool is_b_path(const char* p){return p&&p[0]&&p[1]==':'&&(jfs::fold(p[0])=='B'||jfs::fold(p[0])=='Z');}
+bool is_b_path(const char* p){return p&&p[0]&&p[1]==':'&&(jfs::fold(p[0])=='B'||is_z_path(p));}
 // 0 nothing there, 1 file, 2 folder.
 int b_kind(const char* path){
- if(is_z_path(path))return z_mounted()&&zhooks.kind?zhooks.kind(path):0;
+ if(is_z_path(path))return hook_up(path)&&hooks(path).kind?hooks(path).kind(path):0;
  fat32::Entry e;if(!exchange.mounted||!exchange_exists(path,e))return 0;return e.directory?2:1;
 }
 // Reads a whole B: or Z: file; returns nullptr or a message.
 const char* b_read_all(const char* path,uint8_t* buffer,uint64_t cap,uint64_t& size){
- if(is_z_path(path)){if(!z_mounted()||!zhooks.read_all)return "Z: IS NOT CONNECTED.";return zhooks.read_all(path,buffer,cap,size);}
+ if(is_z_path(path)){if(!hook_up(path)||!hooks(path).read_all)return hook_off(path);return hooks(path).read_all(path,buffer,cap,size);}
  if(!exchange.mounted)return exchange.error;
  fat32::Entry e;if(!exchange.resolve(path,e))return exchange.error;
  if(e.directory)return "THAT IS A FOLDER, NOT A FILE.";
@@ -148,15 +149,15 @@ const char* b_read_all(const char* path,uint8_t* buffer,uint64_t cap,uint64_t& s
  return nullptr;
 }
 const char* b_write_all(const char* path,const void* bytes,uint32_t n){
- if(is_z_path(path)){if(!z_mounted()||!zhooks.write_all)return "Z: IS NOT CONNECTED.";return zhooks.write_all(path,bytes,n);}
+ if(is_z_path(path)){if(!hook_up(path)||!hooks(path).write_all)return hook_off(path);return hooks(path).write_all(path,bytes,n);}
  return exchange.write_file(path,bytes,n)?nullptr:exchange.error;
 }
 // Lists a B: or Z: folder for the Open and Save dialogs: fn(name,is_folder,size).
 template<class F> bool b_list(const char* folder,F fn){
  if(is_z_path(folder)){
-  if(!z_mounted()||!zhooks.list)return false;
+  if(!hook_up(folder)||!hooks(folder).list)return false;
   struct Box{F* f;} box{&fn};
-  return zhooks.list(folder,&box,[](void* c,const char* name,bool dir,uint32_t size){return (*static_cast<Box*>(c)->f)(name,dir,size);});
+  return hooks(folder).list(folder,&box,[](void* c,const char* name,bool dir,uint32_t size){return (*static_cast<Box*>(c)->f)(name,dir,size);});
  }
  if(!exchange.mounted)return false;fat32::Entry d;if(!exchange.resolve(folder,d)||!d.directory)return false;
  return exchange.list(d.cluster?d.cluster:exchange.root,[&](const fat32::Entry&e){return fn(e.name,e.directory,e.size);});

@@ -101,11 +101,11 @@ void paint_new_folder(const Window& w){
 void submit_new_folder(){
  char destination[sizeof path];
  if(!operation_length)folder.failure="Enter a folder name.";
- else if(folder.parent[0]!='B'&&folder.parent[0]!='Z'&&!jfs::name_ok(operation_name))folder.failure="Invalid folder name.";
+ else if(folder.parent[0]!='B'&&!is_z_path(folder.parent)&&!jfs::name_ok(operation_name))folder.failure="Invalid folder name.";
  else if(!child_path(destination,folder.parent,operation_name))
   folder.failure="Full path is too long (1023 bytes maximum).";
- else if(folder.parent[0]=='Z'?bool(folder.failure=zhooks.make_dir?zhooks.make_dir(destination):"Z: is not connected."):folder.parent[0]=='B'?!exchange.make_dir(destination):!filesystem.create(destination,true)){
-  if(folder.parent[0]!='Z')folder.failure=folder.parent[0]=='B'?exchange.error:filesystem.error;
+ else if(is_z_path(folder.parent)?bool(folder.failure=hooks(folder.parent).make_dir?hooks(folder.parent).make_dir(destination):hook_off(folder.parent)):folder.parent[0]=='B'?!exchange.make_dir(destination):!filesystem.create(destination,true)){
+  if(!is_z_path(folder.parent))folder.failure=folder.parent[0]=='B'?exchange.error:filesystem.error;
  }
  else{
   close_file_dialog();

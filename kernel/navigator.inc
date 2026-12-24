@@ -43,7 +43,7 @@ bool normalize_path(const char* input,char (&target)[1024]){
  if(!input[0])return false;
  char drive=jfs::fold(input[0]);
  if(input[1]==':'){
-  if(drive!='C'&&drive!='B'&&drive!='Z')return false;
+  if(drive!='C'&&drive!='B'&&drive!='D'&&drive!='Z')return false;
   target[0]=drive;
   target[1]=':';
   target[2]='\\';
@@ -116,16 +116,16 @@ unsigned user_roots(char (*out)[80],unsigned max){
 void home_target(char* out,unsigned cap){if(user_confined())user_home(out,cap);else copystr(out,"C:\\",cap);}
 const char* read_folder(const char* target,unsigned& size,unsigned& id){
  size=0;
- if(target[0]=='Z'){   // 0.52.0: the Dell
-  if(!z_mounted())return "Z: is not connected. Type SMB MOUNT Z: HOST SHARE USER in the Console.";
+ if(is_z_path(target)){   // 0.52.0: the Dell
+  if(!hook_up(target))return is_d_path(target)?"There is no disc in D:.":"Z: is not connected. Type SMB MOUNT Z: HOST SHARE USER in the Console.";
   bool overflow=false;
-  if(zhooks.kind(target)!=2)return "The path is not a directory.";
+  if(hooks(target).kind(target)!=2)return "The path is not a directory.";
   const bool ok=b_list(target,[&](const char* name,bool dir,uint32_t bytes){
    if(size==256){overflow=true;return false;}
    auto& item=pending_items[size++];
    copystr(item.name,name,sizeof item.name);item.directory=dir;item.size=bytes;item.fat=fat32::Entry{};
    return true;});
-  if(!ok)return "Z: did not answer.";
+  if(!ok)return is_d_path(target)?"The disc could not be read.":"Z: did not answer.";
   if(overflow)return "Folder has more than 256 entries.";
  }else if(target[0]=='B'){
   if(!exchange.mounted)return exchange.error;
@@ -179,7 +179,7 @@ int expansion_slot(const char* location){
  return -1;
 }
 
-bool tree_row_b(int n){const int i=tree_top+n;return i<tree_count&&tree[i].location[0]=='B';}
+char tree_row_letter(int n){const int i=tree_top+n;return i<tree_count?tree[i].location[0]:char(0);}
 bool add_tree_row(int index,const char* location,unsigned depth){
  if(tree_count==tree_capacity){tree_truncated=true;return false;}
  for(int i=tree_count++;i>index;--i)tree[i]=tree[i-1];
@@ -194,8 +194,8 @@ bool expand_tree_row(int index){
  const auto row=tree[index];
  static char children[256][256];
  unsigned size=0;
- if(row.location[0]=='Z'){   // 0.52.0: the Dell
-  if(!z_mounted()){error="Z: is not connected.";return false;}
+ if(is_z_path(row.location)){   // 0.52.0: the Dell
+  if(!hook_up(row.location)){error=hook_off(row.location);return false;}
   if(!b_list(row.location,[&](const char* name,bool dir,uint32_t){
    if(!dir)return true;
    if(size==256){tree_truncated=true;return false;}
@@ -248,6 +248,7 @@ void rebuild_tree(){
  if(user_confined()){char r[8][80];const unsigned n=user_roots(r,8);for(unsigned i=0;i<n;++i)add_tree_row(tree_count,r[i],0);}
  else add_tree_row(0,"C:\\",0);
  if(exchange.mounted)add_tree_row(tree_count,"B:\\",0);
+ if(d_mounted())add_tree_row(tree_count,"D:\\",0);
  if(z_mounted())add_tree_row(tree_count,"Z:\\",0);
  for(int i=0;i<tree_count;++i)
   if(tree[i].expanded&&!expand_tree_row(i))tree[i].expanded=false;
@@ -278,7 +279,7 @@ bool load_location(const char* target,bool preserve){
  }else copystr(canonical,target,sizeof canonical);
  copystr(path,canonical,sizeof path);
  drive_b=path[0]=='B';
- drive_z=path[0]=='Z';
+ drive_z=is_z_path(path);
  cdir=next_id;
  location_readable=true;
  count=next_count;
@@ -319,7 +320,7 @@ void navigate(const char* target){
  if(fmp_use()){fmp_open(target);return;}
  char normalized[sizeof path];
  if(!normalize_path(target,normalized)){
-  report_navigation_error("Enter a path on C:, B: or Z:.");
+  report_navigation_error("Enter a path on C:, B:, D: or Z:.");
   return;
  }
  char previous[sizeof path];
@@ -364,7 +365,7 @@ void cancel_address(){
 }
 
 bool can_create_folder(){
- if(drive_z)return location_readable&&z_mounted();
+ if(drive_z)return location_readable&&path[0]=='Z'&&z_mounted();
  if(drive_b)return location_readable&&exchange.mounted&&exchange.writable;
  return location_readable&&filesystem.mounted&&!filesystem.failed;
 }
@@ -434,7 +435,7 @@ void paint_files(Window& w){
   const char* name=row.location;
   if(row.depth){
    for(const char* cursor=name;*cursor;++cursor)if(*cursor=='\\')name=cursor+1;
-  }else name=row.location[0]=='C'&&row.location[3]?row.location+(row.location[3]=='U'?9:3):row.location[0]=='C'?"C: JoeFS":row.location[0]=='Z'?"Z: Dell":"B: FAT32";
+  }else name=row.location[0]=='C'&&row.location[3]?row.location+(row.location[3]=='U'?9:3):row.location[0]=='C'?"C: JoeFS":row.location[0]=='Z'?"Z: Dell":row.location[0]=='D'?"D: Disc":"B: FAT32";
   label(xx+15,yy,name,0xffffff,10000,x+sidebar-21);
  }
  for(int n=0;n<visible&&top+n<int(count);++n){

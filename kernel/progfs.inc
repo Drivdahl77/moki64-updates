@@ -12,7 +12,7 @@ struct KernelFs{
   const int id=filesystem.resolve(p);return id<0?0:int(filesystem.entries()[id].kind);
  }
  uint64_t size(const char* p){
-  if(is_z_path(p))return z_mounted()&&zhooks.size?zhooks.size(p):0;   // 0.66.44: a file on Z: has its real size (it was 0, so a program made a 1 byte buffer and said "too large")
+  if(is_z_path(p))return hook_up(p)&&hooks(p).size?hooks(p).size(p):0;   // 0.66.44: a file on Z: has its real size (it was 0, so a program made a 1 byte buffer and said "too large")
   if(is_b_path(p)){fat32::Entry e;if(!exchange.mounted||!exchange_exists(p,e))return 0;return e.size;}
   const int id=filesystem.resolve(p);return id<0?0:filesystem.entries()[id].size;
  }
@@ -57,13 +57,14 @@ bool progfs_syscall(uint64_t* r){
  if(n!=28)progfs_set_err("");   // 0.66.43: reading the reason must not wipe it (programs only ever saw the generic message)
  if(n>=91){                                                                  // 0.66.41/45: Z: in pieces: 91 zw_begin(path) 92 zw_chunk(buf,len) 93 zw_end()  94 zr_begin(path,&size) 95 zr_chunk(buf,cap)->bytes (0 at the end) 96 zr_end()
   const char* e=nullptr;uint64_t value=0;
-  if(!z_mounted()||!zhooks.wbegin||!zhooks.wchunk||!zhooks.wend||!zhooks.rbegin||!zhooks.rchunk||!zhooks.rend)e="Z: IS NOT CONNECTED.";
-  else if(n==91){if(!progfs_path(r[9],path)||!is_z_path(path))e="THAT IS NOT A PATH ON Z:.";else e=zhooks.wbegin(path);}
+  static bool from_d=false;                                                 // which drive the file being read is on
+  if((!z_mounted()&&!d_mounted())||(n!=94&&!from_d&&!z_mounted()))e="Z: IS NOT CONNECTED.";
+  else if(n==91){if(!progfs_path(r[9],path)||!is_z_path(path))e="THAT IS NOT A PATH ON Z:.";else e=hooks(path).wbegin(path);}
   else if(n==92){if(r[10]>(1u<<20)||!userland::in_program(r[9],r[10]))e="BAD BUFFER.";else e=zhooks.wchunk(reinterpret_cast<const void*>(r[9]),uint32_t(r[10]));}
   else if(n==93)e=zhooks.wend();
-  else if(n==94){uint64_t size=0;if(!progfs_path(r[9],path)||!is_z_path(path)||!userland::in_program(r[10],8))e="THAT IS NOT A PATH ON Z:.";else{e=zhooks.rbegin(path,size);if(!e)*reinterpret_cast<uint64_t*>(r[10])=size;}}
-  else if(n==95){uint32_t got=0;if(r[10]>(1u<<20)||!userland::in_program(r[9],r[10]))e="BAD BUFFER.";else{e=zhooks.rchunk(reinterpret_cast<uint8_t*>(r[9]),uint32_t(r[10]),got);value=got;}}
-  else e=zhooks.rend();
+  else if(n==94){uint64_t size=0;if(!progfs_path(r[9],path)||!is_z_path(path)||!userland::in_program(r[10],8))e="THAT IS NOT A PATH ON Z:.";else{from_d=is_d_path(path);e=hook_up(path)&&hooks(path).rbegin?hooks(path).rbegin(path,size):hook_off(path);if(!e)*reinterpret_cast<uint64_t*>(r[10])=size;}}
+  else if(n==95){uint32_t got=0;if(r[10]>(1u<<20)||!userland::in_program(r[9],r[10]))e="BAD BUFFER.";else{e=(from_d?dhooks:zhooks).rchunk(reinterpret_cast<uint8_t*>(r[9]),uint32_t(r[10]),got);value=got;}}
+  else e=(from_d?dhooks:zhooks).rend();
   if(e)progfs_set_err(e);
   r[14]=e?fail:value;return true;}
  if(n==20||n==21||n==22||n==23||n==26||n==27||n==29){

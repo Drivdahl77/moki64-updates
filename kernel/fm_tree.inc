@@ -6,7 +6,7 @@ bool fm_is_dir(const char* p){
  if(!filesystem.mounted)return false;const int id=filesystem.resolve(p);return id>=0&&filesystem.entries()[id].kind==2;
 }
 const char* fm_make_dir(const char* p){
- if(is_z_path(p))return zhooks.make_dir?zhooks.make_dir(p):"Z: cannot make folders.";
+ if(is_z_path(p))return hooks(p).make_dir?hooks(p).make_dir(p):"Z: cannot make folders.";
  if(is_b_path(p))return exchange.make_dir(p)?nullptr:exchange.error;
  return filesystem.create(p,true)?nullptr:filesystem.error;
 }
@@ -27,12 +27,12 @@ const char* fm_delete_tree(const char* src,unsigned depth,bool forever=false){
  for(unsigned i=0;i<n;++i){
   char child[1280];fm_join(child,sizeof child,src,fm_names[depth][i]);
   if(fm_isdir[depth][i]){const char* e=fm_delete_tree(child,depth+1,forever);if(e)return e;}
-  else if(is_z_path(child)){const char* e=zhooks.remove?zhooks.remove(child,false):"Z: is not connected.";if(e)return e;}
+  else if(is_z_path(child)){const char* e=hooks(child).remove?hooks(child).remove(child,false):hook_off(child);if(e)return e;}
   else if(is_b_path(child)){if(!exchange.remove(child))return exchange.error;}
   else if(forever){if(!filesystem.remove(child,false))return filesystem.error;}
   else{const uint64_t now=clock_now();if(!(filesystem.cleanup(now)&&filesystem.protected_delete(child,now)))return filesystem.error;}
  }
- if(is_z_path(src))return zhooks.remove?zhooks.remove(src,true):"Z: is not connected.";
+ if(is_z_path(src))return hooks(src).remove?hooks(src).remove(src,true):hook_off(src);
  if(is_b_path(src))return exchange.remove(src)?nullptr:exchange.error;
  return filesystem.remove(src,true)?nullptr:filesystem.error;
 }

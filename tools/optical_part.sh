@@ -1,0 +1,2 @@
+# The SATA part of kernel/optical.inc, for tests/optical.cpp.
+(echo 'namespace optical{'; sed -n '/^disc::Drive drive;/,/^uint64_t now_ms/p' kernel/optical.inc; sed -n '/^\/\/ ---- SATA ----/,/^\/\/ ---- IDE/p' kernel/optical.inc | sed '$d'; echo 'bool wire_send(const uint8_t* cdb,uint8_t* to,unsigned len,unsigned ms,uint8_t& err){'; sed -n '/^bool wire_send/,/^\/\/ ---- a disc comes/p' kernel/optical.inc | sed '1d;$d' | grep -v 'wire==Ide'; echo '}')

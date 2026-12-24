@@ -16,7 +16,13 @@ struct ZHooks{
  const char* (*wend)()=nullptr;
 };
 ZHooks zhooks;
-bool is_z_path(const char* p){return p&&p[0]&&p[1]==':'&&jfs::fold(p[0])=='Z';}
+ZHooks dhooks;                                                                        // 0.84.2: the same calls for D:, the disc drive (kernel/optical.inc). is_z_path is true for both.
+bool is_d_path(const char* p){return p&&p[0]&&p[1]==':'&&jfs::fold(p[0])=='D';}
+bool is_z_path(const char* p){return p&&p[0]&&p[1]==':'&&(jfs::fold(p[0])=='Z'||jfs::fold(p[0])=='D');}
+ZHooks& hooks(const char* p){return is_d_path(p)?dhooks:zhooks;}
 bool z_mounted(){return zhooks.mounted&&zhooks.mounted();}
+bool d_mounted(){return dhooks.mounted&&dhooks.mounted();}
+bool hook_up(const char* p){return is_d_path(p)?d_mounted():z_mounted();}
+const char* hook_off(const char* p){return is_d_path(p)?"There is no disc in D:.":"Z: is not connected.";}
 // The top of the drive a path is on: "B:\\" or "Z:\\".
-inline const char* drive_root(const char* p){return is_z_path(p)?"Z:\\":"B:\\";}
+inline const char* drive_root(const char* p){return is_d_path(p)?"D:\\":is_z_path(p)?"Z:\\":"B:\\";}

@@ -59,6 +59,8 @@ static bool is_wav(const char* s){const unsigned k=slen(s);return k>4&&s[k-4]=='
 static void join(const char* f,const char* name,char* out,unsigned cap){
  copy_text(out,f,cap);const unsigned k=slen(out);if(k&&out[k-1]!='\\')append(out,cap,"\\");append(out,cap,name);}
 static bool is_b(){return folder[0]=='B'||folder[0]=='b';}
+static bool is_d(){return folder[0]=='D'||folder[0]=='d';}
+static bool st_disc,shown_disc;                                         // is there a disc in D:?
 static bool st_drive,shown_drive;                                       // is there a thumb drive in B:?
 static bool is_z(){return folder[0]=='Z'||folder[0]=='z';}
 static bool at_root(){return slen(folder)<=slen(root);}
@@ -66,7 +68,7 @@ static bool at_root(){return slen(folder)<=slen(root);}
 static u64 pending;                                                    // finished (8) and broken (16) come once from the kernel: keep them until a tick uses them
 static void status(){
  const u64 v=sys3(SYS_SND_STATUS,0,0,0);
- st_state=(unsigned)(v&3);st_held=(v>>2)&1;st_volume=(unsigned)((v>>8)&127);st_drive=(v>>5)&1;
+ st_state=(unsigned)(v&3);st_held=(v>>2)&1;st_volume=(unsigned)((v>>8)&127);st_drive=(v>>5)&1;st_disc=(v>>6)&1;
  st_sec=(unsigned)((v>>16)&0xfffff);st_len=(unsigned)((v>>36)&0xfffff);st_prog=(unsigned)(v>>56);
  pending|=v&0x18;
 }
@@ -77,6 +79,7 @@ static void load(){
  const u64 c=sys3(21,(u64)folder,(u64)entries,1024);
  if(c==~0ull){
   if(is_z())copy_text(note,"Z: is not connected. In the Console, type SMB MOUNT Z: to connect to the Dell.",sizeof note);
+  else if(is_d())copy_text(note,"Put a disc in the drive to see its songs here.",sizeof note);
   else if(is_b())copy_text(note,"Plug in a thumb drive to see its songs here.",sizeof note);
   else{sys3(28,(u64)err,sizeof err,0);copy_text(note,"That folder is not there yet. Make it in Files and put .wav songs in it.",sizeof note);}
  }else for(u64 i=0;i<c&&n<pl_max;++i){
@@ -99,7 +102,8 @@ static void tab_root(int t,char* out,unsigned cap){
  if(t==0){if(sys3(SYS_MUSIC_ROOT,(u64)out,cap,0)==~0ull)copy_text(out,"C:\\MUSIC",cap);}
  else if(t==1)copy_text(out,"C:\\SHARED\\MUSIC",cap);
  else if(t==2)copy_text(out,"Z:\\",cap);
- else copy_text(out,"B:\\",cap);
+ else if(t==3)copy_text(out,"B:\\",cap);
+ else copy_text(out,"D:\\",cap);
 }
 static void select_tab(int t){tab=t;tab_root(t,root,sizeof root);copy_text(folder,root,sizeof folder);load();}
 static void go_up(){
@@ -168,7 +172,7 @@ static View view(){
  v.sb_x=v.lx+v.lw;return v;
 }
 static int rows_of(const View& v){const int r=v.lh/pl_row;return r<1?1:r;}
-constexpr int tabs_n=4;                                                // 0.84.2: the fourth is the thumb drive
+constexpr int tabs_n=5;                                                // 0.84.2: the fourth is the thumb drive, the fifth the disc
 static Rect tab_rect(const View& v,int i){int s=v.w/tabs_n;if(s>158)s=158;return {v.x+i*s,v.tabs_y,s-4,28};}
 static Rect up_rect(const View& v){return {v.x,v.path_y,64,26};}
 static Rect btn_rect(const View& v,int i){static const int xs[4]={0,84,202,294},ws[4]={76,110,84,76};return {v.x+xs[i],v.py+62,ws[i],44};}
@@ -191,7 +195,7 @@ static void time_text(unsigned s,char* out,unsigned cap){
 static void paint(){
  status();
  const View v=view();
- static const char* tab_names[tabs_n]={"My Music","Shared Music","The Dell (Z:)","Thumb Drive"};
+ static const char* tab_names[tabs_n]={"My Music","Shared Music","The Dell (Z:)","Thumb Drive","Disc"};
  for(int i=0;i<tabs_n;++i)button(tab_rect(v,i),tab_names[i],i==tab?0x3d718a:0x2f3e4a,i==tab?0xffffff:0xc5d1d9,hover==300+i,2);
  button(up_rect(v),"Up",0x2f3e4a,at_root()?0x5c6973:0xd5dde3,hover==310&&!at_root(),2);
  text(v.x+76,v.path_y+19,3,0,folder,0xc9d6df,v.w-80-176);
@@ -297,6 +301,7 @@ static void on_key(char c){
 // A song (a path) was opened from Files: show its folder and play it. An empty path only shows the Player.
 static void on_open(const char* full){
  if(!full[0]){if(!folder[0])select_tab(0);return;}
+ if(fold(full[0])=='D'&&full[1]==':'&&full[2]=='\\'&&!full[3]){status();shown_disc=st_disc;if(st_state==0)select_tab(4);return;}    // a music CD went in: show it (but leave a song that is playing alone)
  unsigned len=slen(full),cut=len;
  while(cut&&full[cut-1]!='\\')--cut;
  if(!cut||len-cut==0||len-cut>=(unsigned)pl_name){copy_text(note,"That file name could not be played.",sizeof note);return;}
@@ -306,9 +311,9 @@ static void on_open(const char* full){
  f[cut]=0;
  if(cut>3)f[cut-1]=0;                                 // "C:\MUSIC\" -> "C:\MUSIC", but keep "C:\"
  const char d=full[0]&&full[1]==':'?fold(full[0]):0;
- status();shown_drive=st_drive;
- tab=d=='Z'?2:d=='B'?3:0;
- copy_text(root,d=='Z'?"Z:\\":d=='B'?"B:\\":"C:\\",sizeof root);
+ status();shown_drive=st_drive;shown_disc=st_disc;
+ tab=d=='Z'?2:d=='B'?3:d=='D'?4:0;
+ copy_text(root,d=='Z'?"Z:\\":d=='B'?"B:\\":d=='D'?"D:\\":"C:\\",sizeof root);
  copy_text(folder,f,sizeof folder);
  load();
  int k=-1;
@@ -328,6 +333,11 @@ static void on_tick(Mail* m){
  }
  if(flags&8){if(qat+1<qn)play_queue(qat+1);else{playing[0]=0;qat=-1;}status();}
  if(flags&16){playing[0]=0;qat=-1;copy_text(note,"The song stopped answering, so the Player stopped.",sizeof note);}
+ if(st_disc!=shown_disc){
+  shown_disc=st_disc;
+  if(!st_disc&&qfolder[0]=='D'){playing[0]=0;qat=-1;}
+  if(is_d()){copy_text(folder,root,sizeof folder);load();news=true;}
+ }
  m->ret=(news||flags||st_sec!=shown_second||st_state!=shown_state)?1:0;
 }
 
@@ -338,7 +348,7 @@ static const char* mail_path(){return (const char*)(MAIL_ADDR+0x800);}
 #endif
 extern "C" void app_event(){
  Mail* m=mail();
- if(!started){started=true;output=0;qat=-1;sel=-1;pending=0;hover=-1;shown_second=0xffffffffu;shown_state=9;tab=0;folder[0]=0;root[0]=0;note[0]=0;playing[0]=0;qn=0;last_click=-1;select_tab(0);status();shown_drive=st_drive;}
+ if(!started){started=true;output=0;qat=-1;sel=-1;pending=0;hover=-1;shown_second=0xffffffffu;shown_state=9;tab=0;folder[0]=0;root[0]=0;note[0]=0;playing[0]=0;qn=0;last_click=-1;select_tab(0);status();shown_drive=st_drive;shown_disc=st_disc;}
  switch(m->type){
   case PE_PAINT:win_w=(int)m->a;win_h=(int)m->b;paint();break;
   case PE_KEY:on_key((char)m->a);break;
