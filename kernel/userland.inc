@@ -373,15 +373,17 @@ void background_tick(){
 // The desktop was busy this round. If the background programs have been kept waiting half a second, give one a slice anyway.
 void background_starved(){if(smp::ready()){if(!running)smp::tick();return;}if(any_bg()&&!running&&timer_ticks>next_bg+50){const int i=bg_next();if(i>=0){if(procs[i].pending)pend_run(unsigned(i));else bg_slice(unsigned(i));}next_bg=timer_ticks+2;}}
 // Runs a program image once with one number as its argument (the APP command's test programs).
-void run(const uint8_t* image,size_t size,uint64_t arg){
+// word: something for the program to read at 0x800 of its mail page (JS: the file to run). seconds: how long it may take.
+void run(const uint8_t* image,size_t size,uint64_t arg,const char* word=nullptr,unsigned seconds=3){
  select(0);
  if(!load(image,size))return;
- cur->exit_code=0;deadline=timer_ticks+budget_ticks;running=true;
+ if(word){char* m=reinterpret_cast<char*>(cur->mail_addr)+0x800;unsigned i=0;for(;word[i]&&i<511;++i)m[i]=word[i];m[i]=0;}
+ cur->exit_code=0;deadline=timer_ticks+seconds*100;running=true;
  const uint64_t result=user_enter(cur->entry_point,cur->stack_top,arg,&cur->ctx);
  running=false;
  unload();
  if(result==0){say("PROGRAM FINISHED. IT RETURNED ");say_number(cur->exit_code);say(".\n");}
- else if(fault_vector==0x20)say("THE PROGRAM RAN FOR OVER 3 SECONDS AND THE TIMER STOPPED IT. THE SYSTEM IS FINE.\n");
+ else if(fault_vector==0x20){say("THE PROGRAM RAN FOR OVER ");say_number(seconds);say(" SECONDS AND THE TIMER STOPPED IT. THE SYSTEM IS FINE.\n");}
  else{say("THE PROGRAM CRASHED AND WAS STOPPED. THE SYSTEM IS FINE. (PROCESSOR EXCEPTION ");say_number(fault_vector);say(" AT ");
   char h[20];int k=0;for(int i=60;i>=0;i-=4)h[k++]="0123456789ABCDEF"[(fault_rip>>i)&15];h[k]=0;say(h);say(")\n");}
 }
@@ -438,6 +440,16 @@ bool tasks_command(int argc,char** a){
   const uint64_t used=p.cpu+smp::so_far(i);userland::say_number(used/100);say(".");const char h[3]={char('0'+used/10%10),char('0'+used%10),0};say(h);if(const int k=smp::core_of(i);k>=0){say("   ON CORE ");userland::say_number(unsigned(k)+2);}say("\n");}
  if(!n)say("NO PROGRAMS ARE LOADED.\n");
  return true;
+}
+// JS FILE.JS (0.81.0): runs a JavaScript file with C:\\APPS\\QJS.APP.
+bool js_command(int argc,char** a){
+ if(argc!=2){say("USE JS FILE.JS (RUNS A JAVASCRIPT FILE).\n");return true;}
+ if(!filesystem.mounted){say("DRIVE C IS NOT MOUNTED.\n");return true;}
+ const int id=filesystem.resolve(a[1]);if(id<0||filesystem.entries()[id].kind!=1){say("THERE IS NO FILE ");say(a[1]);say(".\n");return true;}
+ static char path[512];if(!filesystem.path(unsigned(id),path,sizeof path)){say("CANNOT WORK OUT THAT FILE'S PATH.\n");return true;}
+ size_t size=0;const uint8_t* image=userland::file_image("C:\\APPS\\QJS.APP",size);
+ if(!image){say("THAT NEEDS C:\\APPS\\QJS.APP..\n");return true;}
+ userland::run(image,size,0,path,30);return true;
 }
 // APP TEST [0-4]   OR   APP BG START: run the built-in test program. APP C:\PATH\FILE.APP [number]: run a program file from drive C:.
 bool app_command(int argc,char** a){

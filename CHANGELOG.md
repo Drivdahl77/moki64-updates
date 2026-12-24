@@ -1,3 +1,7 @@
+## 0.81.0-dev - LongArm
+
+SSH: work on another computer over an encrypted link (SSH USER@COMPUTER), or run one command there. The first time MOKI shows that computer's key and asks; it is kept in C:\SSH\KNOWN.TXT, in the same form as 0.71.66, and a changed key stops the connection. DELL starts the helper on the Dell. BACKUP copies your folder to Z:\BACKUP\NAME-YEAR-MONTH-DAY. LAG shows the longest pauses in the system. JS runs a JavaScript file with C:\APPS\QJS.APP.
+
 ## 0.80.0-dev - NewLocks
 
 Secure web pages with TLS 1.3, the newest kind, besides TLS 1.2: sites that turn the older one down now open. MOKI asks with 1.2 first, asks again with 1.3 when a site refuses, and remembers which sites want it. New Console commands: HTTPS (FETCH for secure addresses) and NETTIME (how long the last secure pages took). When a site is refused the message says why in plain words.

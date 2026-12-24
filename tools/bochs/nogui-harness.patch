@@ -16,7 +16,7 @@ index a2b215c..e175bc0 100644
 +static int mk_letter(char c,bool&sh){sh=false;
 + if(c>='a'&&c<='z')return BX_KEY_A+c-'a';if(c>='A'&&c<='Z'){sh=true;return BX_KEY_A+c-'A';}if(c>='0'&&c<='9')return BX_KEY_0+c-'0';
 + switch(c){case ' ':return BX_KEY_SPACE;case '\n':return BX_KEY_ENTER;case '.':return BX_KEY_PERIOD;case ',':return BX_KEY_COMMA;case '-':return BX_KEY_MINUS;case '=':return BX_KEY_EQUALS;case '/':return BX_KEY_SLASH;case '\\':return BX_KEY_BACKSLASH;case ';':return BX_KEY_SEMICOLON;
-+ case ':':sh=true;return BX_KEY_SEMICOLON;case '*':sh=true;return BX_KEY_8;case '+':sh=true;return BX_KEY_EQUALS;case '_':sh=true;return BX_KEY_MINUS;}
++ case ':':sh=true;return BX_KEY_SEMICOLON;case '*':sh=true;return BX_KEY_8;case '+':sh=true;return BX_KEY_EQUALS;case '_':sh=true;return BX_KEY_MINUS;case '@':sh=true;return BX_KEY_2;case '$':sh=true;return BX_KEY_4;case '(':sh=true;return BX_KEY_9;case ')':sh=true;return BX_KEY_0;case '|':sh=true;return BX_KEY_BACKSLASH;}
 + return -1;}
 +static int mk_name(const std::string&n){static const struct{const char*n;int k;}t[]={{"enter",BX_KEY_ENTER},{"esc",BX_KEY_ESC},{"tab",BX_KEY_TAB},{"up",BX_KEY_UP},{"down",BX_KEY_DOWN},{"left",BX_KEY_LEFT},{"right",BX_KEY_RIGHT},{"space",BX_KEY_SPACE},{"bs",BX_KEY_BACKSPACE},{"del",BX_KEY_DELETE},{"ctrl",BX_KEY_CTRL_L},{"alt",BX_KEY_ALT_L},{"shift",BX_KEY_SHIFT_L},{"win",BX_KEY_WIN_L},{"f1",BX_KEY_F1},{"f2",BX_KEY_F2},{"f3",BX_KEY_F3},{"f4",BX_KEY_F4},{"f5",BX_KEY_F5},{"f10",BX_KEY_F10}};
 + for(auto&e:t)if(n==e.n)return e.k;bool s;return n.size()==1?mk_letter(n[0],s):-1;}

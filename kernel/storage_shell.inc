@@ -104,6 +104,11 @@ const HelpItem help_items[]={
  {"NSLOOKUP","Look up a name","NSLOOKUP example.com"},
  {"FETCH","Get a web page","FETCH http://example.com/"},
  {"HTTPS","Get a secure web page","HTTPS https://github.com/"},
+ {"SSH","Log in to another computer","SSH user@computer [command]"},
+ {"DELL","Start the helper on the Dell","DELL"},
+ {"BACKUP","Copy your folder to the Dell","BACKUP"},
+ {"LAG","Longest pauses in the system","LAG"},
+ {"JS","Run a JavaScript file","JS SCRIPT.JS"},
  {"NETTIME","Time of the last secure pages","NETTIME"},
  {"SPEED","Measure network speed","SPEED http://ADDRESS/big.bin"},
  {"SMB","Files on the Dell/Samba","SMB CONNECT ip share user"},
@@ -175,6 +180,9 @@ void filesystem_help(const char* topic){
  else if(jfs::same(topic,"NSLOOKUP"))say("NSLOOKUP NAME - ASK THE NAME SERVER FOR A NAME'S ADDRESS.\n");
  else if(jfs::same(topic,"SMB"))say("SMB - FILES ON THE DELL (SAMBA / WINDOWS SHARE). TYPE SMB FOR THE FULL LIST.\nEXAMPLE: SMB CONNECT 192.168.1.50 \"Moki Studio\" joe\n");
  else if(jfs::same(topic,"SPEED"))say("SPEED ADDRESS - DOWNLOAD A FILE AND REPORT KB/S AND DROPPED FRAMES.\n");
+ else if(jfs::same(topic,"SSH"))say("SSH - WORK ON ANOTHER COMPUTER OVER AN ENCRYPTED LINK. SSH USER@COMPUTER LOGS IN (ESC ENDS IT); SSH USER@COMPUTER COMMAND RUNS ONE COMMAND.\nTHE FIRST TIME YOU ARE SHOWN THAT COMPUTER'S KEY AND ASKED TO TRUST IT; IT IS KEPT IN C:\\SSH\\KNOWN.TXT. PASSWORDS ARE NEVER KEPT.\n");
+ else if(jfs::same(topic,"DELL"))say("DELL - START THE HELPER ON THE DELL, WHEN IT IS NOT RUNNING. IT LOGS IN WITH SSH AND ASKS FOR THE DELL'S PASSWORD.\n");
+ else if(jfs::same(topic,"BACKUP"))say("BACKUP [FOLDER] - COPY A FOLDER (YOUR OWN WHEN NONE IS NAMED) AND EVERYTHING IN IT TO THE DELL: Z:\\BACKUP\\NAME-YEAR-MONTH-DAY.\nZ: MUST BE CONNECTED. NOTHING IS DELETED. A SECOND BACKUP ON THE SAME DAY WRITES OVER THE FIRST. ESC STOPS IT.\n");
  else if(jfs::same(topic,"FETCH"))say("FETCH ADDRESS [FILE] - GET A WEB PAGE AND SHOW IT, OR SAVE IT.\nSECURE https:// PAGES TOO: THE SITE HAS TO PROVE WHO IT IS.\nFOLLOWS UP TO 5 REDIRECTS. UP TO 4 MB. ESC STOPS. FETCH URL | MORE PAGES IT.\n");
  else if(jfs::same(topic,"NETSCAN"))say("NETSCAN [ADDRESS/BITS] - FIND THE DEVICES ON YOUR HOME NETWORK: PRINTERS, PHONES,\nCOMPUTERS, TVS. IT PINGS EVERY ADDRESS, CHECKS COMMON SERVICES, AND READS NAMES.\nIN QEMU, RUN.SH TELLS MOKI WHICH NETWORK IS YOURS; OR GIVE IT: NETSCAN 192.168.1.0/24.\nTHE DESKTOP'S MY NETWORK WINDOW DOES THE SAME. ESC STOPS.\n");
  else if(jfs::same(topic,"PARTITIONS"))say("PARTITIONS (OR PARTS) - SHOW THE PARTITION TABLE OF EACH SATA DRIVE (GPT OR MBR): WHAT WINDOWS OR LINUX PUT ON IT.\nREAD-ONLY: IT READS A FEW SECTORS AND WRITES NOTHING. THIRD STEP OF DISK SUPPORT.\n");
@@ -306,7 +314,7 @@ bool checkdisk_command(int argc,char** a){
    ++p;}}
  check_disk(fix,verbose,surface,spares,argc>1);return true;
 }
-bool app_command(int argc,char** a);bool tasks_command(int argc,char** a);namespace smp{bool command(int argc,char** a);}
+bool app_command(int argc,char** a);bool js_command(int argc,char** a);bool tasks_command(int argc,char** a);namespace smp{bool command(int argc,char** a);}
 namespace gui{bool edit_launch(const char* path);}
 void timer_command();
 // 0.78.0: what REBOOT does, for UPDATE ALL too.
@@ -320,6 +328,7 @@ bool storage_command(int argc,char** a){
  if((jfs::same(cmd,"WRITE")||jfs::same(cmd,"APPEND"))&&argc==4&&jfs::same(a[1],"FILE")){a[1]=a[2];a[2]=a[3];argc=3;}
  if(jfs::same(cmd,"PERF")){perf::enabled=!perf::enabled;say(perf::enabled?"TIMING ON (SERIAL TSC CYCLES).\n":"TIMING OFF.\n");return true;}
  if(jfs::same(cmd,"APP"))return app_command(argc,a);
+ if(jfs::same(cmd,"JS"))return js_command(argc,a);
  if(argc==1&&(jfs::same(cmd,"HEARTS")||jfs::same(cmd,"FLIGHT")||jfs::same(cmd,"SOLITAIRE"))){char* b[2]={const_cast<char*>("APP"),const_cast<char*>(cmd)};return app_command(2,b);}
  if(jfs::same(cmd,"CORES"))return smp::command(argc,a);
  if(jfs::same(cmd,"TASKS"))return tasks_command(argc,a);

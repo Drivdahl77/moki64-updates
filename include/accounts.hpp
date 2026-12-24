@@ -216,7 +216,7 @@ inline bool allowed(const Session* s,const char* path,bool write){
 // Admin: disk repair and attribute tools. Operator: the network, USB, SMB (the Dell), printer and hardware tools.
 inline Level command_level(const char* w){
  static const char* const admin[]={"FORMAT","CHECKDISK","SPARE","ATTRIB","RETENTION","PERF"};
- static const char* const op[]={"WIFI","AIC","BT","USB","SMB","PRINTER","NETSCAN","DISKS","DISKINFO","PARTITIONS","PARTS","PCI","NICINFO","LEDS","TOUCHPAD","HDA","SOUND","UPDATE"};
+ static const char* const op[]={"SSH","DELL","BACKUP","WIFI","AIC","BT","USB","SMB","PRINTER","NETSCAN","DISKS","DISKINFO","PARTITIONS","PARTS","PCI","NICINFO","LEDS","TOUCHPAD","HDA","SOUND","UPDATE"};
  for(const char* a:admin)if(same(w,a))return Level::Admin;
  for(const char* o:op)if(same(w,o))return Level::Operator;
  return Level::User;

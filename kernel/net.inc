@@ -441,7 +441,24 @@ void cmd_wifi(int mode){          // 0 = look, 1 = WIFI ON, 2 = WIFI FW, 3 = WIF
 }
 // Called from the keyboard loop and the desktop loop.
 void usb_tick();void touchpad_tick();
-void net_tick(){net::poll();usb_tick();touchpad_tick();}
+// LAG (0.81.0): the longest that each part of one round has kept the rest of MOKI waiting.
+struct Lag{uint64_t start=0,last=0,worst_at=0;uint64_t whole=0,net=0,usb=0,pad=0;unsigned slow=0;};Lag lagstat;
+void net_tick(){
+ const uint64_t a=perf::ticks();net::poll();const uint64_t b=perf::ticks();usb_tick();const uint64_t c=perf::ticks();touchpad_tick();const uint64_t d=perf::ticks();
+ auto& l=lagstat;const auto most=[](uint64_t& m,uint64_t v){if(v>m)m=v;};
+ if(!l.start)l.start=a;
+ else{if(a-l.last>l.whole){l.whole=a-l.last;l.worst_at=a;}if(tsc_per_ms&&a-l.last>50*tsc_per_ms)++l.slow;}
+ l.last=d;most(l.net,b-a);most(l.usb,c-b);most(l.pad,d-c);
+}
+void cmd_lag(bool reset){
+ if(reset){lagstat=Lag{};say("LAG: COUNTING FROM NOW.\n");return;}
+ const Lag l=lagstat;const uint64_t per=tsc_per_ms?tsc_per_ms:1000000,now=perf::ticks();
+ const auto line=[&](const char* s,uint64_t v){say(s);number(v/per);say(" MS\n");};
+ say("LONGEST PAUSES IN THE LAST ");number((now-l.start)/per/1000);say(" SECONDS:\n");
+ say("  BETWEEN TWO ROUNDS   ");number(l.whole/per);say(" MS (");number((now-l.worst_at)/per/1000);say(" S AGO)\n");
+ line("  NETWORK              ",l.net);line("  USB AND WI-FI CARD   ",l.usb);line("  TOUCHPAD             ",l.pad);
+ say("  PAUSES OVER 50 MS    ");number(l.slow);say("\nTYPE LAG RESET TO START COUNTING AGAIN.\n");
+}
 #include "usb.inc"
 #include "i2c.inc"
 #include "disks.inc"

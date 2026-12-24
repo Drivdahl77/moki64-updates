@@ -26,6 +26,7 @@ void wc_put(char c,bool bold,uint8_t tint){
  wc_dirty=true;
 }
 // Removes what is on the last line (the -- MORE -- prompt).
+void wc_back(){if(wc_len[wc_last]){--wc_len[wc_last];wc_dirty=true;}}   // one place back (SSH)
 void wc_erase_line(){wc_len[wc_last]=0;wc_dirty=true;}
 void wc_clear(){
  for(unsigned i=0;i<wc_lines;++i)wc_len[i]=0;

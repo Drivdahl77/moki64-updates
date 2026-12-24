@@ -4,6 +4,7 @@
 // lead back to one of the authorities in include/trust_anchors.inc; otherwise the connection fails and says why.
 #include "../include/trust_anchors.inc"
 #include "tls13.hpp"
+#include "ssh2.hpp"
 void acct_random(uint8_t* o,unsigned n);
 namespace tls{
 br_ssl_client_context sc;br_x509_minimal_context xc;
@@ -125,12 +126,17 @@ void received(tcp_pcb* pcb,pbuf* p){                             // p null: the 
  else{if(in_at){in=pbuf_free_header(in,uint16_t(in_at));in_at=0;}if(in)pbuf_cat(in,p);else in=p;}
  pump();
 }
-void connected(){
- const uint64_t now=clock_now();
- struct{uint8_t pool[32];uint64_t hw[8];uint64_t t[4];}seed;acct_random(seed.pool,32);
+// Bytes nobody can guess: the pool MOKI stirs with every key and mouse move, and the processor's own generator when it has one. (SSH uses this too.)
+struct Seed{uint8_t pool[32];uint64_t hw[8];uint64_t t[4];};
+void fill(Seed& seed){
+ acct_random(seed.pool,32);
  uint32_t a=1,b,c=0,d;asm volatile("cpuid":"+a"(a),"=b"(b),"+c"(c),"=d"(d));
  for(auto& x:seed.hw){x=0;if(c&(1u<<30))for(int k=0;k<10;++k){bool ok;asm volatile("rdrand %0":"=r"(x),"=@ccc"(ok));if(ok)break;}}
- seed.t[0]=perf::ticks();seed.t[1]=timer_ticks;seed.t[2]=now;static uint64_t count=0;seed.t[3]=++count;
+ seed.t[0]=perf::ticks();seed.t[1]=timer_ticks;seed.t[2]=uint64_t(clock_now());static uint64_t count=0;seed.t[3]=++count;
+}
+void connected(){
+ const uint64_t now=clock_now();
+ Seed seed;fill(seed);
  started=timer_ticks;shaking=true;last_error=0;
  if(newer){c13.start(host,TAs,TAs_NUM,now?uint32_t(now/86400+719528):0,uint32_t(now%86400),&seed,sizeof seed);tls13::wipe(&seed,sizeof seed);pump();return;}
  br_ssl_client_init_full(&sc,&xc,TAs,TAs_NUM);
