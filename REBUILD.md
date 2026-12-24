@@ -23,8 +23,8 @@ from the 0.66.90 source and rebuilds what is missing, then goes further.
 - [x] 0.72.0-dev: a slow program no longer freezes the others or gets killed after 3 seconds. The timer pauses it, the desktop
       gives it turns, keys typed meanwhile wait for it. New Console command TASKS (TASKS STOP NAME). Tested in Bochs.
 
-- [ ] 0.73.0-dev, IN PROGRESS: programs run on the other cores (kernel/cores.inc). Boots, CORES TEST passes and three busy programs ran
-      on three cores in Bochs. Still to test: more programs than cores, a crash on another core, TASKS STOP, decimal math in two programs.
+- [x] 0.73.0-dev: programs run on the other cores (kernel/cores.inc: read its first lines). Tested in Bochs with 2 and 4 cores: more busy
+      programs than cores, a crash on another core, TASKS STOP, decimal math in two programs at once. Not yet tried on a real laptop.
 
 ## Joe's idea (23 December): reuse the finished programs instead of rewriting them
 The .APP files on `main` are complete programs. FLIGHT.APP 0.71.66 (link base 0x10000001000, the games' slot; about 26 MB in memory; uses SSE)
@@ -33,7 +33,6 @@ Try the same with the browser, Studio, Files and Console.
 
 ## To do (what 0.71.66 has and this does not)
 - [ ] A paused program's window shows "Working..."; keep its last picture instead
-- [ ] Other processor cores: wake them, a stack/tables/timer for each, a kernel lock, CORES command; then run programs on them (new)
 - [ ] Program files over 1 MB; floating point (SSE) and a small C library for programs
 - [ ] Shared push-in buttons, UPDATE INSTALL / UPDATE KERNEL from GitHub
 - [ ] HTTPS (TLS 1.3 with certificate check); SSH client; DELL command; Wi-Fi watchdog
