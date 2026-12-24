@@ -1,0 +1,130 @@
+[2J[01;01H[=3h[2J[01;01H[2J[01;01H[=3h[2J[01;01H[2J[01;01H[=3h[2J[01;01HBdsDxe: loading Boot0001 "UEFI QEMU DVD-ROM QM00005 " from PciRoot(0x0)/Pci(0x1F,0x2)/Sata(0x2,0xFFFF,0x0)
+BdsDxe: starting Boot0001 "UEFI QEMU DVD-ROM QM00005 " from PciRoot(0x0)/Pci(0x1F,0x2)/Sata(0x2,0xFFFF,0x0)
+[2J[01;01H[01;01H[2J[01;01H[01;01HMOKIE64: ENTER 0.4.0-phase4
+CPU: GDT IDT TSS IST installed; IRQs masked
+MEMMAP: validated; usable bytes=0x000000007F6ED000
+ACPI: RSDP validated; tables not yet enabled
+FRAMEBUFFER: validated RGB32
+MEMORY: allocation/free/write/reservation self-tests PASS
+KEYBOARD: i8042 polling, translated set 1 ready
+STORAGE: ATA PIO DISK IDENTIFIED; FLUSH SUPPORTED.
+JOEFS 64 MOUNTED.
+TYPE HELP FOR COMMANDS. SHUTDOWN TO EXIT.
+C:\> MOKIE64: READY
+dir
+DIRECTORY OF C:\
+<DIR>  BASIC
+<DIR>  BIN
+<DIR>  DOCS
+<DIR>  GAMES
+<DIR>  SYSTEM
+<DIR>  TEMP
+0 FILES, 6 DIRECTORIES, 0 BYTES
+C:\> mkdir /DOCS/Storage
+OK.
+C:\> md /DOCS/Storage/Nested
+OK.
+C:\> cd /DOCS/Storage/Nested
+C:\DOCS\Storage\Nested
+C:\DOCS\Storage\Nested> pwd
+C:\DOCS\Storage\Nested
+C:\DOCS\Storage\Nested> write "A long filename with spaces beyond the old eight character limit.txt" "Hello Joe"
+OK.
+C:\DOCS\Storage\Nested> truncate "A long filename with spaces beyond the old eight character limit.txt" 9001
+OK.
+C:\DOCS\Storage\Nested> append "A long filename with spaces beyond the old eight character limit.txt" "tail"
+OK.
+C:\DOCS\Storage\Nested> copy "A long filename with spaces beyond the old eight character limit.txt" /BASIC/copied.bin
+OK.
+C:\DOCS\Storage\Nested> move /BASIC/copied.bin /GAMES/moved.bin
+OK.
+C:\DOCS\Storage\Nested> ren /GAMES/moved.bin renamed.bin
+OK.
+C:\DOCS\Storage\Nested> copy "A long filename with spaces beyond the old eight character limit.txt" /GAMES/renamed.bin
+OVERWRITE DESTINATION FILE? TYPE YES TO CONTINUE: NO
+CANCELLED.
+C:\DOCS\Storage\Nested> copy "A long filename with spaces beyond the old eight character limit.txt" /GAMES/renamed.bin
+OVERWRITE DESTINATION FILE? TYPE YES TO CONTINUE: YES
+OK.
+C:\DOCS\Storage\Nested> write /TEMP/target "replace me"
+OK.
+C:\DOCS\Storage\Nested> move /GAMES/renamed.bin /TEMP/target
+OVERWRITE DESTINATION FILE? TYPE YES TO CONTINUE: YES
+OK.
+C:\DOCS\Storage\Nested> rename /TEMP/target saved.bin
+OK.
+C:\DOCS\Storage\Nested> mkdir /TEMP/empty
+OK.
+C:\DOCS\Storage\Nested> rmdir /TEMP/empty
+OK.
+C:\DOCS\Storage\Nested> rd /DOCS/Storage
+DIRECTORY NOT EMPTY.
+C:\DOCS\Storage\Nested> touch /TEMP/remove-me
+OK.
+C:\DOCS\Storage\Nested> delete /TEMP/remove-me /P
+PERMANENT DELETE AND ZERO FILL; NO UNDELETE OR SECURE ERASURE GUARANTEE. TYPE YES TO CONTINUE: NO
+CANCELLED.
+C:\DOCS\Storage\Nested> delete /TEMP/remove-me
+OK.
+C:\DOCS\Storage\Nested> type /TEMP/remove-me
+PATH NOT FOUND.
+C:\DOCS\Storage\Nested> touch /TEMP/mixedCase.txt
+OK.
+C:\DOCS\Storage\Nested> touch /TEMP/MIXEDCASE.TXT
+NAME ALREADY EXISTS.
+C:\DOCS\Storage\Nested> touch /NOPE/file
+PATH NOT FOUND.
+C:\DOCS\Storage\Nested> touch bad*name
+INVALID FILENAME.
+C:\DOCS\Storage\Nested> write /TEMP/hello.txt "Hello again Joe"
+OK.
+C:\DOCS\Storage\Nested> type /TEMP/hello.txt
+Hello again Joe
+C:\DOCS\Storage\Nested> write /TEMP/hello.txt "Changed"
+REPLACE FILE CONTENTS? TYPE YES TO CONTINUE: NO
+CANCELLED.
+C:\DOCS\Storage\Nested> type /TEMP/hello.txt
+Hello again Joe
+C:\DOCS\Storage\Nested> cd ..
+C:\DOCS\Storage
+C:\DOCS\Storage> cd C:\
+C:\
+C:\> write /TEMP/rename-source "Rename bytes"
+OK.
+C:\> write /TEMP/rename-target "Keep bytes"
+OK.
+C:\> ren /TEMP/rename-source rename-target
+OVERWRITE DESTINATION FILE? TYPE YES TO CONTINUE: NO
+CANCELLED.
+C:\> type /TEMP/rename-target
+Keep bytes
+C:\> ren /TEMP/rename-source rename-target
+OVERWRITE DESTINATION FILE? TYPE YES TO CONTINUE: YES
+OK.
+C:\> type /TEMP/rename-target
+Rename bytes
+C:\> touch /TEMP/commit-marker
+OK.
+C:\> free
+TOTAL: 134217728 BYTES
+LIVE DATA: 32768 BYTES
+METADATA: 139264 BYTES
+FALLBACK-HELD: 0 BYTES
+AVAILABLE: 134045696 BYTES
+C:\> checkdisk
+CHECKDISK: BOTH SNAPSHOTS VALID.
+READ-ONLY CHECK; NO REPAIR OR WRITES PERFORMED.
+C:\> help copy
+COPY/MOVE SOURCE DEST - FILE COPY OR FILE/DIRECTORY MOVE.
+EXISTING FILES REQUIRE YES CONFIRMATION. DIRECTORIES ARE NOT COPIED.
+C:\> format
+FORMAT YES - ONLY FORMATS A COMPLETELY ZERO-FILLED DISK.
+FOR AN EXISTING DISK, CLOSE QEMU AND USE ./reset-disk.sh.
+RESET MAKES A VERIFIED BACKUP BEFORE CREATING A NEW DISK.
+C:\> format YES
+FORMAT BLANK DATA DISK? TYPE YES TO CONTINUE: YES
+FORMAT REFUSED: DISK IS NOT BLANK. USE RESET-DISK.SH FOR BACKUP.
+C:\> type /TEMP/hello.txt
+Hello again Joe
+C:\> shutdown
+DISK FLUSHED. POWERING OFF.

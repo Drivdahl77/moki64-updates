@@ -1,0 +1,7 @@
+build/
+*.o
+*.img
+*.iso
+__pycache__/
+release/
+source-history.bundle

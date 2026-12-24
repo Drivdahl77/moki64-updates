@@ -1,0 +1,9 @@
+PASS host framebuffer/range validation
+PASS page allocator boundaries, reservations, exhaustion, invalid/double free
+PASS two independent UEFI builds/boots and complete keyboard command suites
+PASS HELP VER CLS MEM, mixed case, unknown input, Backspace, Shift punctuation
+PASS 140-character rejection, wrapping, repeated output/scrolling, stable MEM counts
+PASS runtime physical page write/free/reserved-region self-tests
+PASS divide error and page fault register diagnostics and visible fault screens
+PASS missing framebuffer safe rejection
+PASS clean QMP close on all five boots

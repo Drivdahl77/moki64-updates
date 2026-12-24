@@ -1,0 +1,22 @@
+MOKIE64 0.8.2 — Persistent Moki Logo Update
+
+The complete official Moki artwork now appears in the upper-right header after
+ the splash screen. The command area stays at its existing size and position.
+Scrolling, cursor movement and CLS do not touch the logo. The splash is retained.
+The header diagnostic line was shortened to avoid the logo at 640-pixel width.
+No disk contents or storage implementation were changed.
+
+Validation passed:
+- Actual framebuffer drawing at 640 and 1024 pixels wide: logo visible; header
+  unchanged after 5,000 characters, scrolling, cursor drawing and CLS.
+- Existing actual font/keyboard and filename display tests.
+- Production strict freestanding kernel compile and ELF link.
+
+Live QEMU boot and ISO generation were not available here: QEMU and xorriso
+are absent. build/persistent-logo/kernel.elf is the newly linked kernel.
+The release/ ISO is inherited and is NOT the updated boot image. Use bash run.sh
+from the extracted project folder on the configured Linux machine; it builds
+current source rather than launching the inherited release ISO.
+
+The seven-byte root entry and intermittent keyboard stalls remain unresolved;
+this update makes no new claims about either issue.

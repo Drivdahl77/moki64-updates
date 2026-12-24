@@ -1,0 +1,5 @@
+{
+  "status": "PASS",
+  "fault": "approved logo temporarily unavailable at build time",
+  "behavior": "build refused; current ISO hash and selection unchanged; approved asset restored"
+}

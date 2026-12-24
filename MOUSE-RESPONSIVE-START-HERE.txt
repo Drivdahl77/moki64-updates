@@ -1,0 +1,7 @@
+Extract to a fresh folder. In the folder containing START, run:
+
+bash START
+
+Open Files and double-click DOCS and GAMES at your usual pace.
+This build removes the mouse trace writes from the input loop.
+The mouse driver now honors button changes even when movement overflows.

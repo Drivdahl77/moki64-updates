@@ -1,0 +1,6 @@
+PASS guest file commands and confirmations
+PASS 9005-byte file exports match after three boots
+PASS clean SHUTDOWN flush/poweroff
+PASS ATA injected write failure freezes writes
+PASS unknown/corrupt disks unchanged
+PASS fallback recovery after latest metadata CRC corruption

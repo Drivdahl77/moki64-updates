@@ -1,0 +1,24 @@
+MOKIE64 COMMAND REFERENCE
+------------------------------------------------------------------------
+HELP <command> gives syntax and an example.
+File
+  TYPE          Display file text         COPY          Copy files
+  MOVE          Move files or folders     REN/RENAME    Rename files
+  DELETE/DEL    Delete; /P permanent      UNDELETE      List or restore files
+  TOUCH         Create empty file         WRITE         Replace file text
+  APPEND        Add file text             TRUNCATE      Set file length
+Directory
+  DIR           List sorted entries       CD/CHDIR      Change directory
+  PWD           Show current path         MD/MKDIR      Create directory
+  RD/RMDIR      Remove empty folder
+System
+  HELP          Command reference         VER           Version
+  ABOUT         About MOKIE64             CLS           Clear screen
+  MEM           Memory and self-tests     DRIVE         List volumes
+  SHUTDOWN      Save and power off
+Utility
+  FREE          Disk space details        CHECKDISK     Read-only disk check
+  RETENTION     Future delete days        FORMAT        Format blank disk
+  PERF          Toggle serial timing
+C: JoeFS | B: FAT32 READ-ONLY: DIR, CD, TYPE, COPY imports to C:.
+PgUp/PgDn: scrollback | Up/Down: recall | HELP PATTERNS: * and ?

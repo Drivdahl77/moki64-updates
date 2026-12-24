@@ -1,0 +1,54 @@
+MOKIE64 0.10.0 — Phase 10 candidate
+
+Full-screen DOS console
+- Removed the permanent logo and fixed header. The logo remains only on the
+  brief startup splash; startup/version lines scroll like ordinary text.
+- Uses the entire guest display. Default: 1280x800, 80 columns x 25 rows,
+  crisp 16x32 double-pixel bitmap cells, light gray on black.
+- Grid dimensions follow the boot framebuffer. Narrower 1024x768 uses 64x24;
+  640x480 uses 80x30 with the original 8x16 bitmap cells.
+- Preserved the 500-row scrollback ring and input/history editing. Keystrokes
+  paint changed cells; full redraws occur for scrollback navigation, not typing.
+- UEFI provides a framebuffer rather than portable hardware VGA text mode.
+  QEMU window resizing/full-screen scales that boot framebuffer; live guest
+  resolution changes are not implemented. No display driver or disk format change.
+
+HELP
+- Categorized File, Directory, System and Utility reference with aligned names.
+- Two columns at 80+ columns; one below 80. The default overview fits one screen.
+- HELP <command> includes an example and the implemented syntax/behavior.
+- Includes UNDELETE, RETENTION, aliases and accurate pattern/permanent-delete
+  details. PATH and HISTORY are not advertised as commands. Recall stays Up/Down.
+
+DIR
+- Shared C:/B: listing snapshot sorts directories first, then files,
+  case-insensitively with stored-byte and entry-ID tie breakers.
+- Filtering happens before sorting; sorting never rewrites disk entries.
+- Aligned <DIR>/right-aligned byte-size field; accurate filtered counts/bytes.
+- C: shows available allocation bytes. B: free space is not scanned or invented.
+- An empty literal directory now reports zero files/directories/bytes;
+  an unmatched wildcard still reports no matching files.
+
+Preserved C: JoeFS, B: read-only FAT32, A: unavailable; existing file operations,
+protected/permanent delete safeguards, retention, persistent history and shutdown.
+No JoeFS, FAT32, ATA or on-disk layout changes.
+
+Launch: bash run.sh
+Tests:  bash test.sh
+
+--- Previous changes ---
+0.9.0 Phase 9 candidate: see PHASE9-CHANGES.txt and PHASE9-TEST-REPORT.txt.
+
+PHASE 8 DEVELOPMENT STATUS — 2026-11-16
+
+Implemented: official approved MOKIE64 logo PNG; RGB565 conversion; embedded 640x427 boot splash, centered without distortion; automatic console restoration; build integration.
+
+Verified: main.cpp compiled with -Werror; logo.S assembled; kernel linked successfully.
+
+NOT VERIFIED: QEMU boot, logo visible in guest, keyboard input, latency reduction, seven-byte filesystem discrepancy, shutdown/restart and persistence regression. No claim of full Phase 8 acceptance.
+
+No changes to disk images or JoeFS data. Existing Phase 7 release ISO remains in place until a successful Phase 8 rebuild.
+
+Build dependencies unavailable here: xorriso and qemu-system-x86_64.
+
+Continuation: corrected Phase 7 fallback in launcher, logo build order, and Phase 8 version strings; read-only C: root seven-byte investigation identifies file named "file" containing "joe.txt".

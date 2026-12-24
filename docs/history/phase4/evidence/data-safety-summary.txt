@@ -1,0 +1,2 @@
+Created your new 128 MiB data disk with the default folders.
+PASS launcher never replaces existing disk; backups, reset, restore, checksums, rotation and session lock

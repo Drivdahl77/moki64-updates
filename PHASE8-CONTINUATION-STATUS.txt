@@ -1,0 +1,14 @@
+PHASE 8 CONTINUATION STATUS — 2026-11-16
+
+Changed: scripts/test.py now expects the actual Phase 8 development version string
+'MOKIE64 - VERSION 0.8.0 - PHASE 8 DEV' in six console checks.
+Historical Phase 7 acceptance scripts were intentionally left unchanged.
+
+Verified: python -m py_compile scripts/test.py succeeded.
+Not verified: running this QEMU test, full Phase 8 boot, splash restoration,
+freeze root cause or field performance. qemu-system-x86_64 and xorriso are not
+available in this environment. release/joe64.iso is an older prebuilt artifact;
+do not use it as evidence that the Phase 8 kernel boots.
+
+Keep the working Phase 7 installation and original C:/B: images intact.
+This package is a development source update, not a certified Phase 8 release.

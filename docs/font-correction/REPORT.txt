@@ -1,0 +1,66 @@
+MOKIE64 Phase 10.2 Crisp Font — TEST CANDIDATE, live acceptance pending
+
+SOURCE
+MOKIE64-0.10.2-Font-Adjustment(2).zip
+SHA256: 70209ee691980efbd7b198b8c8548887359d7338cf11607b5fe8260b5908ff62
+Version unchanged: 0.10.2-phase10-candidate
+Untouched supplied ZIP remains the rollback baseline. Work used a separate copy.
+
+CAUSE AND CHANGE
+The old 8x16 bitmap was nearest-neighbor stretched to 10x20. Integer sampling
+repeated some rows/columns unevenly, making stems and curves rough.
+Bundled DejaVu Sans Mono is now rasterized directly at 16 px, monochrome,
+into 10x20 cells. The framebuffer reads each stored pixel once with no scaling.
+Changed source: scripts/convert_console_font.py, include/console_font.hpp,
+kernel/main.cpp (font row type and pixel indexing/comment only).
+Font source and license remain assets/fonts/DejaVuSansMono.ttf and LICENSE.txt.
+Old Joe OS source was not supplied; no direct source comparison was possible.
+
+GEOMETRY — IDENTICAL BEFORE AND AFTER
+1280x800: cells 10x20, 128 columns x 40 rows.
+1024x768: cells 10x20, 102 columns x 38 rows.
+640x480: cells 10x20, 64 columns x 24 rows.
+Cursor, tabs, margins, wrapping, grid advance, scrollback, and HELP source unchanged.
+Only ASCII is supported as before; extended characters retain '?' fallback.
+
+VERIFIED HERE
+PASS strict freestanding kernel compile/link.
+PASS actual renderer bounds, wrapping, 500-line history, PgUp/PgDn restoration,
+CLS at all three resolutions (tests/font_adjustment.py).
+PASS actual dispatcher HELP categories/columns at 80/64/40 columns,
+HELP DIR/COPY/DELETE and other topics, DIR directories first and alphabetical,
+counts and unchanged data after remount (tests/phase10.cpp).
+PASS pattern, validation, pages, storage, recovery, reliability, history,
+write_reliability, shell_write and phase10 host suites; see host-tests.txt.
+PASS wildcard COPY/MOVE, DELETE protection/cancel/restore and overwrite behavior,
+TYPE, directory navigation, PWD and A: rejection covered by existing host suites.
+PASS every kernel source file except the renderer is byte-identical to baseline.
+PASS bundled C: and B: template images byte-identical to baseline.
+PASS ISO/Rock Ridge/Joliet kernel extraction equals newly linked kernel;
+UEFI assets/config bytes unchanged and El Torito catalog retained.
+
+VISUAL EVIDENCE
+before-/after- PNG pairs: HELP, HELP DIR, HELP COPY, HELP DELETE, DIR,
+prompt and mixed-case/punctuation. These are HOST FRAMEBUFFER RENDERS from
+actual renderer and actual dispatcher output, not QEMU screenshots.
+Inspected mixed-case and HELP candidate images: cleaner uniform strokes,
+unchanged grid and HELP placement. No antialiasing or runtime interpolation.
+
+NOT RUN / ACCEPTANCE PENDING
+Unchanged baseline guest boot and candidate guest boot: unavailable QEMU/OVMF.
+Standard ISO build: xorriso absent; kernel compiled with standard flags and
+bundled ISO repackaged with PyCdlib. Full bash build.sh remains for Lenovo.
+Boot-time prompt, live typing/backspace/editing, drive switching, multipage
+HELP keyboard behavior, live scrollback, cold restart persistence, long-session
+stalls/blank screen/echo checks, SHUTDOWN from root and subdirectory: not run.
+Do not interpret historical phase reports bundled in this archive as current tests.
+Phase acceptance requires Joe's live verification; this is a test candidate.
+
+FOR JOE
+Extract into a NEW folder; run: bash run.sh
+Optional normal source rebuild: bash build.sh
+Launcher and data handling are unchanged. Keep your existing data directory.
+Quick live checks: HELP, HELP DIR, HELP COPY, HELP DELETE, DIR, PgUp/PgDn;
+then type mixed case, test history, and SHUTDOWN. Compare current font size
+and HELP formatting against your working version before adopting the candidate.
+Rollback: launch your previous extracted folder.

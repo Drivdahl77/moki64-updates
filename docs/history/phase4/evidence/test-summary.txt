@@ -1,0 +1,25 @@
+PASS host framebuffer/range validation
+PASS page allocator boundaries, reservations, exhaustion, invalid/double free
+PASS two independent UEFI builds/boots and complete keyboard command suites
+PASS HELP VER CLS MEM, mixed case, unknown input, Backspace, Shift punctuation
+PASS 1100-character rejection, wrapping, repeated output/scrolling, stable MEM counts
+PASS runtime physical page write/free/reserved-region self-tests
+PASS divide error and page fault register diagnostics and visible fault screens
+PASS missing framebuffer safe rejection
+PASS clean QMP close on all five boots
+PASS host JoeFS file API, 232 interruption cases, corruption and exhaustion
+PASS guest file commands and confirmations
+PASS 9005-byte file exports match after three boots
+PASS clean SHUTDOWN flush/poweroff
+PASS ATA injected write failure freezes writes
+PASS unknown/corrupt disks unchanged
+PASS fallback recovery after latest metadata CRC corruption
+PASS launcher backup/reset/restore/checksums/session exclusion
+PASS full guest shutdown/reboot recovery gate; byte-identical 17013-byte restore
+PASS day 1, day 9, near day 10, post-expiry simulated guest RTC
+PASS invalid/backwards guest clocks preserve recoverability
+PASS ambiguous-name selection and safe alternative restore destination
+PASS confirmed and cancelled permanent delete; unrelated file intact
+PASS actual Phase 3 disk upgrade, power-off/reboot/restore, binary comparison
+PASS old Phase 3 implementation refuses upgraded disk without writes
+PASS 192 recovery interruption/torn-write and 44 migration interruption/torn-write cases

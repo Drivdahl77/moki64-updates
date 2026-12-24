@@ -1,0 +1,50 @@
+MOKIE64 0.10.2 — Phase 10.1 font-adjustment work order
+
+CHANGE LOG
+Console character cells: 8x16 -> 10x20 pixels.
+Width: +25.0%. Height: +25.0%. Aspect ratio unchanged.
+Nearest-neighbor sampling scales the existing bitmap within each cell.
+No return to the oversized 16x32 font.
+Cursor underline grows from 6 to 8 pixels (nearest practical rounding).
+
+Grid at 1280x800: 128 columns x 40 rows (previously 160 x 50).
+Grid at 1024x768: 102 columns x 38 rows; 4 unused right pixels,
+8 unused bottom pixels remain black. Grid at 640x480: 64 x 24.
+At 1280x800 HELP keeps its two columns and fits with the prompt visible.
+At widths below 80 columns the existing single-column HELP fallback remains.
+Long output wraps using the existing console behavior.
+No changes to HELP wording/categories, command parsing, wildcards, filesystems,
+drive restrictions, keyboard/history logic, splash or artwork.
+
+VERIFIED HERE
+PASS: strict freestanding kernel compilation and linking.
+PASS: actual renderer on bounded host framebuffers at all three sizes:
+cell geometry, wrapping, 500-line scrollback, PgUp/PgDn pixel restoration, CLS.
+PASS: actual dispatcher HELP, HELP DIR and DIR; same-size before/after HELP
+renders inspected (docs/font-help-before.png and font-help-after.png).
+PASS: existing shell-write host checks: wildcard COPY/MOVE, DELETE confirmation
+and cancellation, recovery, data preservation, remount and drive restrictions.
+PASS: existing Phase 10 ordering and HELP host checks.
+PASS: ISO kernel extraction matches the new compiled kernel; boot catalog,
+UEFI executable and boot configuration retained. Manifest checksums refreshed.
+PASS: bundled C: and B: disk templates byte-identical to previous build.
+
+NOT VERIFIED HERE
+QEMU and UEFI firmware unavailable: no fresh guest boot, QEMU screenshot,
+live typing/backspace/history, or live shutdown test. Host HELP renders are
+not guest screenshots. Earlier Phase 10 reports refer to earlier builds.
+Keyboard/history code is unchanged; live checks remain for the Lenovo.
+
+BUILD/RUN
+Extract to a new folder. In that folder:
+  bash run.sh
+To rebuild from source:
+  bash build.sh
+Focused renderer check:
+  python3 tests/font_adjustment.py
+Full guest acceptance (requires dependencies):
+  bash test.sh
+
+Use your existing ~/MOKIE64-data; the normal launcher preserves it and makes
+its usual backup. Never replace it with bundled disk templates.
+Rollback: keep MOKIE64-0.10.1-Smaller-Console.zip and its extracted folder.

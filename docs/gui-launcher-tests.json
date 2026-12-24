@@ -1,0 +1,11 @@
+{
+  "status": "PASS",
+  "checks": [
+    "verified isolated first-run copy",
+    "established source SHA unchanged",
+    "existing trial retained",
+    "source session lock prevents live copy",
+    "source==trial refused"
+  ],
+  "note": "QEMU replaced by argument-recording shim; actual boot tested separately"
+}

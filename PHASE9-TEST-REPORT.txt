@@ -1,0 +1,58 @@
+MOKIE64 0.9.0 — Phase 9 candidate test report
+
+The supplied 0.8.4 baseline compiled and booted before source changes.
+Testing used local xorriso 1.5.6 and QEMU 10.0.13 with OVMF/TCG.
+The build uses -Wall -Wextra -Werror. No warning suppression was added.
+Both bundled disk templates remain byte-identical to the source ZIP.
+
+PASS: real UEFI guest tests, 75 recorded checks across two cold boots.
+Nested/relative/explicit paths; * and ?; mixed case; long names; extensionless
+names; no matches; existing target refusals; wildcard directory rejection;
+same-path skip; rename collisions; protected deletion Y/N and Escape;
+UNDELETE restore; B: short/long reads and verified imports; B: write refusal;
+A: refusal; rapid editing; history/write persistence; CHECKDISK; shutdown.
+Exact commands and expected/observed results: docs/PHASE9-GUEST-TESTS.tsv.
+Raw guest output: docs/evidence/phase9-first.serial.log and phase9-second.serial.log.
+
+PASS: font/layout inspection and automated pixel checks. Header pixels remain
+identical across scrolling; PgUp/PgDn returns to the same live view; CLS leaves
+only the prompt row, with the header intact. Rapid typing at 6 ms between QMP
+keystrokes saved complete text. Escape stopped a million-byte wildcard TYPE.
+A 120-second idle/re-entry check completed without dropped or stalled input.
+See docs/PHASE9-CONSOLE-TESTS.txt and associated screenshots/serial output.
+
+PASS: host tests against the actual file system and storage dispatcher:
+matcher (including UTF-8 ?), memory/validation, file API, protected recovery,
+read-only diagnostics, history, write reliability, wildcard safety, permanent
+pattern deletion, injected write failure and disk exhaustion. Existing fault
+suites include 232 interrupted/torn storage cases, 192 recovery cases, 44
+upgrade cases, 120 overwrite cases, and 48 staged-text update failures.
+Sources remain intact on COPY failure; failed batches report honest totals.
+See docs/PHASE9-HOST-TESTS.txt.
+
+PASS: Linux-generated FAT32 fixtures, fragmented chains, MBR partition,
+invalid long-name checksum and malformed/loop/truncated/out-of-range cases.
+See docs/PHASE9-FAT32-TESTS.txt.
+PASS: guest divide error, page fault, missing framebuffer diagnostics and halt.
+See docs/PHASE9-FAULT-TESTS.txt.
+
+LIMITS / FOLLOW-UP
+- Candidate tested in this workspace's emulator; Joe's Lenovo is not measured.
+  No intermittent input stall reproduced. This is not proof that every reported
+  stall is fixed. History was already shutdown-only in 0.8.4; that behavior stays.
+- The console uses the UEFI framebuffer, avoiding unsupported VGA text-mode
+  assumptions. Keyboard polling is retained; interrupts/scheduling are outside
+  this phase. No input timing delays were added.
+- ASCII case folding; UTF-8 spelling is preserved. Non-ASCII case equivalents
+  are not folded. Filename display still escapes unsupported UTF-8 bytes.
+- No recursion or wildcard directory traversal. No directory COPY/MOVE batches.
+- REN patterns are limited to *.EXT -> *.NEW; no overwrites in pattern REN.
+- B: batches have a 256-match snapshot limit; overflow refuses the whole batch.
+- Recovery retains the existing eight-record catalog. A protected DELETE batch
+  that will not fit is rejected without deleting any selected file.
+- COPY/MOVE/DELETE batches stop at the first I/O error; earlier successful files
+  remain completed. Rename preflight is all-or-nothing for naming collisions,
+  while a later physical I/O failure may leave a documented partial batch.
+- TYPE Escape is checked between read blocks. Very short files may finish first.
+- Legacy reports/scripts remain as historical evidence; bash test.sh runs the
+  current Phase 9 suite, including disposable images and the two-minute idle test.

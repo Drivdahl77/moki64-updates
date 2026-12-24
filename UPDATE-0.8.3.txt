@@ -1,0 +1,36 @@
+MOKIE64 0.8.3 — Shell maintenance
+No Windows. No Gates. No Problems.
+
+Start from a terminal inside the extracted folder:
+
+bash run.sh
+
+This builds current source and reuses the existing personal data disk through
+the existing launcher backup process. No disk cleanup or data migration is added.
+
+Changes:
+- COPY *.txt TEMP and ? patterns now copy matching C: files to an existing
+  directory. Source directory paths work. Overwrites still require YES.
+  Directories are not copied. B: wildcard imports remain unsupported.
+- CD/CHDIR with a path now changes directory silently on both C: and B:.
+  CD without a path and PWD still display the current directory.
+- Removed RTC reads from each editing keystroke. Idle history saves are deferred
+  while a command line contains text. Eight-command and shutdown saves remain.
+- History batch saves now finish before command execution, so CLS cannot clear
+  the console and then wait for a batch save before its prompt appears.
+- Official persistent logo, lowercase glyphs and disk layout are preserved.
+
+Validation:
+PASS shell tests: wildcard contents and remount, *, ?, source subdirectory,
+no matches, overwrite approval/refusal, self-copy, invalid target, silent CD/PWD.
+PASS history, storage, recovery, reliability and write reliability host suites.
+PASS actual framebuffer logo/scrolling/cursor/CLS tests at 640/1024 pixels.
+PASS actual font/keyboard and filename display tests.
+PASS strict production freestanding kernel compilation and ELF link.
+
+Limitations:
+QEMU, OVMF and xorriso are absent here. No live boot or ISO generation was run.
+Typing stalls and the transient blank screen require confirmation on Joe's VM;
+these changes address identified blocking work, not a verified live reproduction.
+Any release/ ISO is inherited, not 0.8.3. Use bash run.sh to build this source.
+The unidentified-byte cleanup already done on Joe's disk is not repeated.

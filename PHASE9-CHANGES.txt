@@ -1,0 +1,24 @@
+MOKIE64 0.9.0 — Phase 9 candidate
+Baseline: supplied MOKIE64 0.8.4 Shutdown/History source ZIP.
+
+- Compact black 80x25 console with readable 8x16 monospaced cells.
+- Modest fixed header, official Moki artwork, and the unchanged official slogan.
+- 500-row PgUp/PgDn scrollback; typing restores live input. CLS restores prompt.
+- Pixel scrolling within the output area; no header redraw during typing/scrolling.
+- One case-insensitive ASCII matcher for DIR, COPY, MOVE, DELETE, REN and TYPE,
+  on explicit paths. ? consumes one UTF-8 character; *.* includes extensionless names.
+- B: wildcard DIR/TYPE and verified COPY imports; writes to B: remain rejected.
+- Batch COPY/MOVE use existing C: destination directories; per-file overwrite
+  confirmation, same-path skip, error-stop and honest operation totals.
+- C: COPY verifies staged blocks before publishing metadata. MOVE on C: uses
+  the existing atomic metadata operation; there is no delete-before-copy path.
+- Multi-file DELETE requires Y/N and Enter; Escape cancels. Recovery capacity is
+  checked first. Existing protected deletion, UNDELETE and retention are retained.
+- REN *.EXT *.NEW preserves stems, checks every collision before changing names,
+  and rejects ambiguous mappings. TYPE batches show names and accept Escape.
+- Unsupported pattern forms are rejected. HELP documents patterns and limits.
+- Persistent history remains RAM-only during input/idle and saves at SHUTDOWN.
+
+C: remains the writable JoeFS system drive. B: remains read-only FAT32.
+A: remains unsupported and reserved for the separate legacy Joe OS.
+No GUI, disk reformat, automatic repair or personal disk modification was added.

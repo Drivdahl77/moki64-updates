@@ -1,0 +1,80 @@
+[
+  {
+    "check": "Desktop boot and PS/2 initialization",
+    "status": "PASS",
+    "detail": ""
+  },
+  {
+    "check": "Mouse menu and pointer movement",
+    "status": "PASS",
+    "detail": ""
+  },
+  {
+    "check": "Mouse Files launcher and C: listing",
+    "status": "PASS",
+    "detail": ""
+  },
+  {
+    "check": "GUI focus consumes typed input",
+    "status": "PASS",
+    "detail": ""
+  },
+  {
+    "check": "Mouse title-bar drag and repaint",
+    "status": "PASS",
+    "detail": ""
+  },
+  {
+    "check": "Mouse minimize, restore and maximize",
+    "status": "PASS",
+    "detail": ""
+  },
+  {
+    "check": "C: and B: navigation, root Up and Refresh",
+    "status": "PASS",
+    "detail": ""
+  },
+  {
+    "check": "Browser honest placeholder and dialog dismissal",
+    "status": "PASS",
+    "detail": ""
+  },
+  {
+    "check": "Keyboard menu, About version, Alt+Tab focus",
+    "status": "PASS",
+    "detail": ""
+  },
+  {
+    "check": "25 minimize and restore cycles",
+    "status": "PASS",
+    "detail": ""
+  },
+  {
+    "check": "Desktop and read-only browsing leave both images byte-identical",
+    "status": "PASS",
+    "detail": "('db6ce4be48d0ac5e34fe875ee63c14d265a10b96d4311fb7077abc4d5589115c', 'f950fcc9a6d61d7a706bd1f70dc81f18a7667e779e3565d823e4f58e7d6a1c61')"
+  },
+  {
+    "check": "Real shell and ten desktop/console transitions preserve cwd and history",
+    "status": "PASS",
+    "detail": ""
+  },
+  {
+    "check": "Existing shell writes, copies, renames, moves, deletes and reads",
+    "status": "PASS",
+    "detail": ""
+  },
+  {
+    "check": "Ten-minute desktop idle followed by mouse drag and shell response",
+    "status": "PASS",
+    "detail": ""
+  },
+  {
+    "check": "Three final-image desktop boots and shell file persistence",
+    "status": "PASS"
+  },
+  {
+    "check": "Console-only boot and keyboard desktop recovery",
+    "status": "PASS"
+  }
+]

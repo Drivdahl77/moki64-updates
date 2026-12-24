@@ -1,0 +1,19 @@
+MOKIE64 mouse diagnostic candidate — 17 November 2026
+
+1. Extract into a NEW folder; keep your working folder for comparison.
+2. Open a terminal in the extracted project. Run: ./build.sh
+3. Run: ./diagnose.sh
+Move slowly over small Files targets, then move quickly, select files, drag a
+window, and try Terminal / DESKTOP. Close QEMU when done. Host observations
+are saved inside the dated diagnostics folder. Return that folder with your
+observations if pauses remain. These logs may contain local device information
+and QEMU file paths; they are collected locally, never sent automatically.
+
+Optional comparison, same build with hardware acceleration: ./diagnose.sh --kvm
+This checks /dev/kvm access and stops if unavailable. It does not change Linux
+permissions or settings. Default ./run.sh still uses TCG software emulation.
+Rollback source and rebuild: ./rollback.sh
+Or use the untouched original extracted folder. Existing data is not reset.
+
+A rebuild is required: no new bootable ISO is supplied in this source candidate.
+Use ./setup.sh if your system reports missing build dependencies.

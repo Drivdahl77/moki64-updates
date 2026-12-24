@@ -1,0 +1,1 @@
+PASS final normal build boots; editing over descender letters restores pixel-identical output after cursor movement; HELP PATTERNS matches current UTF-8 semantics; CLS displays prompt; version and SHUTDOWN succeed.

@@ -1,0 +1,1 @@
+PASS real guest boot/HELP/CLS/prompt/shutdown: 1024x768 (64x24, single-column HELP) and 640x480 (80x30, unscaled bitmap fallback). Default remains 1280x800 (80x25, double-pixel text).

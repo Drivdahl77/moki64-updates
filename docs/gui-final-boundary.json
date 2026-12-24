@@ -1,0 +1,21 @@
+{
+  "status": "PASS",
+  "build": {
+    "version": "0.11.0-gui-phase1-candidate",
+    "mode": 0,
+    "bootloader": "aad3edd370955449717a334f0289dee10e2c5f01",
+    "compiler": "g++ (Debian 14.2.0-19) 14.2.0",
+    "linker": "GNU ld (GNU Binutils for Debian) 2.44",
+    "sha256": {
+      "kernel.elf": "f8bb2b0a9412bcbea754959eafec9d39754e175f0ee558f15716b62e10134678",
+      "joe64.iso": "8cea240ae985cb3db07421437343026a8be3314b75e391dde32a0d5ad772cb5f"
+    },
+    "source_revision": "uncommitted"
+  },
+  "checks": [
+    "bottom/right clamping",
+    "mouse maximize and restore after edge drag",
+    "close and relaunch single Files instance",
+    "real shell handoff"
+  ]
+}

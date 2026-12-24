@@ -1,0 +1,17 @@
+mkfs.fat 4.2 (2021-01-31)
+PASS FAT32 nested long names, empty and binary files
+fsck.fat 4.2 (2021-01-31)
+/workspace/scratch/7f849c5f24eb/work/MOKIE64-0.10.0-Phase10/build/fat32/fragmented.img: 4 files, 37/258078 clusters
+PASS FAT32 nested long names, empty and binary files
+PASS FAT32 nested long names, empty and binary files
+INVALID OR AMBIGUOUS FAT32 PARTITION.
+INVALID FAT32 FSINFO.
+INVALID OR UNSUPPORTED FAT32 BPB.
+UNSUPPORTED DISK SIGNATURE.
+CYCLIC FAT32 CHAIN.
+INVALID/BAD FAT32 CLUSTER LINK.
+TRUNCATED FAT32 CHAIN.
+INVALID/BAD FAT32 CLUSTER LINK.
+PASS invalid LFN checksum safely rejected
+CYCLIC FAT32 CHAIN.
+PASS Linux mkfs.fat/mtools fixture, fragmented chain, MBR partition, malformed cases: bad-bpb, bad-fsinfo, truncated, unsupported, loop, bad-cluster, short-chain, out-of-range, directory-loop

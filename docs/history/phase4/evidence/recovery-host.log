@@ -1,0 +1,6 @@
+PASS persistent recovery at day 1, day 9, day 10 minus one second; exact expiry; invalid/backwards clocks
+PASS retention changes preserve deadlines; collisions, missing parents and full catalog fail safely
+PASS 192 interruption/torn-write cases for protected delete, restore, expiry and purge
+PASS purge verifies zero fill; Phase 3 v1 metadata upgrades without moving live bytes
+PASS 44 interrupted/torn upgrade cases; old-kernel guard precedes recovery publication
+PASS full-disk restore reuses protected allocation without copying; protected blocks never allocated

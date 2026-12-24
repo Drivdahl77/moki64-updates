@@ -1,0 +1,4 @@
+PASS complete bash test.sh run, exit status 0
+PASS fresh delivery run.sh creates a new data disk, makes backups and launches supplied ISO
+PASS shutdown/relaunch preserves file contents through the unchanged launcher
+PASS boot image, kernel and default data-template checksums

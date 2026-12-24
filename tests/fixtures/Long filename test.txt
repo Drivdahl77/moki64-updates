@@ -1,0 +1,2 @@
+This long filename was read from the FAT32 exchange disk.
+Copy this file to C:\DOCS to test verified JoeFS import.

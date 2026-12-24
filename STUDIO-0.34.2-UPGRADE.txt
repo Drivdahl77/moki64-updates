@@ -1,0 +1,47 @@
+MOKI STUDIO 0.34.2 - COUNTRY / CLASSIC ROCK DRUMS AND STEREO PAN
+================================================================
+
+WHAT CHANGED
+- Big Rusty and DRS acoustic drum kits, using the original stereo WAV recordings.
+- Three velocity layers per drum: soft, medium and hard.
+- Long cymbal tails (up to 11 seconds) stored in page-backed memory.
+- Seven additional country/classic-rock patterns: Country two-step, Country train, Country
+  shuffle, Country rock, Classic rock 60s, Classic rock 70s and Rock ballad.
+- The original style numbers are preserved. The selector offers Rock, Ballad, Shuffle, Country,
+  Country two-step, Country train, Country shuffle, Country rock, Classic rock 60s, Classic rock
+  70s and Rock ballad. Older Pop/Funk/Reggae/Disco/Hip-hop/Jazz patterns remain readable in saved
+  songs but are not offered as new selections.
+- Songs save the selected acoustic kit reference. The shared sample folders are not copied into
+  each song.
+- The 32 mono recording tracks still pan across the stereo master. No stereo track conversion is
+  needed for left/right headphone panning.
+
+INSTALL THE ACOUSTIC KITS
+MOKI 64:
+  Copy the DRUMKITS folder to B:\DRUMKITS on the exchange drive.
+
+Windows host:
+  Copy the DRUMKITS folder to Documents\Moki Studio\DRUMKITS.
+  The Moki Studio window uses Documents\Moki Studio as its B: drive.
+
+In Moki Studio, press D to open Drums, then right-click the style name and choose Big Rusty or DRS
+Kit. The kit selection is saved with the song. Only one acoustic kit is loaded at a time.
+
+WINDOWS EXECUTABLE FROM LINUX
+  bash build-windows.sh
+
+The existing MinGW cross-compiler script is retained. It finds x86_64-w64-mingw32-g++ or installs
+mingw-w64 if needed. The output folder is ~/Moki Studio for Windows and contains MokiStudio.exe,
+README-Windows.txt and DRUMKITS. Copy the executable to Windows and install the DRUMKITS folder as
+shown above.
+
+HEADPHONE PANNING
+Mono tracks are supposed to pan left/right. The mixer, Windows audio format and AC'97 output all
+use stereo. If hard-left and hard-right tracks still sound centered, turn off Mono audio in the
+computer's accessibility/audio settings and make sure the headphones are connected to a stereo
+output device.
+
+LICENSES
+Big Rusty: CC0 1.0 (no credit required).
+DRS Kit: CC BY 4.0. Include "Drum samples provided by DrumGizmo.org" wherever other credits are
+shown when DRS Kit samples are used in a composition. Full license texts are in each kit folder.

@@ -1,0 +1,2 @@
+PASS actual Phase 3 disk upgrade, power-off/reboot/restore, binary comparison
+PASS old Phase 3 implementation refuses upgraded disk without writes

@@ -1,0 +1,33 @@
+MOKIE64 0.10.0 Phase 10 — verification report, 17 November 2026
+
+PASS — strict freestanding kernel compilation and bootable UEFI ISO build.
+PASS — 10 host test programs: patterns, boot validation, page allocator,
+       storage, recovery, reliability, persistent history, write reliability,
+       actual shell dispatcher and new Phase 10 ordering/HELP tests.
+PASS — inherited guest regression: 75 checks across two boots, wildcard
+       COPY/MOVE/REN/TYPE/DELETE, cancellation, overwrite refusal, recovery,
+       permanent delete confirmation, B: long-name imports/read-only protection,
+       A: rejection, disk integrity, persisted files/history, clean shutdown.
+PASS — Linux-created FAT32 fixtures: fragmented and MBR partitioned media,
+       malformed BPB/FSInfo, short/cyclic/bad chains and invalid long names.
+PASS — real QEMU guest: full 1280x800 console with 80x25 readable bitmap cells;
+       clean top-left CLS prompt, HELP overview fitting one screen, examples,
+       C:/B: directory-first filtered sorting, counts/bytes, long names,
+       empty directories, wrapping, Home/End/Delete editing, PgUp/PgDn pixel
+       restoration, 500-row ring wrap, idle response and clean shutdown.
+PASS — alternate real guest modes: 1024x768 (64x24, single-column HELP),
+       640x480 (80x30, compact unscaled text), with HELP/CLS/prompt/shutdown.
+
+All writes used disposable guest images. The release templates are unchanged.
+B: test image remained byte-identical after guest use. No filesystem/storage
+format changes. Test logs, command transcripts and console PNGs are in docs/.
+
+Environment: x86-64 Linux, GCC 14.2.0, QEMU 10.0.13 under TCG, OVMF UEFI.
+The final release manifest records exact compiler and boot image checksums.
+Physical Lenovo timing and subjective font comfort still need Joe's check.
+QEMU window resize scales the fixed boot framebuffer; live guest resolution
+renegotiation is not implemented. The brief logo splash remains at startup.
+
+Run: bash run.sh
+Automated acceptance (disposable images): bash test.sh
+Human check: PHASE10-TEST-SHEET.txt

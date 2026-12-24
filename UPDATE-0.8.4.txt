@@ -1,0 +1,20 @@
+MOKIE64 0.8.4 — History saves only at shutdown
+
+Launch from the extracted folder: bash run.sh
+
+Up/Down recall stays in memory during use. Existing saved history loads at boot.
+History is written only by SHUTDOWN, with existing failure protection retained.
+There are no command-count saves, idle saves, or history RTC reads while typing.
+Closing QEMU without SHUTDOWN loses this session's new history; file commands
+retain their existing persistence behavior.
+
+This is a focused test of the intermittent pauses. It does not claim the pauses
+are proven fixed. Wildcard MOVE and DELETE remain pending. Wildcard COPY, silent
+CD, lowercase display, and the persistent Moki logo are retained from 0.8.3.
+
+PASS: 100 history additions produce zero device I/O; save/reload, rollover,
+duplicate filtering, long lines and failed-save preservation.
+PASS: existing actual shell COPY/CD/content/remount tests.
+PASS: strict production kernel compilation and ELF link.
+Live QEMU/UEFI and ISO generation unavailable here (QEMU/xorriso absent).
+Use bash run.sh to build this source; inherited release ISO is not this version.

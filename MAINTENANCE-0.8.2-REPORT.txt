@@ -1,0 +1,74 @@
+MOKIE64 0.8.2 maintenance — November 16, 2026
+No Windows. No Gates. No Problems.
+
+BASE AND BUILD
+The supplied audited ZIP contains source version 0.8.0-dev and older 0.7.0
+release boot artifacts, despite the work order identifying its base as 0.8.1.
+This update uses the exact supplied source rather than claiming an unavailable
+0.8.1 baseline. Current source and startup/version messages now identify 0.8.2.
+Strict freestanding kernel compilation and ELF link passed. New linked ELF is
+build/maintenance-082/kernel.elf. No new ISO was produced: xorriso is missing.
+run.sh already requires a build matching VERSION and never falls back to the
+older release ISO. On a configured Linux machine, bash run.sh builds 0.8.2.
+
+CHANGES
+- Removed lowercase-to-uppercase conversion from framebuffer drawing and added
+  all 26 lowercase glyphs. Text and filename storage case remain preserved;
+  existing command/path matching remains case-insensitive.
+- Caps Lock now toggles once per press, affects letters only, and combines with
+  either Shift key using XOR. Both Shift states tracked independently. Pause
+  sequence is consumed without creating a stuck prefix/modifier.
+- Removed shell A: aliases and A: destination rewriting. A: and A:\ paths are
+  rejected before FAT32 routing, with literal WRITE/APPEND contents preserved.
+  Help now identifies only C: JoeFS and B: FAT32 exchange.
+- Corrected the long-name test fixture and its exact same-length bytes in the
+  packaged exchange template from A:\DOCS to C:\DOCS. Existing personal exchange
+  disks remain untouched. Both template test files remain readable by FAT32 tests.
+- TYPE reads 4096-byte chunks instead of 128-byte chunks, avoiding repeated reads
+  of the same filesystem block. A 9000-byte payload now needs 3 data-block reads,
+  versus 71 under the previous loop. Added a regression asserting the count.
+- Bounded the previously unbounded keyboard initialization drain; a continuously
+  full controller now stops with E033_KEYBOARD_DRAIN instead of hanging forever.
+
+STALL FINDINGS / LIMITS
+The TYPE read amplification is confirmed by the actual shell with a counted
+in-memory block device. It is a concrete I/O overhead fix, not proof of the cause
+of Joe's intermittent VM stalls. Disk polling and normal keyboard waits were
+already bounded. Existing PERF serial timing remains available for command,
+history, disk reads/writes/flushes/polls/timeouts. No arbitrary delays added.
+No live timing comparison or no-stall claim can be made without QEMU.
+
+SEVEN-BYTE ROOT ENTRY — UNRESOLVED, DATA PRESERVED
+Before inspection, copied release/disk-template.img to
+backups/disk-template-before-082.img and verified SHA-256 equality. Original:
+db6ce4be48d0ac5e34fe875ee63c14d265a10b96d4311fb7077abc4d5589115c
+Read both raw metadata banks: each contains only the root and the eight default
+directories, no live files, and no seven-byte entry. The actual personal disk
+containing Joe's reported entry was not included, so its name bytes, contents,
+allocation ownership and validity cannot yet be determined. Do not infer it is
+safe to remove. No JoeFS metadata or file sectors were changed.
+Safe next step: bash inspect.sh on the machine holding the disk. It makes a
+verified backup and reads raw directory entries from both banks without mounting
+or changing source data. Review the returned disk-inspection.json before proposing
+any correction. No deletion, rename, freeing, reclamation or repair is authorized.
+
+VERIFICATION
+PASS: strict -Wall -Wextra -Werror freestanding kernel compile and link.
+PASS: actual renderer/scancode tests for 26 distinct lowercase glyphs; left/right
+Shift; Caps repeat/release; Shift+Caps; numbers/punctuation; arrow release; Pause.
+PASS: host validation, page allocator, storage, recovery, reliability, history,
+actual storage shell and write reliability suites (see host-tests).
+PASS: packaged FAT32 short/long filename reads and corrected C: text. The older
+FAT32 nested/malformed fixture suite requires unavailable mkfs.fat/mtools; it was
+not run. An initial bare invocation of its reader failed its required-arguments
+assertion; the new template test uses the available packaged image directly.
+PASS: case-preserved write/type/list and remount; A: selection/path rejection;
+C: selection/help; unchanged A: literal file text; counted TYPE data reads.
+PASS: existing renderer test, launcher data-safety test, Python syntax compilation.
+PASS: read-only inspection helper backed up and inspected the fixture; original
+JoeFS disk/template bytes unchanged.
+UNVERIFIED: live boot/splash, drive switching in a VM, live FAT32 import, live
+write/append/history persistence after shutdown/reboot, physical keyboard and
+absence of intermittent stalls. Host remount/history/storage/import reader tests
+are useful coverage but do not replace live boot checks.
+

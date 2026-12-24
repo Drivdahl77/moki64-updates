@@ -1,0 +1,13 @@
+{
+  "status": "PASS",
+  "checks": [
+    "long filename details",
+    "nested empty folder",
+    "sorted directory/file groups",
+    "keyboard scrolling",
+    "root Up",
+    "Refresh after shell change",
+    "byte-identical browsing",
+    "unavailable B: and recovery"
+  ]
+}

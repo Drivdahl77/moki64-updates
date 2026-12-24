@@ -1,0 +1,6 @@
+#pragma once
+#define MF_VERSION 0x20070
+enum{MFSTARTUP_LITE=1};
+HRESULT MFStartup(unsigned long,DWORD);
+struct IMFMediaType;HRESULT MFCreateMediaType(IMFMediaType**);
+extern const GUID MF_MT_MAJOR_TYPE,MF_MT_SUBTYPE,MFMediaType_Audio,MFAudioFormat_PCM,MF_MT_AUDIO_BITS_PER_SAMPLE,MF_MT_AUDIO_NUM_CHANNELS,MF_MT_AUDIO_SAMPLES_PER_SECOND;

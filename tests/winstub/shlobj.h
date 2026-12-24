@@ -1,0 +1,3 @@
+#pragma once
+enum{CSIDL_PERSONAL=5};
+HRESULT SHGetFolderPathA(HWND,int,HANDLE,DWORD,LPSTR);

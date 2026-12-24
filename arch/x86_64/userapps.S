@@ -1,0 +1,83 @@
+# MOKI 64 0.64.0: programs built with the kernel (built by scripts/build.py into build/userapps/).
+.section .rodata
+.global app_test_start
+.global app_test_end
+app_test_start:
+.incbin "build/userapps/test.elf"
+app_test_end:
+.global app_calc_start
+.global app_calc_end
+app_calc_start:
+.incbin "build/userapps/calc.elf"
+app_calc_end:
+.global app_game_start
+.global app_game_end
+app_game_start:
+.incbin "build/userapps/solitaire.elf"
+app_game_end:
+.global app_bg_start
+.global app_bg_end
+app_bg_start:
+.incbin "build/userapps/bg.elf"
+app_bg_end:
+.global app_bg2_start
+.global app_bg2_end
+app_bg2_start:
+.incbin "build/userapps/bg2.elf"
+app_bg2_end:
+.global app_edit_start
+.global app_edit_end
+app_edit_start:
+.incbin "build/userapps/edit.elf"
+app_edit_end:
+.global app_ws_start
+.global app_ws_end
+app_ws_start:
+.incbin "build/userapps/ws.elf"
+app_ws_end:
+.global app_bk_start
+.global app_bk_end
+app_bk_start:
+.incbin "build/userapps/bk.elf"
+app_bk_end:
+.global app_player_start
+.global app_player_end
+app_player_start:
+.incbin "build/userapps/player.elf"
+app_player_end:
+.global app_studio_start
+.global app_studio_end
+app_studio_start:
+.incbin "build/userapps/studio.elf"
+app_studio_end:
+.global app_web_start
+.global app_web_end
+app_web_start:
+.incbin "build/userapps/web.elf"
+app_web_end:
+.global app_files_start
+.global app_files_end
+app_files_start:
+.incbin "build/userapps/files.elf"
+app_files_end:
+.global app_lan_start
+.global app_lan_end
+app_lan_start:
+.incbin "build/userapps/lan.elf"
+app_lan_end:
+.global app_settings_start
+.global app_settings_end
+app_settings_start:
+.incbin "build/userapps/settings.elf"
+app_settings_end:
+.global app_console_start
+.global app_console_end
+app_console_start:
+.incbin "build/userapps/console.elf"
+app_console_end:
+.global app_saver_start
+.global app_saver_end
+app_saver_start:
+.incbin "build/userapps/saver.elf"
+app_saver_end:
+.section .note.GNU-stack,"",@progbits

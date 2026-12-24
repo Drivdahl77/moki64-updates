@@ -1,0 +1,35 @@
+MOKIE64 double-click and number-pad Enter fix — 17 November 2026
+
+Extract this ZIP into a new folder. Open a terminal in that folder and run:
+
+bash START
+
+The launcher builds this source automatically before opening MOKIE64.
+Uses the existing GUI trial data location; does not reset your disk.
+
+Try Docs, Games, BASIC, BIN and Temp with normal double-clicks. Try both
+Enter keys. Check that pointer movement remains smooth. This is a candidate
+for testing on Joe's Lenovo, not a claim of a completed on-device test.
+
+Changes:
+- Measure CPU timing against the PIT hardware timer at desktop entry;
+  accept a second click within 600 milliseconds rather than a fixed
+  billion CPU cycles, whose real duration depended on CPU speed.
+- Clear double-click history after directory refresh/navigation, keyboard
+  input, or clicks outside the file list. A click opening one folder does
+  not count toward opening a row in the next folder.
+- Recognize extended PS/2 E0 1C (number-pad Enter), just like main Enter.
+- Keep existing per-packet dispatch, pointer movement and cursor rendering.
+
+Validation:
+Kernel compiled with the existing freestanding flags, warnings as errors.
+Actual click-handler tests passed at simulated 1, 3 and 5 GHz: 500 ms
+pairs open, late pairs do not, differing rows do not, navigation resets
+history, and toolbar clicks interrupt a pair. Actual key decoder tests
+passed for both Enter keys, key releases, mouse-byte interleaving and arrows.
+Cursor restoration passed at all 3,072 test positions, including screen edges.
+These host tests ran with address/undefined-behavior sanitizers, with leak
+checking disabled because the environment does not support it.
+A bootable ISO and live QEMU validation were unavailable here: QEMU,
+xorriso and OVMF are missing. The launcher builds on your configured Linux
+machine. No console font, HELP layout or disk format changes were made.

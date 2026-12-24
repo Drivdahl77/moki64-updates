@@ -1,0 +1,56 @@
+PASS host validation
+PASS host pages
+PASS file API: nested paths, UTF-8, long names, read/write/append/truncate/close, binary copy/move/rename/overwrite, errors, reboot
+PASS read faults, nonblank-format refusal, checksum fallback, dual-corruption refusal, structurally corrupt snapshots
+PASS 232 interrupted-write/flush and torn-block cases across create/truncate/move/delete/copy/overwrite
+PASS disk exhaustion preserves existing files
+PASS catalog exhaustion without metadata damage
+ALL STORAGE TESTS PASSED
+PASS host storage
+PASS persistent recovery at day 1, day 9, day 10 minus one second; exact expiry; invalid/backwards clocks
+PASS retention changes preserve deadlines; collisions, missing parents and full catalog fail safely
+PASS 192 interruption/torn-write cases for protected delete, restore, expiry and purge
+PASS purge verifies zero fill; Phase 3 v1 metadata upgrades without moving live bytes
+PASS full-disk restore reuses protected allocation without copying; protected blocks never allocated
+PASS host recovery
+PASS normal: keyboard, commands, editing, overflow, Shift, scrolling, clear, memory counts, safe close
+PASS clean-rebuild: keyboard, commands, editing, overflow, Shift, scrolling, clear, memory counts, safe close
+PASS divide-error
+PASS page-fault
+PASS missing-framebuffer
+PASS guest file commands, overwrite/delete confirmations, large files and independent byte-for-byte exports
+PASS two cold restarts preserve paths and all 9005 file bytes
+PASS guest ATA write failure freezes writes and preserves the whole image
+PASS unknown and corrupt images are refused without writes
+PASS guest fallback to checksummed previous snapshot
+PASS guest protected DELETE, four full shutdowns/cold boots, day 1/day 9/near day 10 listing, RESTORE and 17013 exact bytes
+PASS guest expiry after ten days; invalid/backwards clocks retain exact recoverable bytes
+PASS guest ambiguous-name selection and safe alternate restore destination; occupied file unchanged
+PASS guest DELETE /P confirmation/cancellation and exclusion from UNDELETE
+Created your new 128 MiB data disk with the default folders.
+PASS launcher never replaces existing disk; backups, reset, restore, checksums, rotation and session lock
+PASS host framebuffer/range validation
+PASS page allocator boundaries, reservations, exhaustion, invalid/double free
+PASS two independent UEFI builds/boots and complete keyboard command suites
+PASS HELP VER CLS MEM, mixed case, unknown input, Backspace, Shift punctuation
+PASS 1100-character rejection, wrapping, repeated output/scrolling, stable MEM counts
+PASS runtime physical page write/free/reserved-region self-tests
+PASS divide error and page fault register diagnostics and visible fault screens
+PASS missing framebuffer safe rejection
+PASS clean QMP close on all five boots
+PASS host JoeFS file API, 232 interruption cases, corruption and exhaustion
+PASS guest file commands and confirmations
+PASS 9005-byte file exports match after three boots
+PASS clean SHUTDOWN flush/poweroff
+PASS ATA injected write failure freezes writes
+PASS unknown/corrupt disks unchanged
+PASS fallback recovery after latest metadata CRC corruption
+PASS launcher backup/reset/restore/checksums/session exclusion
+
+PASS persistent recovery at day 1, day 9, day 10 minus one second; exact expiry; invalid/backwards clocks
+PASS retention changes preserve deadlines; collisions, missing parents and full catalog fail safely
+PASS 192 interruption/torn-write cases for protected delete, restore, expiry and purge
+PASS purge verifies zero fill; Phase 3 v1 metadata upgrades without moving live bytes
+PASS 44 interrupted/torn upgrade cases; old-kernel guard precedes recovery publication
+PASS full-disk restore reuses protected allocation without copying; protected blocks never allocated
+PASS actual Phase 3 disk upgrades in guest; protected delete/power-off/reboot/restore retains all 17013 binary bytes; old implementation refuses upgraded disk

@@ -1,0 +1,5 @@
+PASS full guest shutdown/reboot recovery gate; byte-identical 17013-byte restore
+PASS day 1, day 9, near day 10, post-expiry simulated guest RTC
+PASS invalid/backwards guest clocks preserve recoverability
+PASS ambiguous-name selection and safe alternative restore destination
+PASS confirmed and cancelled permanent delete; unrelated file intact

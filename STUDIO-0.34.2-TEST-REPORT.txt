@@ -1,0 +1,31 @@
+MOKI STUDIO 0.34.2 - TEST REPORT
+================================
+
+PASSED
+- Drum engine: 6,485 checks. Includes style choice cycling, velocity-layer selection,
+  stereo sample pages, long cymbal tails, swing, human feel, fills, loop/block consistency,
+  and song persistence.
+- Studio engine: 10,440 checks. Includes mono-track hard-left/hard-right stereo mixdown.
+- AC'97 audio driver: 14,023 checks. The driver transfers interleaved stereo frames without
+  channel loss. Leak detection is disabled for this simulated DMA test, as in test-studio.sh.
+- Track effects: 40 checks.
+- Mastering: 7,763 checks.
+- Studio GUI: 3,452 checks.
+- Windows host: 57 checks. This includes loading the actual supplied Big Rusty and DRS WAV
+  files through the B:\DRUMKITS path, checking the velocity layers and long samples, switching
+  kits and freeing their pages, and verifying a mono track reaches only the left channel when
+  hard-left and only the right channel when hard-right.
+- Windows source syntax checks passed for windows/win32_main.cpp (Windows API stubs) and
+  windows/host.cpp.
+- The kernel main translation unit compiled with the project's freestanding kernel flags.
+
+NOT PERFORMED IN THIS ENVIRONMENT
+- A real MinGW Windows executable was not linked: x86_64-w64-mingw32-g++ is not installed here.
+  The existing build-windows.sh is preserved and will install mingw-w64 if needed, then build
+  MokiStudio.exe and include the DRUMKITS folder in its output bundle.
+- Physical headphone listening on the user's sound interface was not possible here. The host
+  output test confirms the program sends separate left/right channels. If both sides still sound
+  centered on the actual computer, check that Mono audio is disabled and that Windows is using
+  the stereo playback device connected to the headphones.
+- The full monolithic test-studio.sh was not completed as one run in this environment; the
+  relevant tests listed above were compiled and run individually.

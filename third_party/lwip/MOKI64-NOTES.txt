@@ -1,0 +1,16 @@
+lwIP 2.2.1 in MOKI 64 (0.20.0)
+
+Source: lwip-2.2.1.zip from the lwIP download area on Savannah
+        (https://download.savannah.nongnu.org/releases/lwip/), supplied by the MOKI 64 owner.
+        SHA-256 of that zip: 7b622662dba2383d71f874f2e494b54ae948531559c17acbe75797966d646878
+Licence: BSD-style; see COPYING in this folder. The copyright notices are kept in every file.
+
+Included, unchanged: src/core/*.c, src/core/ipv4/*.c, src/netif/ethernet.c, src/include/,
+COPYING, README, CHANGELOG. Left out: IPv6, PPP, the sequential/socket APIs, apps, contrib, tests.
+
+MOKI 64's own settings and glue are elsewhere:
+  third_party/lwip-port/include/lwipopts.h     the configuration (NO_SYS, IPv4, DHCP, DNS, TCP)
+  third_party/lwip-port/include/arch/cc.h      compiler and platform definitions
+  third_party/lwip-port/freestanding/          the few C library headers the kernel build needs
+  third_party/lwip-port/moki_libc.c            strlen, strcmp, strncmp, strncpy, atoi
+  include/net.hpp                              the network card connection and console helpers

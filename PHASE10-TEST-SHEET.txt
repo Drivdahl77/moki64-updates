@@ -1,0 +1,33 @@
+JOE'S QUICK PHASE 10 CHECK
+
+Extract into a new folder. Open a terminal there and type:
+
+  bash run.sh
+
+Keep your existing MOKIE64-data folder. The normal launcher uses it and makes
+its usual backup. Do not reset the disk or copy a template over your data.
+
+1. The logo should disappear after the startup splash. The command console
+   should fill the display, with readable light text and no fixed header.
+2. Type HELP. Check the File, Directory, System and Utility categories.
+   Try HELP DELETE and HELP UNDELETE, then CLS. The prompt should be at top left.
+3. Type DIR. Folders should come first, alphabetically, then files alphabetically.
+   Try DIR B: too; the exchange drive remains read-only.
+4. Press PgUp to see earlier output, PgDn to return. Up recalls a command;
+   Home/End and Left/Right should still edit normally.
+5. Type SHUTDOWN to save command history and close the guest.
+
+Optional sorting check, if C:\TEMP\P10 does not already exist:
+  MKDIR C:\TEMP\P10
+  CD C:\TEMP\P10
+  MKDIR ZETA
+  MKDIR ALPHA
+  WRITE zebra.txt "Z"
+  WRITE apple.txt "A"
+  DIR
+Expected: ALPHA, ZETA, apple.txt, zebra.txt.
+  DIR *.TXT
+Expected: apple.txt, zebra.txt; 2 files, 0 directories, 2 bytes.
+
+The automated suite checks destructive/cancellation cases only on disposable
+images. There is no need to try permanent deletion on your own files.

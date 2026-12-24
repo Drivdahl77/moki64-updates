@@ -1,0 +1,6 @@
+PASS file API: nested paths, UTF-8, long names, read/write/append/truncate/close, binary copy/move/rename/overwrite, errors, reboot
+PASS read faults, nonblank-format refusal, checksum fallback, dual-corruption refusal, structurally corrupt snapshots
+PASS 232 interrupted-write/flush and torn-block cases across create/truncate/move/delete/copy/overwrite
+PASS disk exhaustion preserves existing files
+PASS catalog exhaustion without metadata damage
+ALL STORAGE TESTS PASSED

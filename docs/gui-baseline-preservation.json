@@ -1,0 +1,14 @@
+{
+  "input_archive_sha256": "004dd110e39719958d6d9569e4ead87e17369b7773f251c3af1af00d42af5841",
+  "base_version": "0.10.2-phase10-candidate",
+  "unchanged_files": {
+    "kernel/storage_shell.inc": "3a44f2653a6327051608c0ba617a5846cceee09dbf4544df70c84530d28f8f3d",
+    "kernel/exchange.inc": "48901997ec3f2d82e7a498c1cfaf69ef33447d500704c42bb8b62f453a4621b1",
+    "kernel/history.inc": "dd98fcd31ffcfa386fa26743cef83dd4b0bd99fb949b3d1f8a46f567439ae448",
+    "include/console_font.hpp": "98ede0664a8cd1538051cd29b101c2213cde1c541ee1956aef80b1373eb3e528",
+    "include/joefs64.hpp": "2cdbed72736d8dd0c5ef8af9e4bfddc39bd64dec3443474dee05ebe2e735e506",
+    "include/fat32.hpp": "d4940073e66922d4ab75d3e5f4328d3438e0e166aa70734867c71f1d0a32859c",
+    "include/ata.hpp": "8f4938dd582ae91dc850f041eeabd6c42958e6fe509bba71d41647338d0d94e5",
+    "assets/branding/MOKIE64-official-logo.png": "ef6cd757a3d6f6c9971a1fb9bee59f918678305e116c2ff3031e0247efcd39ad"
+  }
+}

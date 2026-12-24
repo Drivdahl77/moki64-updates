@@ -1,0 +1,23 @@
+MOKIE64 PHASE 8 — SOURCE VERIFICATION / 16 NOVEMBER 2026
+
+PASS: strict-warning compilation of kernel/main.cpp.
+PASS: tests/display.py.
+PASS: Python syntax validation of scripts/build.py and scripts/run.py.
+PASS: read-only JoeFS64 mount of supplied C: disk image via storage_tool.
+PASS: seven-byte file exported successfully from C:\file.
+
+SEVEN-BYTE FINDING: C: root contains an actual file named "file".
+Both metadata snapshots list it as exactly 7 bytes. Its contents are
+ASCII "joe.txt" (7 bytes). This is not missing disk space or a ghost
+allocation. Likely a leftover from earlier WRITE command parsing, but
+its exact origin cannot be proved from the disk alone. It was preserved.
+
+SAFETY FIXES:
+- Phase 8 launcher no longer silently runs old Phase 7 ISO.
+- Build converts logo before compiling dependent kernel.
+- Version text identifies 0.8.0 Phase 8 development.
+
+NOT VERIFIED: Phase 8 ISO boot, splash display, keyboard recovery,
+freeze elimination, persistence after Phase 8 reboot. QEMU and xorriso
+are not available in this environment. Do not claim final acceptance.
+Original supplied disk ZIP remains untouched. No file was deleted.

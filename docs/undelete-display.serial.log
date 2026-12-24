@@ -1,0 +1,58 @@
+[2J[01;01H[=3h[2J[01;01H[2J[01;01H[=3h[2J[01;01H[2J[01;01H[=3h[2J[01;01HBdsDxe: loading Boot0001 "UEFI QEMU DVD-ROM QM00005 " from PciRoot(0x0)/Pci(0x1F,0x2)/Sata(0x2,0xFFFF,0x0)
+BdsDxe: starting Boot0001 "UEFI QEMU DVD-ROM QM00005 " from PciRoot(0x0)/Pci(0x1F,0x2)/Sata(0x2,0xFFFF,0x0)
+[2J[01;01H[01;01H[2J[01;01H[01;01HMOKIE64: ENTER 0.11.0-gui-phase1-candidate
+CPU: GDT IDT TSS IST installed; IRQs masked
+MEMMAP: validated; usable bytes=0x000000007ED19000
+ACPI: RSDP validated; tables not yet enabled
+FRAMEBUFFER: validated RGB32
+MEMORY: allocation/free/write/reservation self-tests PASS
+MOKIE64 0.11.0 - GUI PHASE ONE CANDIDATE
+No Windows. No Gates. No Problems.
+PgUp/PgDn: scrollback. HELP: commands.
+
+CONSOLE: full-display DOS grid, 500 scrollback rows
+KEYBOARD: i8042 polling, translated set 1 ready
+POINTER: PS/2 ready
+NO FAT32 EXCHANGE DISK.
+STORAGE: ATA PIO DISK IDENTIFIED; FLUSH SUPPORTED.
+JOEFS 64 MOUNTED.
+TYPE HELP FOR COMMANDS. SHUTDOWN TO EXIT.
+C:\> MOKIE64: READY
+undelete
+CATALOG: 0 OF 8 RECORDS
+OK.
+C:\> write Alpha.txt "first"
+OK.
+C:\> write DOCS/Beta.txt "second"
+OK.
+C:\> delete Alpha.txt
+OK.
+C:\> delete DOCS/Beta.txt
+OK.
+C:\> cls
+CONSOLE: cleared
+C:\> undelete
+ID 1  C:\Alpha.txt  5 BYTES
+DELETED 2026-11-19 18:25:23 UTC
+EXPIRES 2026-11-29 18:25:23 UTC
+REMAINING SECONDS: 863999
+
+ID 2  C:\DOCS\Beta.txt  6 BYTES
+DELETED 2026-11-19 18:25:24 UTC
+EXPIRES 2026-11-29 18:25:24 UTC
+REMAINING SECONDS: 864000
+CATALOG: 2 OF 8 RECORDS
+OK.
+C:\> undelete 2
+OK.
+C:\> type DOCS/Beta.txt
+second
+C:\> undelete
+ID 1  C:\Alpha.txt  5 BYTES
+DELETED 2026-11-19 18:25:23 UTC
+EXPIRES 2026-11-29 18:25:23 UTC
+REMAINING SECONDS: 863997
+CATALOG: 1 OF 8 RECORDS
+OK.
+C:\> shutdown
+DISK FLUSHED. POWERING OFF.

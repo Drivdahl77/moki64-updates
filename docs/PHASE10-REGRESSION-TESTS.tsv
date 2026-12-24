@@ -1,0 +1,76 @@
+Command	Expected and actual	Result
+ver	PHASE 10 CANDIDATE	PASS
+mkdir C:\P9	OK.	PASS
+mkdir C:\P9\Nested	OK.	PASS
+mkdir C:\P9\Out	OK.	PASS
+write "C:\P9\a.txt" "Alpha"	OK.	PASS
+write "C:\P9\b.TXT" "Bravo"	OK.	PASS
+write "C:\P9\A long name.txt" "Long text"	OK.	PASS
+write "C:\P9\plain" "No extension"	OK.	PASS
+write "C:\P9\c.bak" "Backup"	OK.	PASS
+cd C:\P9	> 	PASS
+dir *.tXt	3 FILES	PASS
+dir ?.txt	2 FILES	PASS
+dir *.*	5 FILES	PASS
+dir *	2 DIRECTORIES	PASS
+dir a.txt	1 FILES	PASS
+dir Nested\*.txt	No matching files.	PASS
+dir C:\P?\*.txt	WILDCARD DIRECTORIES	PASS
+type *.TXT	3 COMPLETED	PASS
+copy *.txt Out	3 COMPLETED	PASS
+dir Out\*.txt	3 FILES	PASS
+copy *.txt .	3 SKIPPED	PASS
+copy *.txt B:\	B: IS READ-ONLY.	PASS
+copy *.txt Missing	EXISTING C: DESTINATION DIRECTORY	PASS
+copy *.txt *.bak	DESTINATION MUST BE	PASS
+mkdir bad*	DOES NOT ACCEPT WILDCARDS	PASS
+ren ?.txt *.bad	REN SUPPORTS ONLY	PASS
+ren *.txt *.BAK	3 COMPLETED	PASS
+dir *.bak	4 FILES	PASS
+move *.BAK Nested	4 COMPLETED	PASS
+dir Nested\*.bak	4 FILES	PASS
+copy Nested\*.bak Out	4 COMPLETED	PASS
+write Out\a.z "Keep"	OK.	PASS
+ren Out\*.bak *.z	RENAME COLLISION; NO CHANGES MADE.	PASS
+dir Out\*.bak	4 FILES	PASS
+copy Nested\*.bak Out [NO x4]	4 SKIPPED	PASS
+delete Nested\*.bak [reply N]	CANCELLED.	PASS
+dir Nested\*.bak	4 FILES	PASS
+delete Nested\*.bak [Escape]	CANCELLED.	PASS
+delete Nested\*.bak [reply Y]	4 COMPLETED	PASS
+dir Nested\*.bak	No matching files.	PASS
+undelete	OF 8 RECORDS	PASS
+undelete C:\P9\Nested\a.BAK	OK.	PASS
+type Nested\a.bak	Alpha	PASS
+write C:\P9\purge.tmp "Disposable"	OK.	PASS
+delete C:\P9\purge.* /P [Y, YES]	1 COMPLETED	PASS
+dir C:\P9\purge.*	No matching files.	PASS
+dir B:\*.txt	2 FILES	PASS
+type B:\*.txt	2 COMPLETED	PASS
+copy B:\*.txt C:\P9\Out	2 COMPLETED	PASS
+dir Out\*.txt	5 FILES	PASS
+type "Out\Long filename test.txt"	long filename	PASS
+B:	B:\> 	PASS
+dir *.TXT	2 FILES	PASS
+move *.TXT C:\P9	B: IS READ-ONLY.	PASS
+delete *.TXT	B: IS READ-ONLY.	PASS
+ren *.TXT *.BAK	B: IS READ-ONLY.	PASS
+A:	A: IS NOT AVAILABLE.	PASS
+C:	C:\P9> 	PASS
+help	HELP PATTERNS	PASS
+help	HELP PATTERNS	PASS
+help	HELP PATTERNS	PASS
+help	HELP PATTERNS	PASS
+help	HELP PATTERNS	PASS
+help	HELP PATTERNS	PASS
+help	HELP PATTERNS	PASS
+cls	CONSOLE: cleared	PASS
+vex [Backspace] r	PHASE 10 CANDIDATE	PASS
+ver	PHASE 10 CANDIDATE	PASS
+6-second idle then ver	No stalled keystrokes	PASS
+checkdisk	READ-ONLY CHECK	PASS
+shutdown	Guest powered off	PASS
+type C:\P9\Nested\a.bak	Alpha	PASS
+type C:\SYSTEM\HISTORY.TXT	shutdown	PASS
+dir B:\*.*	2 FILES	PASS
+checkdisk	READ-ONLY CHECK	PASS

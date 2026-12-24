@@ -1,0 +1,50 @@
+
+validation: 0
+
+pages: 0
+PASS file API: nested paths, UTF-8, long names, read/write/append/truncate/close, binary copy/move/rename/overwrite, errors, reboot
+PASS read faults, nonblank-format refusal, checksum fallback, dual-corruption refusal, structurally corrupt snapshots
+PASS 232 interrupted-write/flush and torn-block cases across create/truncate/move/delete/copy/overwrite
+PASS disk exhaustion preserves existing files
+PASS catalog exhaustion without metadata damage
+ALL STORAGE TESTS PASSED
+
+storage: 0
+PASS persistent recovery at day 1, day 9, day 10 minus one second; exact expiry; invalid/backwards clocks
+PASS retention changes preserve deadlines; collisions, missing parents and full catalog fail safely
+PASS 192 interruption/torn-write cases for protected delete, restore, expiry and purge
+PASS purge verifies zero fill; Phase 3 v1 metadata upgrades without moving live bytes
+PASS 44 interrupted/torn upgrade cases; old-kernel guard precedes recovery publication
+PASS full-disk restore reuses protected allocation without copying; protected blocks never allocated
+
+recovery: 0
+gui-test-fat32: /workspace/scratch/7be3f766e05e/MOKIE64-GUI-Phase1-Candidate/tests/fat32.cpp:8: int main(int, char**): Assertion `argc==3' failed.
+
+fat32: -6
+
+pattern: 0
+PASS history: 100 commands cause no disk I/O; explicit shutdown-style save/reload; duplicate/empty filtering; 50-entry rollover/reload; failed save preserves previous snapshot
+
+history: 0
+PASS Phase 10: actual dispatcher directory-first ordering, wildcard/path/empty listings, counts/space, unchanged contents/remount, HELP groups/aliases/examples at 80/64/40 columns
+
+phase10: 0
+PASS write reliability: literal FILE syntax tokens; complete punctuation/spaces/escaped quotes; empty/malformed text; 900-byte payload; directories; remount; overwrite/append; 48 injected write/flush failure cases, no partial or empty published file
+
+write_reliability: 0
+PASS batch I/O fault and disk exhaustion: stop, honest totals, intact sources
+PASS Phase 9 actual dispatcher: shared patterns, cancellation, preflight collisions, atomic MOVE and protected DELETE/restore
+PASS wildcard COPY: multi-file contents/remount, question mark, source paths, no match, overwrite yes/no, self-copy and invalid target; silent CD and explicit PWD
+PASS TYPE I/O: 9000 bytes use exactly 3 block reads (previous loop required 71); mixed case survives remount
+PASS actual storage shell: both WRITE syntaxes, full TYPE/DIR content, declined/approved overwrite, doubled quotes, empty/unmatched input, unchanged A: text, directories and remount
+
+shell_write: 0
+PASS exact disjoint FREE totals: live, protected, fallback, overhead and free; expiry holds fallback until next commit
+PASS 16 checksum/structural corruption fixtures: precise diagnostics and byte-identical read-only checks, including unmountable disks
+PASS 120 interrupted/torn COPY, MOVE and REN overwrite cases: complete old or committed contents
+PASS collision refusal preserves all bytes; cycles and invalid metadata names refused
+
+reliability: 0
+PASS packaged FAT32 short/long filename reads and corrected C: import instruction
+
+fat32_template: 0

@@ -1,0 +1,30 @@
+MOKI64 0.13.0 — TUEY 64 Phase 1 (built on 07C C1)
+
+NEW: click the TUEY 64 button at the right end of the taskbar for the word processor.
+Read TUEY-PHASE1-SUMMARY.md first, then docs/TUEY-PHASE1-TEST-SHEET.md.
+Quick no-VM check: bash test-tuey.sh
+
+Extract this ZIP into a new folder. Open a terminal there and run:
+
+  bash run.sh
+
+Click the folder icon on the taskbar to open Moki Navigator. Click +
+in the sidebar to expand a folder, or click its name to open it.
+Click the address field to edit it, or press Ctrl+L and type a path.
+Use Enter to go to the path, F5 to refresh, and Backspace to go up.
+Click New Folder on C: and type the name. Press Enter or click OK.
+Right-click an item for file actions. B: is read-only.
+
+If dependencies are missing, run bash setup.sh first.
+To rebuild from source, run bash build.sh.
+
+Press Ctrl+Alt+F to enter or leave full screen. Ctrl+Alt+G releases
+the mouse in windowed mode. Click Moki's head to open the desktop menu.
+
+Terminal opens the Console window. In this C1 build, the window tests
+its controls only. Use Exit to Console or Ctrl+Alt+T for commands, then type DESKTOP
+to return.
+Console recovery: bash run-console.sh
+
+The task demo is off in this build.
+See WORK-ORDER-07C-C1.md for test results and rollback.

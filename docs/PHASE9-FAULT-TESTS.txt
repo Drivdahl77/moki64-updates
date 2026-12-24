@@ -1,0 +1,1 @@
+PASS UEFI guest divide-error, page-fault and missing-framebuffer tests: expected diagnostics, stable halt, no data disk attached.

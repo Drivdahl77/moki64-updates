@@ -1,0 +1,2 @@
+PASS: rapid QMP typing (6 ms between keys), complete saved text; Escape cancels million-byte TYPE; 120-second idle and immediate next-command response; pixel-identical fixed header; PgUp/PgDn returns to identical live pixels; CLS leaves only prompt row; normal shutdown.
+No keyboard stalls reproduced in these runs. Real Lenovo timing remains unmeasured.

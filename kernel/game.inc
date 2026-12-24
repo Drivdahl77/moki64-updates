@@ -1,0 +1,81 @@
+// MOKI 64 0.65.0: the window for games that run as programs outside the kernel (the second program slot).
+// Solitaire is the first. Included inside namespace gui by kernel/desktop.inc, after calc.inc.
+// The program draws the inside of the window through the same box and text calls the Calculator program uses.
+#ifdef MOKI_USERLAND
+extern "C" const uint8_t calc_icon_16[];
+struct GameState{bool program=false;int hover_control=-1;bool prog_in=false;const char* title="Solitaire";bool capture=false;int lx=-9999,ly=-9999;};
+GameState gms;
+constexpr int game_w=820,game_h=680;
+bool game_syscall(uint64_t* r){
+ const uint64_t n=r[14];
+ if((n>=3&&n<=6)||n==17||(n>=20&&n<=30))return calc_syscall(r);                         // box, text, text width, font metrics, the window canvas
+ if(n==10){uint32_t lo,hi;asm volatile("rdtsc":"=a"(lo),"=d"(hi));r[14]=(uint64_t(hi)<<32)|lo;return true;}   // a number that differs every time
+ return false;
+}
+bool game_prog_call(uint64_t type,uint64_t a=0,uint64_t b=0){
+ if(!gms.program)return false;
+ userland::select(1);
+ if(userland::call(type,a,b))return true;
+ gms.program=false;log("GAME: the program stopped\n");
+ auto& w=windows[game_window];w.open=false;w.hidden=false;focus_visible_window();dirty=true;
+ return false;
+}
+// Loads the game: the file in C:\GAMES first, else the copy built into the kernel. Returns false if neither works.
+bool game_launch_program(const char* path,const uint8_t* builtin_from,const uint8_t* builtin_to,const char* title){
+ userland::select(1);
+ auto& w=windows[game_window];
+ if(gms.program&&userland::procs[1].resident){w.open=true;w.hidden=false;focus_window(game_window);dirty=true;return true;}
+ size_t fsize=0;const uint8_t* img=userland::file_image(path,fsize);bool from_file=img!=nullptr;
+ if(!img){img=builtin_from;fsize=size_t(builtin_to-builtin_from);}
+ if(from_file&&!userland::load(img,fsize)){log("GAME: the file did not load; using the built-in copy\n");from_file=false;img=builtin_from;fsize=size_t(builtin_to-builtin_from);}
+ if(!from_file&&!userland::load(img,fsize))return false;
+ say(from_file?"GAME LOADED FROM ":"GAME LOADED FROM THE BUILT-IN COPY (");if(from_file)say(path);else say(title);if(!from_file)say(")");say("\n");
+ userland::procs[1].gui_call=&game_syscall;gms.program=true;gms.hover_control=-1;gms.prog_in=false;gms.title=title;
+ if(!w.open){w.open=true;w.hidden=false;if(!w.max){w.w=game_w;w.h=game_h;}}
+ menu=false;fit(w);focus_window(game_window);dirty=true;log("GAME: running as a program outside the kernel\n");
+ return true;
+}
+void solitaire_launch(){game_launch_program("C:\\GAMES\\SOLITAIRE.APP",app_game_start,app_game_end,"Solitaire");}
+void game_request_close(){
+ if(gms.program){userland::select(1);userland::unload();gms.program=false;}
+ auto& w=windows[game_window];w.open=false;w.hidden=false;focus_visible_window();log("GAME: closed\n");dirty=true;
+}
+void paint_game_frame(const Window& w){tu_paint_frame(w,game_window,gms.title,calc_icon_16,gms.hover_control);}
+void paint_game(const Window& w){
+ const TuRect saved=tu_clip;tu_clip={w.x+1,w.y+31,w.w-2,w.h-32};prog_ox=w.x;prog_oy=w.y;prog_drawing=true;
+ game_prog_call(PE_PAINT,uint64_t(w.w),uint64_t(w.h));
+ prog_drawing=false;tu_clip=saved;
+}
+// 0.65.6: the mouse button goes down in the game window: tell the program, and keep telling it about moves and the release
+void game_press(const Window& w){
+ gms.capture=true;gms.lx=pointer_x;gms.ly=pointer_y;
+ if(game_prog_call(5,uint64_t(int64_t(pointer_x-w.x)),uint64_t(int64_t(pointer_y-w.y))))dirty=true;else gms.capture=false;
+}
+bool game_mouse_active(){return gms.capture;}
+void game_mouse(bool held){
+ auto& w=windows[game_window];
+ if(!gms.program||!w.open){gms.capture=false;return;}
+ if(held){
+  if(pointer_x==gms.lx&&pointer_y==gms.ly)return;
+  gms.lx=pointer_x;gms.ly=pointer_y;
+  if(game_prog_call(6,uint64_t(int64_t(pointer_x-w.x)),uint64_t(int64_t(pointer_y-w.y))))dirty=true;else gms.capture=false;
+  return;
+ }
+ gms.capture=false;
+ if(game_prog_call(7,uint64_t(int64_t(pointer_x-w.x)),uint64_t(int64_t(pointer_y-w.y))))dirty=true;
+}
+void game_key(char c){if(game_prog_call(PE_KEY,uint64_t(uint8_t(c)),key_ctrl?1:0))dirty=true;}
+bool game_hover(){
+ const int ctl=tu_control_under_pointer(game_window);const bool changed=ctl!=gms.hover_control;gms.hover_control=ctl;return changed;
+}
+#else
+void solitaire_launch(){}
+void game_request_close(){}
+void paint_game_frame(const Window&){}
+void paint_game(const Window&){}
+void game_press(const Window&){}
+bool game_mouse_active(){return false;}
+void game_mouse(bool){}
+void game_key(char){}
+bool game_hover(){return false;}
+#endif

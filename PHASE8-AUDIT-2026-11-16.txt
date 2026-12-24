@@ -1,0 +1,14 @@
+PHASE 8 AUDIT — 2026-11-16
+
+Fixed: include/arguments.hpp misleading-indentation warning caused tests/write_reliability.cpp to fail under -Werror. The same strict compile now succeeds.
+
+Ran successfully in this session:
+- tests/display.py
+- tests/data_safety.py
+- Python syntax compilation for scripts/*.py and tests/*.py
+- Strict host C++ tests: validation, pages, storage, recovery, reliability, history, shell_write, write_reliability
+- write_reliability includes 48 injected write/flush failure cases.
+
+Not performed: actual QEMU boot, logo on screen, boot persistence, freeze timing, and live disk verification. qemu-system-x86_64 and xorriso are not installed here. No user disk image was modified.
+
+This is a development source package, not an install-ready verified Phase 8 release.

@@ -1,0 +1,12 @@
+{
+  "version": "0.11.0-gui-phase1-candidate",
+  "mode": 0,
+  "bootloader": "aad3edd370955449717a334f0289dee10e2c5f01",
+  "compiler": "g++ (Debian 14.2.0-19) 14.2.0",
+  "linker": "GNU ld (GNU Binutils for Debian) 2.44",
+  "sha256": {
+    "kernel.elf": "d2826317235a70a4a58d5773cf8d1a31e4875ac3d39c8fd541f8e2d0a90cfcd2",
+    "joe64.iso": "3a9db4bb5064fce93530c45125bdabf49390db4dd545872b8f24313392c71da4"
+  },
+  "source_revision": "uncommitted"
+}

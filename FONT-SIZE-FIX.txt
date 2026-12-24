@@ -1,0 +1,18 @@
+MOKIE64 0.10.1 — smaller console text
+
+Native 8x16 text replaces the doubled 16x32 text.
+At 1280x800: 160 columns x 50 rows, previously 80 x 25.
+Full-display console, directory ordering, and storage behavior remain as before.
+
+PASS: strict freestanding kernel compilation and linking.
+PASS: actual console renderer on a memory framebuffer at 1280x800,
+1024x768 and 640x480: dimensions, pixel bounds, wrapping, 500-line
+scrollback ring, PgUp/PgDn pixel restoration and CLS.
+PASS: Phase 10 shell dispatcher host test (ordering and HELP).
+PASS: updated kernel extracted from ISO matches compiled kernel;
+existing UEFI boot catalog retained; release checksums refreshed.
+
+QEMU and UEFI firmware are unavailable here, so this version has not
+been boot-tested. Earlier Phase 10 reports and screenshots describe 0.10.0,
+not a new boot verification of this smaller-font build.
+The existing ISO boot layout was preserved with a same-size kernel update.
