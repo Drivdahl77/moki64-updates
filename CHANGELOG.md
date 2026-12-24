@@ -1,3 +1,7 @@
+## 0.79.0-dev - SecondOpinion
+
+A second Browser window: Ctrl+N goes to the other window (and opens it the first time), and right-clicking a link offers Open Link in New Window. Each window has its own page; when both load at once they take turns. Wi-Fi watches its own link: 30 seconds of silence brings a question to the router, no answer in 10 more means the link is gone, and MOKI joins the saved network again, up to 3 times. WIFI DROP tries it on purpose. WIFI START leaves a working link alone (WIFI START FORCE does not). The mouse wheel scrolls the Browser only when the pointer is over it.
+
 ## 0.78.0-dev - StraightFromTheSource
 
 Moki Flight has its engine sound back: it follows the throttle, stops when another window is in front, and gives way to music. UPDATE fetches straight from GitHub over a secure connection, and by way of the Dell only when that does not work. New: UPDATE ALL downloads and checks everything, asks YES once, installs and restarts; the old version is kept. Programs bigger than 1 MB can be installed too. The build stops when the VERSION file is blank.

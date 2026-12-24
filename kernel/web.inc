@@ -6,11 +6,11 @@
 extern "C" const uint8_t web_icon_48[],web_icon_16[];
 // 0.66.28: the Browser can run as a program (kernel/wbp.inc, apps/user/web_app.cpp). These are its window host; without a program the built-in code below is used.
 #if defined(MOKI_USERLAND)&&!defined(WEB_PROGRAM)
-bool wbp_on();bool wbp_launch(const char* address);void wbp_go(const char* address);void wbp_close();void wbp_paint(const Window& w);void wbp_key(char c);
+bool wbp_on(int id=-1);bool wbp_launch(const char* address);void wbp_go(const char* address);void wbp_close(int id=-1);void wbp_paint(const Window& w);void wbp_key(char c);
 void wbp_press(const Window& w);bool wbp_mouse_active();void wbp_mouse(bool held);void wbp_wheel(int ticks);bool wbp_hover();void wbp_tick();void wbp_command(int cmd);
 bool wbp_context(const Window& w);void wbp_frame(const Window& w);
 #else
-inline bool wbp_on(){return false;}inline bool wbp_launch(const char*){return false;}inline void wbp_go(const char*){}inline void wbp_close(){}inline void wbp_paint(const Window&){}
+inline bool wbp_on(int=-1){return false;}inline bool wbp_launch(const char*){return false;}inline void wbp_go(const char*){}inline void wbp_close(int=-1){}inline void wbp_paint(const Window&){}
 inline void wbp_key(char){}inline void wbp_press(const Window&){}inline bool wbp_mouse_active(){return false;}inline void wbp_mouse(bool){}inline void wbp_wheel(int){}
 inline bool wbp_hover(){return false;}inline void wbp_tick(){}inline void wbp_command(int){}inline bool wbp_context(const Window&){return false;}inline void wbp_frame(const Window&){}
 #endif
@@ -982,7 +982,7 @@ void web_key(char c){
 }
 #else
 // ---- what the kernel keeps of the Browser: the window, handed to the program (kernel/wbp.inc) ----
-const char* wbp_title();
+const char* wbp_title(int id=web_window);
 bool web_loading(){return false;}
 void web_launch(){
  if(wbp_launch(nullptr))return;
@@ -990,20 +990,20 @@ void web_launch(){
 }
 void web_go(const char* typed,bool,int=-1){if(wbp_on())wbp_go(typed);}
 void web_open_file(const char* path){web_launch();if(wbp_on())wbp_go(path);}
-void web_request_close(){if(wbp_on()){wbp_close();return;}auto& w=windows[web_window];w.open=false;w.hidden=false;focus_visible_window();dirty=true;}
+void web_request_close(int id=web_window){if(wbp_on(id)){wbp_close(id);return;}auto& w=windows[id];w.open=false;w.hidden=false;focus_visible_window();dirty=true;}
 void web_blur(){}
-void web_tick(){if(wbp_on())wbp_tick();}
-const char* web_title_text(){return wbp_on()?wbp_title():"Browser";}
-void paint_web_frame(const Window& w){if(wbp_on()){wbp_frame(w);return;}tu_paint_frame(w,web_window,"Browser",web_icon_16,-1);}
+void web_tick(){wbp_tick();}
+const char* web_title_text(int id=web_window){return wbp_on(id)?wbp_title(id):"Browser";}
+void paint_web_frame(const Window& w){if(wbp_on(int(&w-windows))){wbp_frame(w);return;}tu_paint_frame(w,int(&w-windows),"Browser",web_icon_16,-1);}
 void paint_web(const Window& w){
- if(wbp_on()){wbp_paint(w);return;}
+ if(wbp_on(int(&w-windows))){wbp_paint(w);return;}
  tu_clip_box(w.x+1,w.y+31,w.w-2,w.h-32,0xffffff);
  tu_label(w.x+20,w.y+60,"The Browser program is not running.",0x1b1f23,(w.w-40)/10);
 }
-void web_click(const Window& w){if(wbp_on())wbp_press(w);}
-bool web_mouse_active(){return wbp_on()?wbp_mouse_active():false;}
-void web_mouse(bool held){if(wbp_on())wbp_mouse(held);}
-void web_wheel(int ticks){if(wbp_on())wbp_wheel(ticks);}
-bool web_hover(){return wbp_on()?wbp_hover():false;}
-void web_key(char c){if(wbp_on())wbp_key(c);}
+void web_click(const Window& w){if(wbp_on(int(&w-windows)))wbp_press(w);}
+bool web_mouse_active(){return wbp_mouse_active();}
+void web_mouse(bool held){wbp_mouse(held);}
+void web_wheel(int ticks){wbp_wheel(ticks);}
+bool web_hover(){return wbp_hover();}
+void web_key(char c){wbp_key(c);}
 #endif

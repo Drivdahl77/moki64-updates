@@ -55,6 +55,7 @@ constexpr Entry table[]={
  {"PLAYER",Files|Sound},
  {"STUDIO",Clipboard|Files|Sound|Memory|Background|ServerFiles},
  {"BROWSER",Clipboard|Files|Network},
+ {"BROWSER2",Clipboard|Files|Network},   // the second Browser window
  {"FILES",Files|FileManager},
  {"LAN",Clipboard|Files|HomeNetwork},
  {"SETTINGS",Clipboard|Files|Settings},
@@ -63,19 +64,19 @@ constexpr Entry table[]={
 constexpr unsigned table_count=sizeof table/sizeof table[0];
 // Which program lives in which slot (kernel/userland.inc: the order the programs were added). The slots with no name (the two test programs
 // that count in the background) may only draw, log and quit.
-constexpr const char* slot_names[15]={"CALC","SOLITAIRE","","EDIT","WORDSMITH","BOOKKEEPER","PLAYER","STUDIO","BROWSER","FILES","LAN","SETTINGS","","CONSOLE","SAVER"};
+constexpr const char* slot_names[16]={"CALC","SOLITAIRE","","EDIT","WORDSMITH","BOOKKEEPER","PLAYER","STUDIO","BROWSER","FILES","LAN","SETTINGS","","CONSOLE","SAVER","BROWSER2"};
 constexpr bool same_name(const char* a,const char* b){while(*a&&*a==*b){++a;++b;}return *a==*b;}
 // The built-in list for a slot (the table above).
 constexpr uint32_t builtin_in_slot(unsigned slot){
- if(slot>=15||!slot_names[slot][0])return None;
+ if(slot>=16||!slot_names[slot][0])return None;
  for(unsigned i=0;i<table_count;++i)if(same_name(table[i].name,slot_names[slot]))return table[i].allowed;
  return None;
 }
 // 0.66.54: the file C:\APPS\PERMS.TXT, one line per program: NAME=KIND,KIND   (# starts a comment). A program named in the file uses the file's list
 // in place of the built-in one; a program not named keeps the built-in list. Words are not case sensitive.
 constexpr const char* kind_words[kind_count]={"CLIPBOARD","FILES","FILEMANAGER","PRINT","INTERNET","HOMENETWORK","SERVERFILES","SOUND","BIGMEMORY","SETTINGS","BACKGROUND","CONSOLE","CLOCK"};
-inline uint32_t file_allowed[15]={};
-inline bool file_set[15]={};
+inline uint32_t file_allowed[16]={};
+inline bool file_set[16]={};
 inline unsigned file_programs=0,file_bad=0;     // how many lines took effect, how many were not understood (and ignored)
 inline char file_first_bad[48]={};
 inline char up(char c){return c>='a'&&c<='z'?char(c-32):c;}
@@ -83,7 +84,7 @@ inline bool word_is(const char* a,unsigned n,const char* w){unsigned i=0;for(;i<
 inline void note_bad(const char* line,unsigned n){++file_bad;if(!file_first_bad[0]){unsigned i=0;for(;i<n&&i+1<sizeof file_first_bad;++i)file_first_bad[i]=line[i]=='\r'?' ':line[i];file_first_bad[i]=0;}}
 // Reads the text of the file. Anything that is not understood (an unknown program, an unknown word) leaves that whole line out.
 inline void parse(const char* t,unsigned n){
- for(unsigned i=0;i<15;++i){file_set[i]=false;file_allowed[i]=0;}
+ for(unsigned i=0;i<16;++i){file_set[i]=false;file_allowed[i]=0;}
  file_programs=file_bad=0;file_first_bad[0]=0;
  unsigned at=0;
  while(at<n){
@@ -95,7 +96,7 @@ inline void parse(const char* t,unsigned n){
   unsigned eq=h;while(eq<len&&line[eq]!='=')++eq;
   if(eq==len){note_bad(line+h,len-h);continue;}
   unsigned ne=eq;while(ne>h&&line[ne-1]==' ')--ne;
-  int slot=-1;for(unsigned s=0;s<15;++s)if(slot_names[s][0]&&word_is(line+h,ne-h,slot_names[s]))slot=int(s);
+  int slot=-1;for(unsigned s=0;s<16;++s)if(slot_names[s][0]&&word_is(line+h,ne-h,slot_names[s]))slot=int(s);
   if(slot<0){note_bad(line+h,len-h);continue;}
   uint32_t k=0;bool ok=true;unsigned p=eq+1;
   while(p<len&&ok){
@@ -110,7 +111,7 @@ inline void parse(const char* t,unsigned n){
 }
 inline void forget_file(){parse("",0);}
 inline uint32_t allowed_in_slot(unsigned slot){
- if(slot>=15||!slot_names[slot][0])return None;
+ if(slot>=16||!slot_names[slot][0])return None;
  return file_set[slot]?file_allowed[slot]:builtin_in_slot(slot);
 }
 // The text of the built-in list as a file (what APP INSTALL writes). Returns the length.
@@ -120,7 +121,7 @@ inline unsigned render(char* out,unsigned cap){
  put("# Words: CLIPBOARD FILES FILEMANAGER PRINT INTERNET HOMENETWORK SERVERFILES SOUND BIGMEMORY SETTINGS BACKGROUND CONSOLE CLOCK\n");
  put("# Every program may always draw, read keys and the mouse, and quit. A program not listed here keeps its built-in list.\n");
  put("# After editing, type APP PERMISSIONS RELOAD (or restart). APP PERMISSIONS RESET writes this file again.\n");
- for(unsigned s=0;s<15;++s){if(!slot_names[s][0])continue;put(slot_names[s]);put("=");bool first=true;const uint32_t a=builtin_in_slot(s);
+ for(unsigned s=0;s<16;++s){if(!slot_names[s][0])continue;put(slot_names[s]);put("=");bool first=true;const uint32_t a=builtin_in_slot(s);
   for(unsigned b=0;b<kind_count;++b){if(a&(1u<<b)){if(!first)put(",");put(kind_words[b]);first=false;}}
   put("\n");}
  out[l]=0;return l;

@@ -5,7 +5,7 @@
 // All interrupts are off, so a program that never returns cannot be stopped yet: a timer is the next step.
 #include "elf64.hpp"
 #include "../include/permissions.hpp"
-extern "C" const uint8_t app_bg_start[],app_bg_end[],app_bg2_start[],app_bg2_end[],app_game_start[],app_game_end[],app_hearts_start[],app_hearts_end[],app_flight_start[],app_flight_end[],app_browser_start[],app_browser_end[],app_test_start[],app_test_end[],app_calc_start[],app_calc_end[],app_edit_start[],app_edit_end[],app_ws_start[],app_ws_end[],app_bk_start[],app_bk_end[],app_player_start[],app_player_end[],app_studio_start[],app_studio_end[],app_web_start[],app_web_end[],app_files_start[],app_files_end[],app_lan_start[],app_lan_end[],app_settings_start[],app_settings_end[],app_console_start[],app_console_end[],app_saver_start[],app_saver_end[];
+extern "C" const uint8_t app_bg_start[],app_bg_end[],app_bg2_start[],app_bg2_end[],app_game_start[],app_game_end[],app_hearts_start[],app_hearts_end[],app_flight_start[],app_flight_end[],app_browser_start[],app_browser_end[],app_browser2_dif_start[],app_browser2_dif_end[],app_test_start[],app_test_end[],app_calc_start[],app_calc_end[],app_edit_start[],app_edit_end[],app_ws_start[],app_ws_end[],app_bk_start[],app_bk_end[],app_player_start[],app_player_end[],app_studio_start[],app_studio_end[],app_web_start[],app_web_end[],app_files_start[],app_files_end[],app_lan_start[],app_lan_end[],app_settings_start[],app_settings_end[],app_console_start[],app_console_end[],app_saver_start[],app_saver_end[];
 extern "C" uint64_t user_enter(uint64_t entry,uint64_t stack,uint64_t arg,void* ctx);
 extern "C" [[noreturn]] void user_resume(void* ctx,uint64_t value);
 extern "C" uint64_t user_continue(void* ctx,const uint64_t* frame);
@@ -41,7 +41,7 @@ struct Proc{
  bool pending=false;uint64_t psaved[22]{},psince=0,cpu=0;struct Ev{uint64_t type,a,b,c,d;}evq[32]{};unsigned evn=0;
  unsigned slot=1;uint64_t base=1ull<<39,limit=(1ull<<39)+(1ull<<30),stack_top=(1ull<<39)+0x40000000ull-0x1000,mail_addr=(1ull<<39)+0x10000000ull;
 };
-Proc procs[15];Proc* cur=&procs[0];   // 0.66.40: 14 parts; part 13 (index 12) is the second background program; 0.66.48: part 14 (index 13) is the Console
+constexpr unsigned parts_n=16;Proc procs[parts_n];Proc* cur=&procs[0];   // 0.66.40: 14 parts; part 13 (index 12) is the second background program; 0.66.48: part 14 (index 13) is the Console
 constexpr unsigned bg_slots[2]={2,12};unsigned bg_turn=0;
 // 0.66.27: the Studio program (slot 7, the last) may hold far more memory: up to 65536 pages (256 MB) one page at a time (call 44/45),
 // and runs of consecutive pages for whole WAV files (46/47). Everything it has is still freed when it is unloaded.
@@ -49,12 +49,12 @@ constexpr unsigned heap_slot=7,heap_pages=65536,big_owned_cap=70000,run_pages=61
 constexpr uint64_t heap_off=0x20000000ull,run_off=0x30000000ull;
 uint64_t big_owned[big_owned_cap];uint32_t heap_idx[heap_pages],heap_freev[heap_pages],run_idx[run_pages],ofree[big_owned_cap];
 uint8_t heap_used[heap_pages];
-constexpr unsigned web_slot=8,web_owned_cap=131072;uint64_t web_owned[web_owned_cap];   // 0.75.0: the Browser may use up to 512 MB
+constexpr unsigned web_slot=8,web_owned_cap=131072,web2_slot=15;uint64_t web_owned[web_owned_cap],web_owned2[web_owned_cap];   // 0.75.0: the Browser may use up to 512 MB
 unsigned heap_next=0,heap_nfree=0,ofree_n=0,run_n=0;
 struct RunRec{uint64_t first;uint32_t pages;};RunRec runs_[max_runs];
 void select(unsigned i){cur=&procs[i];
  if(!cur->owned||!cur->owned_cap){cur->owned=cur->own_small;cur->owned_cap=max_owned;cur->budget=budget_ticks;}   // 0.66.30: the kernel runs no start-up code, so a program part that was never set up is set up here (it said HAS 0 OF 0 PAGES)
- if(i==heap_slot){cur->owned=big_owned;cur->owned_cap=big_owned_cap;cur->budget=6000;}cur->slot=i+1;cur->base=uint64_t(i+1)<<39;cur->limit=cur->base+(1ull<<30);cur->stack_top=cur->base+0x40000000ull-0x1000;cur->mail_addr=cur->base+(cur->high_mail?high_mail_off:mail_off);if(i==web_slot){cur->owned=web_owned;cur->owned_cap=web_owned_cap;}}
+ if(i==heap_slot){cur->owned=big_owned;cur->owned_cap=big_owned_cap;cur->budget=6000;}cur->slot=i+1;cur->base=uint64_t(i+1)<<39;cur->limit=cur->base+(1ull<<30);cur->stack_top=cur->base+0x40000000ull-0x1000;cur->mail_addr=cur->base+(cur->high_mail?high_mail_off:mail_off);if(i==web_slot||i==web2_slot){cur->owned=i==web_slot?web_owned:web_owned2;cur->owned_cap=web_owned_cap;}}
 // 0.72.0: calls that must be finished on the spot: while a window is being painted, and where the kernel needs the answer at once (Whole).
 constexpr uint64_t first_slice=5,pend_slice=2;
 bool* drawing_flag=nullptr;void (*finished_hook)(unsigned slot)=nullptr;void (*waiting_paint)()=nullptr;void (*paused_hook)(unsigned slot)=nullptr;
@@ -111,8 +111,8 @@ bool from_user(void* out,uint64_t user,uint64_t n){if(!in_program(user,n))return
 bool perm_enforce=true;unsigned perm_refused=0;char perm_last[96]{};
 void perm_note(unsigned slot,uint64_t n){
  ++perm_refused;
- char t[96];t[0]=0;const char* nm=perm::slot_names[slot<15?slot:0];
- jfs::copy(t,slot<15&&nm[0]?nm:"PROGRAM",jfs::length(slot<15&&nm[0]?nm:"PROGRAM")+1);
+ char t[96];t[0]=0;const char* nm=perm::slot_names[slot<parts_n?slot:0];
+ jfs::copy(t,slot<parts_n&&nm[0]?nm:"PROGRAM",jfs::length(slot<parts_n&&nm[0]?nm:"PROGRAM")+1);
  const char* mid=" ASKED FOR ";const char* what=perm::kind_name(perm::for_call(unsigned(n<1000?n:999)));
  char num[12];unsigned v=unsigned(n<1000?n:999),k=0;char tmp[12];do{tmp[k++]=char('0'+v%10);v/=10;}while(v);for(unsigned i=0;i<k;++i)num[i]=tmp[k-1-i];num[k]=0;
  auto cat=[&](const char* x){unsigned l=jfs::length(t);unsigned i=0;while(x[i]&&l+1<sizeof t){t[l++]=x[i++];}t[l]=0;};
@@ -360,8 +360,8 @@ bool bg_slice(unsigned i=2){
 }
 // 0.66.41: who gets the next slice: the background test programs, and any program whose worker is running. Taking turns.
 bool bg_wants(unsigned i){return procs[i].resident&&(procs[i].pending||procs[i].worker_active||i==bg_slots[0]||i==bg_slots[1]);}
-int bg_next(){for(unsigned k=1;k<=15;++k){const unsigned j=(bg_turn+k)%15;if(bg_wants(j)){bg_turn=j;return int(j);}}return -1;}
-bool any_bg(){for(unsigned j=0;j<15;++j)if(bg_wants(j))return true;return false;}
+int bg_next(){for(unsigned k=1;k<=parts_n;++k){const unsigned j=(bg_turn+k)%parts_n;if(bg_wants(j)){bg_turn=j;return int(j);}}return -1;}
+bool any_bg(){for(unsigned j=0;j<parts_n;++j)if(bg_wants(j))return true;return false;}
 // Called by the desktop loop: gives a background program a slice, at most every second tick (so at most half the time), taking turns.
 void background_tick(){
  if(!running&&smp::ready()){smp::tick();return;}                   // 0.73.0: the other cores do this work
@@ -426,13 +426,13 @@ const char* tasks_name(unsigned i){return i==2?"TEST1":i==12?"TEST2":perm::slot_
 bool tasks_command(int argc,char** a){
  auto name=[](unsigned i){return tasks_name(i);};
  if(argc==3&&jfs::same(a[1],"STOP")){
-  for(unsigned i=0;i<15;++i)if(userland::procs[i].resident&&jfs::same(a[2],name(i))){
+  for(unsigned i=0;i<userland::parts_n;++i)if(userland::procs[i].resident&&jfs::same(a[2],name(i))){
    if(i==13){say("THAT IS THE CONSOLE YOU ARE TYPING IN.\n");return true;}
    userland::select(i);userland::unload();if(userland::finished_hook)userland::finished_hook(i);say(name(i));say(" WAS STOPPED. ANYTHING NOT SAVED IN IT IS GONE.\n");return true;}
   say("NO PROGRAM CALLED ");say(a[2]);say(" IS LOADED.\n");return true;}
  if(argc!=1){say("USE TASKS, OR TASKS STOP NAME.\n");return true;}
  say("PROGRAM       DOING        PROCESSOR TIME (SECONDS)\n");unsigned n=0;
- for(unsigned i=0;i<15;++i){const auto& p=userland::procs[i];if(!p.resident)continue;++n;
+ for(unsigned i=0;i<userland::parts_n;++i){const auto& p=userland::procs[i];if(!p.resident)continue;++n;
   const char* w=p.pending?"WORKING":p.worker_active||p.background?"BACKGROUND":"WAITING";
   say(name(i));for(size_t k=jfs::length(name(i));k<14;++k)say(" ");say(w);for(size_t k=jfs::length(w);k<13;++k)say(" ");
   const uint64_t used=p.cpu+smp::so_far(i);userland::say_number(used/100);say(".");const char h[3]={char('0'+used/10%10),char('0'+used%10),0};say(h);if(const int k=smp::core_of(i);k>=0){say("   ON CORE ");userland::say_number(unsigned(k)+2);}say("\n");}

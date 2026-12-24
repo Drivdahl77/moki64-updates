@@ -45,6 +45,10 @@ from the 0.66.90 source and rebuilds what is missing, then goes further.
       pretend update page (damaged file refused; program installed, old copy kept, restarted). NOT tried: the sound on a real sound chip,
       UPDATE ALL replacing a kernel on a real drive (Bochs has neither), the real GitHub from MOKI.
 
+- [x] 0.79.0-dev: the second Browser window (part 16 of memory; made from the built-in Browser with apps/finished/BROWSER2.DIF, or
+      C:\APPS\BROWSER2.APP; kernel/wbp.inc) and the Wi-Fi watchdog (include/wifiwatch.hpp, aic_watchdog in kernel/aicnet.inc). Tested in Bochs:
+      two windows, each its own secure page. The watchdog's rules are tested on the host; the rejoining itself needs Joe's Wi-Fi card.
+
 ## Reusing finished programs
 The .APP files on `main` are complete programs. Studio, Files and Console did not need it: ours were changed instead.
 The 0.71.66 kernel file (k-0.71.66.0 to .4 joined together) still has all its names: `nm -C` and `objdump -d` show how it answered each call.
@@ -52,10 +56,10 @@ They can be used but not changed; what Joe wants changed later has to be rewritt
 
 ## To do (what 0.71.66 has and this does not)
 - [ ] A small C library for programs of our own (SSE and big programs work now)
-- [ ] TLS 1.3; SSH client; DELL command; Wi-Fi watchdog
-- [ ] Browser: a second window; a rewrite only if Joe wants it changed
+- [ ] TLS 1.3; SSH client; DELL command
+- [ ] Browser: a rewrite only if Joe wants it changed
 - [ ] Moki Flight: later a rewrite, needed for Level 3 (Dallas)
 
 The network card, secure test servers and a faster clock in Bochs: NET=1, IPS=600000000 (tools/bochs/run.sh).
 The mouse in Bochs moves half as far as `move` says. The test image's second account trick: ACCOUNT ADD in one run, then boot that run's data.img.
-Known before this work: the Windows host test (print_room is missing) and tests/usb_bridge_test.py (its disk template is not here) do not run; `test-net.sh` does not compile since 0.66.88; `test-book.sh` stops at tests/book_gui.cpp line 681 in 0.66.90 too.
+Known before this work: the Windows host test (print_room is missing) and tests/usb_bridge_test.py (its disk template is not here) do not run; `test-net.sh` does not compile since 0.66.88; `test-usb.sh` stops at tests/ahci.cpp (fat32 is not declared there, since 0.66.90); `test-book.sh` stops at tests/book_gui.cpp line 681 in 0.66.90 too.

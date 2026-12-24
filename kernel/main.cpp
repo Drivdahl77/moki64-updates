@@ -10,6 +10,7 @@
 #include "pattern.hpp"
 #include "partitions.hpp"
 #include "update.hpp"
+#include "wifiwatch.hpp"
 #include "espupdate.hpp"
 #include "console_font.hpp"
 #include "console_tint.hpp"

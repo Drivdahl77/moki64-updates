@@ -110,11 +110,11 @@ void tick(){
   for(unsigned k=0;k<count;++k)if(cores[k].state==Done){barrier();service(cores[k]);last=perf::ticks();}
  }while(last&&perf::ticks()-last<per/20&&perf::ticks()-start<per*2);
  bool waiting=false;
- for(unsigned n=0;n<15;++n){
-  const unsigned i=(turn+n)%15;if(!userland::bg_wants(i)||core_of(i)>=0)continue;
+ for(unsigned n=0;n<userland::parts_n;++n){
+  const unsigned i=(turn+n)%userland::parts_n;if(!userland::bg_wants(i)||core_of(i)>=0)continue;
   Core* idle=nullptr;for(unsigned k=0;k<count&&!idle;++k)if(cores[k].alive&&cores[k].state==Idle&&cores[k].proc<0)idle=&cores[k];
   if(!idle){waiting=true;break;}
-  dispatch(*idle,i);turn=(i+1)%15;
+  dispatch(*idle,i);turn=(i+1)%userland::parts_n;
  }
  if(waiting){                                                   // more programs than cores: the one that has run longest makes room
   Core* o=nullptr;for(unsigned k=0;k<count;++k){Core& c=cores[k];if(c.proc>=0&&c.state==Run&&timer_ticks-c.since>=3&&(!o||c.since<o->since))o=&c;}
@@ -191,7 +191,7 @@ void test(){
 }
 bool command(int argc,char** a){
  if(argc==2&&jfs::same(a[1],"TEST")){test();return true;}
- if(argc==2&&jfs::same(a[1],"OFF")){for(unsigned i=0;i<15;++i)fetch(i,true);on=false;say("PROGRAMS NOW SHARE THE FIRST CORE. CORES ON USES THE OTHERS AGAIN.\n");return true;}
+ if(argc==2&&jfs::same(a[1],"OFF")){for(unsigned i=0;i<userland::parts_n;++i)fetch(i,true);on=false;say("PROGRAMS NOW SHARE THE FIRST CORE. CORES ON USES THE OTHERS AGAIN.\n");return true;}
  if(argc==2&&jfs::same(a[1],"ON"))on=true;
  else if(argc!=1){say("USE CORES, CORES TEST, CORES OFF OR CORES ON.\n");return true;}
  say("CORE  DOING               BUSY (SECONDS)\n1     MOKI ITSELF\n");

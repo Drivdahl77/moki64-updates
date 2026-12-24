@@ -64,7 +64,7 @@ bool open_context_menu(){
  if(id==book_window)return book_context(w);
 #endif
  if(id==console_window)return console_context();
- if(id==web_window)return web_context(w);
+ if(id==web_window||id==web2_window)return web_context(w);
  if(id==lan_window)return lan_context(w);
  if(id==studio_window){studio_right_click();return true;}  // 0.32.0: Moki Studio draws its own menus
  return false;

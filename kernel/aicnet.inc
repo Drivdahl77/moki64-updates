@@ -53,6 +53,7 @@ void aic_tick(){
  if(aic_send_p(aic_p75_idx,[](uint8_t* m){m[0]=uint8_t(aic_link.ap_idx);}))aic_recv(200);
 }
 #ifdef USB_HOST_TEST
+void aic_watchdog(){}
 void aic_net_attach(){}                                   // the host USB tests have no network stack
 void aic_net_detach(){}
 void wifi_offer_save(const char*,const uint8_t*){}
@@ -82,8 +83,9 @@ void aic_net_attach(){
  }
  say("(AIC WIRED GOES BACK TO THE CABLE.)\n");
 }
+wifiwatch::Watch aic_watch;bool aic_watch_busy=false;
 void aic_net_detach(){
- if(net::restore_driver())say("BACK TO THE WIRED NETWORK PORT. DHCP STARTED THERE.\n");
+ aic_watch.off();aic_link.up=false;if(net::restore_driver())say("BACK TO THE WIRED NETWORK PORT. DHCP STARTED THERE.\n");
  else say("THE WI-FI CARD IS NOT IN USE AS THE NETWORK.\n");
 }
 // ---- saved network and automatic start (0.45.0) -------------------------------------------------------------
@@ -116,6 +118,30 @@ bool aic_bring_up(){
  aic_command(1);
  return wf.awake;
 }
+// Tells the card to leave the network it thinks it is in (SM_DISCONNECT_REQ, reason 3), and lets it finish.
+void aic_leave(){
+ uint8_t* b=virt(aio.outbuf);for(unsigned i=0;i<20;++i)b[i]=0;
+ b[0]=0x0f;b[2]=0x11;b[8]=0x03;b[9]=0x18;b[10]=6;b[12]=0x64;b[14]=3;b[16]=3;b[18]=uint8_t(aic_link.vif_idx);
+ aio.out_done=false;aio.ro2.push(aio.outbuf,19,(1u<<10)|(1u<<5)|(1u<<2));wr(X.db,4*wf.dev.slot,AIC_DCI_O2);
+ if(!aic_pump(1000,[]{return aio.out_done;}))return;
+ for(unsigned i=0;i<4;++i){const unsigned id=aic_recv(500);if(!id||id==0x1805)break;}
+}
+void aic_start(bool boot);
+// 0.79.0: joins the saved network again when the link is lost (include/wifiwatch.hpp has the rules).
+void aic_watchdog(){
+ if(aic_watch_busy||!aio.ready)return;
+ const uint64_t per=tsc_per_ms?tsc_per_ms:1000000;
+ switch(aic_watch.step(perf::ticks()/per,aic_link.up,aic_rx_count)){
+  case wifiwatch::Do::Ask:{const ip4_addr_t gw=*netif_ip4_gw(&net::nif);if(!ip4_addr_isany_val(gw))etharp_request(&net::nif,&gw);break;}
+  case wifiwatch::Do::Lost:aic_link.up=false;break;
+  case wifiwatch::Do::Join:
+   aic_watch_busy=true;say("THE WI-FI LINK WAS LOST. JOINING THE SAVED NETWORK AGAIN...\n");
+   if(aic_watch.tries<3)aic_leave();
+   aic_start(true);aic_watch.joined(perf::ticks()/per,aic_link.up);aic_watch_busy=false;break;
+  case wifiwatch::Do::GiveUp:say("THE WI-FI DID NOT COME BACK AFTER 3 TRIES. RESTART MOKI 64.\n");break;
+  default:break;
+ }
+}
 // boot: true when started at boot (silent if nothing is saved or no card is plugged in)
 void aic_start(bool boot){
  uint8_t blob[wifikey::SIZE+8];
@@ -133,8 +159,8 @@ void aic_start(bool boot){
  aic_machine_key(key);
  const unsigned o=wifikey::open(key,blob,n,ssid,pmk);
  if(o){say(o==2?"THE SAVED WI-FI KEY WAS MADE ON ANOTHER COMPUTER (OR IS DAMAGED). WIFI FORGET ERASES IT; AIC JOIN JOINS BY HAND.\n":"THE SAVED WI-FI FILE IS NOT A VALID KEY. WIFI FORGET ERASES IT.\n");return;}
- if(boot&&net::link_up()){say("CABLE IS PLUGGED IN, SO WI-FI WAS NOT STARTED. TYPE WIFI START TO USE WI-FI.\n");return;}
- say("STARTING WI-FI \"");say(ssid);say("\" (SAVED). THIS TAKES ABOUT HALF A MINUTE. BOOT CONTINUES AFTERWARDS.\n");
+ if(boot&&!aic_watch_busy&&net::link_up()){say("CABLE IS PLUGGED IN, SO WI-FI WAS NOT STARTED. TYPE WIFI START TO USE WI-FI.\n");return;}
+ say("STARTING WI-FI \"");say(ssid);say("\" (SAVED). THIS TAKES ABOUT HALF A MINUTE.");say(boot&&!aic_watch_busy?" BOOT CONTINUES AFTERWARDS.\n":"\n");
  if(!aic_bring_up()){say("COULD NOT WAKE THE WI-FI CARD. TYPE WIFI START TO TRY AGAIN.\n");return;}
  if(!aic_scan()){say("COULD NOT SCAN. TYPE WIFI START TO TRY AGAIN.\n");return;}
  for(unsigned i=0;i<aic_nnets;++i){

@@ -31,6 +31,11 @@ app_flight_end:
 app_browser_start:
 .incbin "apps/finished/BROWSER.APP"
 app_browser_end:
+.global app_browser2_dif_start,app_browser2_dif_end
+.balign 16
+app_browser2_dif_start:
+.incbin "apps/finished/BROWSER2.DIF"
+app_browser2_dif_end:
 .global app_bg_start
 .global app_bg_end
 app_bg_start:

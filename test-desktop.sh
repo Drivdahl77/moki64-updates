@@ -22,6 +22,8 @@ g++ -std=c++20 -O1 -g -fsanitize=address,undefined -Wno-misleading-indentation -
 echo "Screenshots (PPM) are in build/calc-shots/"
 # the engine sound of Moki Flight (0.78.0)
 g++ -std=c++20 -O2 -Wall -Wextra -Werror -fsanitize=address,undefined -Iinclude tests/synth.cpp -o build/synth-tests && ./build/synth-tests build/engine.wav
+# the Wi-Fi watchdog (0.79.0)
+g++ -std=c++20 -O2 -Wall -Wextra -Werror -Iinclude tests/wifiwatch.cpp -o build/wifiwatch && ./build/wifiwatch
 # the Player (0.60.0)
 mkdir -p build/player-shots
 g++ -std=c++20 -O1 -g -fsanitize=address,undefined -Wno-misleading-indentation -Iinclude -Itests tests/player_gui.cpp -o build/player-gui

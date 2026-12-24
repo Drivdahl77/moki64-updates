@@ -579,7 +579,14 @@ void usb_scan(){
  if(!found)usay("NO USB CONTROLLER FOUND ON THE PCI BUS.\n");
 }
 void cmd_usb(){usbx::quiet=false;usb_scan();}
-void wifi_start(){usbx::quiet=false;usbx::aic_start(false);}
+void wifi_start(bool force=false){
+ usbx::quiet=false;
+#ifndef USB_HOST_TEST
+ if(!force&&usbx::aic_link.up&&net::has_address()){say("WI-FI IS ALREADY CONNECTED, SO NOTHING WAS CHANGED (STARTING IT AGAIN CAN UPSET THE CARD). TO START ANYWAY TYPE WIFI START FORCE.\n");return;}
+#endif
+ (void)force;usbx::aic_start(false);
+}
+void wifi_drop(){usbx::aic_link.up=false;}
 void wifi_autostart(){usbx::quiet=false;usbx::aic_start(true);}
 // Called once at boot: the same work as the USB command, without printing. Every wait inside has a
 // time-out, so this can delay boot by a couple of seconds at most and can never stop it.
@@ -594,5 +601,5 @@ void usb_tick(){
  if(!X.running)return;
  Trb t;
  for(unsigned n=0;n<16&&next_event(t);++n)if(((t.control>>10)&63)==32)handle_transfer(t);
- aic_tick();
+ aic_watchdog();aic_tick();
 }

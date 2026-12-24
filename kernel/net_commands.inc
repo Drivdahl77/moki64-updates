@@ -8,7 +8,7 @@ PciDevice pci_devices[64];unsigned pci_count=0;
 const PciDevice* nic_pci=nullptr;
 const char* net_problem="NO SUPPORTED NETWORK CARD WAS FOUND.";
 void pci_scan();
-unsigned kbd_leds_try(uint8_t mask,unsigned* seen);void cmd_smb(int,char**);void cmd_hda(int);void cmd_hda_tone(bool,int);void cmd_play(const char*,int);void cmd_usb();void wifi_start();void wifi_autostart();bool wifi_store_save(const uint8_t*,unsigned);unsigned wifi_store_load(uint8_t*,unsigned);void wifi_forget();void cmd_aic(unsigned);void cmd_bt(unsigned);void usb_switch();void cmd_touchpad();void touchpad_status();void cmd_nicinfo();void cmd_wifi(int mode);void cmd_disks();void cmd_diskinfo();void cmd_partitions();
+unsigned kbd_leds_try(uint8_t mask,unsigned* seen);void cmd_smb(int,char**);void cmd_hda(int);void cmd_hda_tone(bool,int);void cmd_play(const char*,int);void cmd_usb();void wifi_start(bool);void wifi_drop();void wifi_autostart();bool wifi_store_save(const uint8_t*,unsigned);unsigned wifi_store_load(uint8_t*,unsigned);void wifi_forget();void cmd_aic(unsigned);void cmd_bt(unsigned);void usb_switch();void cmd_touchpad();void touchpad_status();void cmd_nicinfo();void cmd_wifi(int mode);void cmd_disks();void cmd_diskinfo();void cmd_partitions();
 const char wifi_key_file[]="/WIFI.KEY";
 bool wifi_store_save(const uint8_t* b,unsigned n){
  if(!filesystem.mounted)return false;
@@ -612,7 +612,7 @@ bool net_command(int argc,char** a){
  if(jfs::same(c,"BT")){if(argc==1)cmd_bt(0);else if(argc==2&&jfs::same(a[1],"PAIR"))cmd_bt(1);else if(argc==2&&jfs::same(a[1],"TONE"))cmd_bt(2);else say("USE BT, BT PAIR OR BT TONE.\n");return true;}
  if(jfs::same(c,"USB")){if(argc==1)cmd_usb();else if(argc==2&&jfs::same(a[1],"SWITCH"))usb_switch();else say("USE USB OR USB SWITCH.\n");return true;}
  if(jfs::same(c,"NICINFO")){if(argc!=1)say("USE NICINFO.\n");else cmd_nicinfo();return true;}
- if(jfs::same(c,"WIFI")){if(argc==1)cmd_wifi(0);else if(argc==2&&jfs::same(a[1],"ON"))cmd_wifi(1);else if(argc==2&&jfs::same(a[1],"FW"))cmd_wifi(2);else if(argc==2&&jfs::same(a[1],"MAC"))cmd_wifi(3);else if(argc==2&&jfs::same(a[1],"RADIO"))cmd_wifi(4);else if(argc==2&&jfs::same(a[1],"SCAN"))cmd_wifi(5);else if(argc==2&&jfs::same(a[1],"DIFF"))cmd_wifi(6);else if(argc==2&&jfs::same(a[1],"START"))wifi_start();else if(argc==2&&jfs::same(a[1],"FORGET"))wifi_forget();else say("USE WIFI, WIFI START, WIFI FORGET, WIFI ON, WIFI FW, WIFI MAC, WIFI RADIO, WIFI SCAN OR WIFI DIFF.\n");return true;}
+ if(jfs::same(c,"WIFI")){if(argc==1)cmd_wifi(0);else if(argc==2&&jfs::same(a[1],"ON"))cmd_wifi(1);else if(argc==2&&jfs::same(a[1],"FW"))cmd_wifi(2);else if(argc==2&&jfs::same(a[1],"MAC"))cmd_wifi(3);else if(argc==2&&jfs::same(a[1],"RADIO"))cmd_wifi(4);else if(argc==2&&jfs::same(a[1],"SCAN"))cmd_wifi(5);else if(argc==2&&jfs::same(a[1],"DIFF"))cmd_wifi(6);else if(argc==2&&jfs::same(a[1],"START"))wifi_start(false);else if(argc==3&&jfs::same(a[1],"START")&&jfs::same(a[2],"FORCE"))wifi_start(true);else if(argc==2&&jfs::same(a[1],"DROP")){say("DROPPING THE WI-FI LINK ON PURPOSE (A TEST). MOKI SHOULD JOIN AGAIN BY ITSELF.\n");wifi_drop();}else if(argc==2&&jfs::same(a[1],"FORGET"))wifi_forget();else say("USE WIFI, WIFI START, WIFI DROP, WIFI FORGET, WIFI ON, WIFI FW, WIFI MAC, WIFI RADIO, WIFI SCAN OR WIFI DIFF.\n");return true;}
  if(jfs::same(c,"IPCONFIG")){
   if(argc==1)cmd_ipconfig(false);else if(argc==2&&jfs::same(a[1],"/RENEW"))cmd_ipconfig(true);else say("USE IPCONFIG OR IPCONFIG /RENEW.\n");
   return true;
