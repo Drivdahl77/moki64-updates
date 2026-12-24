@@ -243,7 +243,7 @@ const char* fm_transfer(const char* src,const char* dst_in,bool move){
  if(fm_exists(dst))return "A file with that name is already there.";
  const bool sb=is_b_path(src),db=is_b_path(dst);
  if(!sb&&!db&&filesystem.mounted){   // inside C: the file system does it itself
-  if(move){if(!filesystem.rename(src,dst,false,true))return filesystem.error;return nullptr;}
+  if(move){if(!filesystem.rename(src,dst,false,false))return filesystem.error;return nullptr;}
   if(!filesystem.copy_file(src,dst))return filesystem.error;return nullptr;
  }
  if(size>0x7fffffffull)return "That file is too big to copy here.";
@@ -382,7 +382,7 @@ void perform_file_operation(){
  }else{
   char dest[1280];
   item_path(dest,sizeof dest,operation_name);
-  if(action==FileDialog::Rename||action==FileDialog::Move)ok=filesystem.rename(operation_source,dest,false,true);
+  if(action==FileDialog::Rename||action==FileDialog::Move)ok=filesystem.rename(operation_source,dest,false,action==FileDialog::Rename);
   else ok=filesystem.copy_file(operation_source,dest);
  }
  close_file_dialog();
