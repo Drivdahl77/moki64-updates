@@ -83,9 +83,9 @@ void aic_net_attach(){
  }
  say("(AIC WIRED GOES BACK TO THE CABLE.)\n");
 }
-wifiwatch::Watch aic_watch;bool aic_watch_busy=false;
+wifiwatch::Watch aic_watch;bool aic_watch_busy=false,aic_start_missed=false;   // aic_start_missed: the saved network was not joined when MOKI started
 void aic_net_detach(){
- aic_watch.off();aic_link.up=false;if(net::restore_driver())say("BACK TO THE WIRED NETWORK PORT. DHCP STARTED THERE.\n");
+ aic_watch.off();aic_start_missed=false;aic_link.up=false;if(net::restore_driver())say("BACK TO THE WIRED NETWORK PORT. DHCP STARTED THERE.\n");
  else say("THE WI-FI CARD IS NOT IN USE AS THE NETWORK.\n");
 }
 // ---- saved network and automatic start (0.45.0) -------------------------------------------------------------
@@ -129,19 +129,21 @@ void aic_leave(){
 void aic_start(bool boot);
 // 0.79.0: joins the saved network again when the link is lost (include/wifiwatch.hpp has the rules).
 void aic_watchdog(){
- if(aic_watch_busy||!aio.ready)return;
+ if(aic_watch_busy||(!aio.ready&&!aic_start_missed))return;
+ if(aic_link.up)aic_start_missed=false;
  const uint64_t per=tsc_per_ms?tsc_per_ms:1000000;
  switch(aic_watch.step(perf::ticks()/per,aic_link.up,aic_rx_count)){
   case wifiwatch::Do::Ask:{const ip4_addr_t gw=*netif_ip4_gw(&net::nif);if(!ip4_addr_isany_val(gw))etharp_request(&net::nif,&gw);break;}
   case wifiwatch::Do::Lost:aic_link.up=false;break;
   case wifiwatch::Do::Join:
-   aic_watch_busy=true;say("THE WI-FI LINK WAS LOST. JOINING THE SAVED NETWORK AGAIN...\n");
-   if(aic_watch.tries<3)aic_leave();
-   aic_start(true);aic_watch.joined(perf::ticks()/per,aic_link.up);aic_watch_busy=false;break;
+   aic_watch_busy=true;say(aic_start_missed?"THE WI-FI DID NOT START. TRYING AGAIN...\n":"THE WI-FI LINK WAS LOST. JOINING THE SAVED NETWORK AGAIN...\n");
+   if(aio.ready&&aic_watch.tries<3)aic_leave();
+   aic_start(true);if(aic_link.up)aic_start_missed=false;aic_watch.joined(perf::ticks()/per,aic_link.up);aic_watch_busy=false;break;
   case wifiwatch::Do::GiveUp:say("THE WI-FI DID NOT COME BACK AFTER 3 TRIES. RESTART MOKI 64.\n");break;
   default:break;
  }
 }
+void aic_missed(bool boot){if(boot&&!aic_watch_busy){aic_start_missed=true;aic_watch.start_failed(perf::ticks()/(tsc_per_ms?tsc_per_ms:1000000));}}
 // boot: true when started at boot (silent if nothing is saved or no card is plugged in)
 void aic_start(bool boot){
  uint8_t blob[wifikey::SIZE+8];
@@ -161,18 +163,19 @@ void aic_start(bool boot){
  if(o){say(o==2?"THE SAVED WI-FI KEY WAS MADE ON ANOTHER COMPUTER (OR IS DAMAGED). WIFI FORGET ERASES IT; AIC JOIN JOINS BY HAND.\n":"THE SAVED WI-FI FILE IS NOT A VALID KEY. WIFI FORGET ERASES IT.\n");return;}
  if(boot&&!aic_watch_busy&&net::link_up()){say("CABLE IS PLUGGED IN, SO WI-FI WAS NOT STARTED. TYPE WIFI START TO USE WI-FI.\n");return;}
  say("STARTING WI-FI \"");say(ssid);say("\" (SAVED). THIS TAKES ABOUT HALF A MINUTE.");say(boot&&!aic_watch_busy?" BOOT CONTINUES AFTERWARDS.\n":"\n");
- if(!aic_bring_up()){say("COULD NOT WAKE THE WI-FI CARD. TYPE WIFI START TO TRY AGAIN.\n");return;}
- if(!aic_scan()){say("COULD NOT SCAN. TYPE WIFI START TO TRY AGAIN.\n");return;}
+ if(!aic_bring_up()){say("COULD NOT WAKE THE WI-FI CARD. TYPE WIFI START TO TRY AGAIN.\n");aic_missed(boot);return;}
+ if(!aic_scan()){say("COULD NOT SCAN. TYPE WIFI START TO TRY AGAIN.\n");aic_missed(boot);return;}
  for(unsigned i=0;i<aic_nnets;++i){
   if(!aic_nets[i].wpa2psk)continue;
   unsigned k=0;while(ssid[k]&&aic_nets[i].ssid[k]==ssid[k])++k;
   if(ssid[k]||aic_nets[i].ssid[k])continue;
   const Net net=aic_nets[i];
-  if(!aic_join_core(net,pmk))say("COULD NOT JOIN. IF YOU CHANGED THE WI-FI PASSWORD, TYPE WIFI FORGET AND THEN AIC JOIN.\n");
+  if(!aic_join_core(net,pmk)){say("COULD NOT JOIN. IF YOU CHANGED THE WI-FI PASSWORD, TYPE WIFI FORGET AND THEN AIC JOIN.\n");aic_missed(boot);}
   for(unsigned j=0;j<32;++j)pmk[j]=0;
   return;
  }
  for(unsigned j=0;j<32;++j)pmk[j]=0;
  say("THE SAVED NETWORK IS NOT IN RANGE. TYPE WIFI START TO TRY AGAIN.\n");
+ aic_missed(boot);
 }
 #endif

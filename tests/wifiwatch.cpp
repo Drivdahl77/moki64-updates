@@ -17,5 +17,11 @@ int main(){
  for(int i=0;i<3000;++i)ok(w.step(t+=100,false,rx)==Do::Nothing,"and stays quiet");
  w.joined(t,true);ok(w.step(t+=100,true,rx)==Do::Nothing&&w.tries==0,"joined by hand: everything starts over");
  ok(w.step(t+=100,false,rx)==Do::Join,"dropped: joins at once");w.off();ok(w.step(t+=100,false,rx)==Do::Nothing,"left on purpose: no joining");
+ // 0.83.2: the start itself failed
+ w.start_failed(t);const uint64_t t0=t;while(t<t0+19900)ok(w.step(t+=100,false,rx)==Do::Nothing,"waits 20 seconds after a failed start");
+ ok(w.step(t+=100,false,rx)==Do::Join,"then tries");w.joined(t,false);int joins=1,gave=0;
+ for(int i=0;i<6000;++i){const Do d=w.step(t+=100,false,rx);if(d==Do::Join){++joins;w.joined(t,false);}if(d==Do::GiveUp)++gave;}
+ ok(joins==3&&gave==1,"three tries, then gives up once");
+ w.start_failed(t);while(w.step(t+=100,false,rx)!=Do::Join);w.joined(t,true);ok(w.step(t+=100,true,rx)==Do::Nothing&&w.tries==0,"joined on the second try: all is well");
  printf("Wi-Fi watchdog tests %s: %u checks\n",bad?"FAILED":"passed",n);return bad?1:0;
 }

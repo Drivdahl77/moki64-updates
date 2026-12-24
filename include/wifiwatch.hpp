@@ -8,6 +8,8 @@ enum class Do{Nothing,Ask,Lost,Join,GiveUp};      // Lost: mark the link as down
 struct Watch{
  bool armed=false;unsigned tries=0;uint64_t seen=0,since=0,asked=0,next=0;
  void off(){*this=Watch{};}                       // the Wi-Fi was left on purpose
+ // 0.83.2: the card did not wake, or the network was not found, when MOKI started: try again too, the first time after 20 seconds.
+ void start_failed(uint64_t ms){off();armed=true;next=ms+20000;}
  Do step(uint64_t ms,bool up,uint64_t received){
   if(up){
    armed=true;tries=0;next=0;
