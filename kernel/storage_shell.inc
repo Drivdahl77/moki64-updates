@@ -91,7 +91,7 @@ const HelpItem help_items[]={
  {"DRIVE","List volumes","DRIVE"},
  {"SHUTDOWN","Save and power off","SHUTDOWN"},
  {"REBOOT","Save and restart","REBOOT"},
- {"APP","Run a program outside the kernel","APP TEST 0"},{"TASKS","Show or stop running programs","TASKS"},{"TICKS","Show the timer tick counter","TICKS"},{"EDIT","Edit a text file in a window","EDIT NOTES.TXT"},{"FREE","Disk space details","FREE"},{"GROW","Use the whole MOKI64 partition","GROW"},
+ {"APP","Run a program outside the kernel","APP TEST 0"},{"CORES","Show or test the processor cores","CORES"},{"TASKS","Show or stop running programs","TASKS"},{"TICKS","Show the timer tick counter","TICKS"},{"EDIT","Edit a text file in a window","EDIT NOTES.TXT"},{"FREE","Disk space details","FREE"},{"GROW","Use the whole MOKI64 partition","GROW"},
  {"CHECKDISK","Check disk; /F fixes","CHECKDISK /F"},
  {"ATTRIB","File attributes","ATTRIB +R a.txt"},
  {"SPARE","Spare system copies","SPARE FIX"},
@@ -304,7 +304,7 @@ bool checkdisk_command(int argc,char** a){
    ++p;}}
  check_disk(fix,verbose,surface,spares,argc>1);return true;
 }
-bool app_command(int argc,char** a);bool tasks_command(int argc,char** a);
+bool app_command(int argc,char** a);bool tasks_command(int argc,char** a);namespace smp{bool command(int argc,char** a);}
 namespace gui{bool edit_launch(const char* path);}
 void timer_command();
 bool storage_command(int argc,char** a){
@@ -312,6 +312,7 @@ bool storage_command(int argc,char** a){
  if((jfs::same(cmd,"WRITE")||jfs::same(cmd,"APPEND"))&&argc==4&&jfs::same(a[1],"FILE")){a[1]=a[2];a[2]=a[3];argc=3;}
  if(jfs::same(cmd,"PERF")){perf::enabled=!perf::enabled;say(perf::enabled?"TIMING ON (SERIAL TSC CYCLES).\n":"TIMING OFF.\n");return true;}
  if(jfs::same(cmd,"APP"))return app_command(argc,a);
+ if(jfs::same(cmd,"CORES"))return smp::command(argc,a);
  if(jfs::same(cmd,"TASKS"))return tasks_command(argc,a);
  if(jfs::same(cmd,"TICKS")){timer_command();return true;}
  if(jfs::same(cmd,"EDIT")){if(argc>2){say("USE EDIT OR EDIT FILENAME.\n");return true;}if(gui::edit_launch(argc==2?a[1]:nullptr))say("EDIT IS OPEN IN ITS OWN WINDOW.\n");return true;}

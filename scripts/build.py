@@ -68,9 +68,10 @@ def build(mode=0,publish=True,console=False,task_demo=False,legacy_terminal=Fals
   run(['ld','-nostdlib','-static','-z','max-page-size=0x1000','-T','apps/user/user_saver.ld',str(ua/'saver.o'),'-o',str(ua/'saver.elf')])
   run(['gcc','-m64','-c','arch/x86_64/userapps.S','-o',str(stage/'userapps.o')])
   run(['gcc','-m64','-ffreestanding','-fno-pie','-c','arch/x86_64/user.S','-o',str(stage/'user.o')])
+  run(['gcc','-m64','-ffreestanding','-fno-pie','-c','arch/x86_64/cores.S','-o',str(stage/'cores.o')])
   run(['gcc','-m64','-c','arch/x86_64/logo.S','-o',str(stage/'logo.o')])
   run(['gcc','-m64','-ffreestanding','-fno-pie','-c','arch/x86_64/start.S','-o',str(stage/'start.o')])
-  run(['ld','-nostdlib','-static','-z','max-page-size=0x1000','-T','kernel/linker.ld',str(stage/'start.o'),str(stage/'user.o'),str(stage/'main.o'),str(stage/'logo.o'),str(stage/'userapps.o'),*lwip_objects,'-o',str(stage/'kernel.elf')])
+  run(['ld','-nostdlib','-static','-z','max-page-size=0x1000','-T','kernel/linker.ld',str(stage/'start.o'),str(stage/'user.o'),str(stage/'cores.o'),str(stage/'main.o'),str(stage/'logo.o'),str(stage/'userapps.o'),*lwip_objects,'-o',str(stage/'kernel.elf')])
   iso=stage/'iso';(iso/'boot').mkdir(parents=True);(iso/'EFI/BOOT').mkdir(parents=True)
   shutil.copy(stage/'kernel.elf',iso/'boot/kernel.elf');shutil.copy(ROOT/'boot/limine.conf',iso/'limine.conf')
   if console:

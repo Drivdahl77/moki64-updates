@@ -1,3 +1,7 @@
+## 0.73.0-dev - AllHands
+
+The other processor cores run programs. A call that takes long, a program's worker and the background programs each get a core of their own while there are enough; the first core keeps the desktop going and answers what the programs ask for. New Console command CORES (CORES TEST times all cores against one, CORES OFF goes back to one). A paused program's math registers are now kept too: before, two programs doing decimal math could have spoiled each other's numbers.
+
 ## 0.72.0-dev - TakingTurns
 
 A program that is busy no longer freezes the desktop and is no longer stopped after 3 seconds. The timer pauses it, everything else gets its turn, and it carries on where it was. Keys and clicks for it wait until it is done; its window says Working... meanwhile. New Console command TASKS: which programs are loaded, what they are doing, and how much processor time they have used. TASKS STOP NAME ends one.

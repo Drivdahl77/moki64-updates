@@ -12,6 +12,7 @@ extern "C" uint64_t user_continue(void* ctx,const uint64_t* frame);
 extern "C" void isr_syscall();
 namespace gui{void cp_launch(int page);void lan_launch();void web_launch();void studio_launch();void player_launch();void calc_launch_program();void solitaire_launch();bool edit_launch(const char* path);bool ws_launch(const char* path);bool bkp_launch(const char* path);}
 
+namespace smp{bool ready();void fetch(unsigned i,bool keep);int core_of(unsigned i);uint64_t so_far(unsigned i);void tick();bool command(int argc,char** a);}   // 0.73.0: cores.inc
 namespace userland{
 struct Ctx{uint64_t rsp,rbx,rbp,r12,r13,r14,r15,flags;};
 constexpr uint64_t budget_ticks=300;
@@ -33,6 +34,7 @@ struct Proc{
  bool (*gui_call)(uint64_t* r)=nullptr;                                     // the desktop's own calls (drawing, clipboard), set by the desktop
  // 0.72.0: a call that takes too long is paused by the timer (its registers go in psaved) and finished a slice at a time by the desktop loop,
  // so one slow program no longer stops the others. What happens to it meanwhile (keys, clicks) waits in evq.
+ alignas(16) uint8_t pfx[512]{},wfx[512]{};                       // 0.73.0: the math unit's registers of the paused call and of the worker
  bool pending=false;uint64_t psaved[22]{},psince=0,cpu=0;struct Ev{uint64_t type,a,b,c,d;}evq[32]{};unsigned evn=0;
  unsigned slot=1;uint64_t base=1ull<<39,limit=(1ull<<39)+(1ull<<30),stack_top=(1ull<<39)+0x40000000ull-0x1000,mail_addr=(1ull<<39)+0x10000000ull;
 };
@@ -170,7 +172,7 @@ bool load(const uint8_t* image,size_t size){
  cur->entry_point=plan.entry;cur->has_saved=false;cur->resident=true;cur->terminated=false;cur->exit_code=0;cur->pending=false;cur->evn=0;cur->cpu=0;
  return true;
 }
-void unload(){if(!cur->resident)return;cur->worker_active=false;cur->worker_stack_ready=false;cur->has_saved=false;cur->pending=false;cur->evn=0;release();cur->resident=false;}
+void unload(){if(!cur->resident)return;smp::fetch(unsigned(cur-procs),false);cur->worker_active=false;cur->worker_stack_ready=false;cur->has_saved=false;cur->pending=false;cur->evn=0;release();cur->resident=false;}
 // ---- 0.66.27: pages for the Studio program, handed out and taken back while it runs --------------------------------------
 constexpr uint64_t heap_reserve_pages=8192;                    // 32 MB always stay free for the rest of MOKI 64
 bool heap_ok(){return cur==&procs[heap_slot]&&cur->resident;}
@@ -246,6 +248,17 @@ bool run_free(uint64_t vaddr){
  for(unsigned i=0;i<22;++i)cur->saved[i]=r[i];
  cur->has_saved=true;user_resume(&cur->ctx,2);
 }
+// 0.73.0: the math unit (x87 and SSE). Every call starts with it clean; a paused program gets its own registers back.
+alignas(16) uint8_t clean_fx[512];
+void fpu_start(){
+ calc::fpu_init_kernel();
+ uint64_t cr4;asm volatile("mov %%cr4,%0":"=r"(cr4));cr4|=(1ull<<9)|(1ull<<10);asm volatile("mov %0,%%cr4"::"r"(cr4));   // programs may use SSE
+ asm volatile("fxsave64 %0":"=m"(clean_fx));
+ for(unsigned i=32;i<512;++i)clean_fx[i]=0;
+ clean_fx[24]=0x80;clean_fx[25]=0x1f;clean_fx[26]=clean_fx[27]=0;
+}
+void fpu_load(const uint8_t* x){asm volatile("fxrstor64 (%0)"::"r"(x):"memory");}
+void fpu_store(uint8_t* x){asm volatile("fxsave64 (%0)"::"r"(x):"memory");}
 // 0.72.0: a call that ran past its slice: keep its registers; the desktop loop carries on with it (pend_run).
 [[noreturn]] void pause_call(const uint64_t* r){
  for(unsigned i=0;i<22;++i)cur->psaved[i]=r[i];
@@ -254,7 +267,7 @@ bool run_free(uint64_t vaddr){
 // What is left to do when a program stops running for whatever reason. True while the program is still there.
 bool after_run(uint64_t result){
  running=false;can_pause=false;cur->cpu+=timer_ticks-ran_from;
- if(result==3){if(!cur->pending)cur->psince=timer_ticks;cur->pending=true;return true;}
+ if(result==3){fpu_store(cur->pfx);if(!cur->pending)cur->psince=timer_ticks;cur->pending=true;return true;}
  cur->pending=false;
  if(result!=0){
   if(fault_vector==0x20)say("A PROGRAM DID NOT ANSWER WITHIN 3 SECONDS AND WAS STOPPED. THE SYSTEM IS FINE.\n");
@@ -268,6 +281,7 @@ bool busy(){return cur->resident&&cur->pending;}
 // Carries on with a paused call for `ticks` ticks.
 bool pend_step(uint64_t ticks){
  cur->background=false;cur->terminated=false;can_pause=true;ran_from=timer_ticks;pause_at=timer_ticks+ticks;deadline=timer_ticks+cur->budget;running=true;
+ fpu_load(cur->pfx);
  return after_run(user_continue(&cur->ctx,cur->psaved));
 }
 void queue_event(uint64_t type,uint64_t a,uint64_t b,uint64_t c,uint64_t d){
@@ -285,20 +299,27 @@ bool call(uint64_t type,uint64_t a=0,uint64_t b=0,uint64_t c=0,uint64_t d=0){
   else queue_event(type,a,b,c,d);                                   // never hurried and never stopped for this: whoever needs an answer at once checks busy() first
   return true;
  }
+ if(smp::core_of(unsigned(cur-procs))>=0){smp::fetch(unsigned(cur-procs),true);if(!cur->resident)return false;}   // its worker is on another core: the two never run at once
  Mail* m=mail();m->type=type;m->a=a;m->b=b;m->c=c;m->d=d;m->ret=0;
- cur->background=false;cur->terminated=false;deadline=timer_ticks+cur->budget;
+ cur->background=false;cur->terminated=false;fpu_load(clean_fx);deadline=timer_ticks+cur->budget;
  can_pause=!whole&&!drawing()&&finished_hook;pause_at=timer_ticks+first_slice;ran_from=timer_ticks;running=true;
  return after_run(user_enter(cur->entry_point,cur->stack_top,0,&cur->ctx));
 }
-// One slice for a program with a paused call. When the call is done, what waited for it is handed over.
-void pend_run(unsigned i){
- if(running||!procs[i].pending)return;
- select(i);bool alive=pend_step(pend_slice);
+// A paused call is over: what waited for the program is handed over, and its window is told.
+void deliver(unsigned i,bool alive){
  while(alive&&!cur->pending&&cur->evn){
   const Proc::Ev e=cur->evq[0];for(unsigned k=1;k<cur->evn;++k)cur->evq[k-1]=cur->evq[k];--cur->evn;
   alive=call(e.type,e.a,e.b,e.c,e.d);
  }
  if((!alive||!cur->pending)&&finished_hook)finished_hook(i);
+}
+// The same, when it ended on another core (result 0: it answered or finished, 1: it crashed).
+void pend_done(unsigned i,uint64_t result){select(i);ran_from=timer_ticks;deliver(i,after_run(result));}
+// One slice for a program with a paused call. When the call is done, what waited for it is handed over.
+void pend_run(unsigned i){
+ if(running||!procs[i].pending)return;
+ select(i);const bool alive=pend_step(pend_slice);
+ if(!alive||!cur->pending)deliver(i,alive);
 }
 // Runs one background program (part i) for one short slice. False if it is gone afterwards.
 // 0.66.40: any part can be the one; the timer pauses it after a slice and the next slice carries on where it stopped.
@@ -307,10 +328,11 @@ bool bg_slice(unsigned i=2){
  select(i);cur->background=true;
  const bool worker=cur->worker_active;
  slice_end=timer_ticks+(worker?cur->slice:slice_ticks);cur->terminated=false;ran_from=timer_ticks;running=true;
+ fpu_load(cur->has_saved?cur->wfx:clean_fx);
  const uint64_t result=cur->has_saved?user_continue(&cur->ctx,cur->saved):worker?user_enter(cur->worker_entry,cur->worker_stack,cur->worker_arg,&cur->ctx):user_enter(cur->entry_point,cur->stack_top,0,&cur->ctx);
  running=false;cur->cpu+=timer_ticks-ran_from;
  if(worker)cur->background=false;
- if(result==2)return true;                                  // paused by the timer; it carries on next slice
+ if(result==2){fpu_store(cur->wfx);return true;}                                // paused by the timer; it carries on next slice
  if(result!=0){say("A BACKGROUND PROGRAM CRASHED AND WAS STOPPED. THE SYSTEM IS FINE.\n");unload();return false;}
  if(cur->terminated){unload();return false;}
  cur->has_saved=false;return true;
@@ -321,13 +343,14 @@ int bg_next(){for(unsigned k=1;k<=15;++k){const unsigned j=(bg_turn+k)%15;if(bg_
 bool any_bg(){for(unsigned j=0;j<15;++j)if(bg_wants(j))return true;return false;}
 // Called by the desktop loop: gives a background program a slice, at most every second tick (so at most half the time), taking turns.
 void background_tick(){
+ if(!running&&smp::ready()){smp::tick();return;}                   // 0.73.0: the other cores do this work
  if(running||timer_ticks<next_bg)return;
  const int i=bg_next();if(i<0)return;
  if(procs[i].pending){pend_run(unsigned(i));next_bg=timer_ticks+1;return;}      // its worker waits meanwhile: programs count on not being interrupted by it
  bg_slice(unsigned(i));next_bg=timer_ticks+(procs[i].worker_active?procs[i].slice+1:2);
 }
 // The desktop was busy this round. If the background programs have been kept waiting half a second, give one a slice anyway.
-void background_starved(){if(any_bg()&&!running&&timer_ticks>next_bg+50){const int i=bg_next();if(i>=0){if(procs[i].pending)pend_run(unsigned(i));else bg_slice(unsigned(i));}next_bg=timer_ticks+2;}}
+void background_starved(){if(smp::ready()){if(!running)smp::tick();return;}if(any_bg()&&!running&&timer_ticks>next_bg+50){const int i=bg_next();if(i>=0){if(procs[i].pending)pend_run(unsigned(i));else bg_slice(unsigned(i));}next_bg=timer_ticks+2;}}
 // Runs a program image once with one number as its argument (the APP command's test programs).
 void run(const uint8_t* image,size_t size,uint64_t arg){
  select(0);
@@ -377,9 +400,10 @@ bool install_one(const char* folder,const char* path,const uint8_t* from,const u
 }
 }  // namespace userland
 
+const char* tasks_name(unsigned i){return i==2?"TEST1":i==12?"TEST2":perm::slot_names[i];}
 // 0.72.0: TASKS lists the programs that are loaded and what they are doing; TASKS STOP NAME ends one.
 bool tasks_command(int argc,char** a){
- auto name=[](unsigned i){return i==2?"TEST1":i==12?"TEST2":perm::slot_names[i];};
+ auto name=[](unsigned i){return tasks_name(i);};
  if(argc==3&&jfs::same(a[1],"STOP")){
   for(unsigned i=0;i<15;++i)if(userland::procs[i].resident&&jfs::same(a[2],name(i))){
    if(i==13){say("THAT IS THE CONSOLE YOU ARE TYPING IN.\n");return true;}
@@ -390,7 +414,7 @@ bool tasks_command(int argc,char** a){
  for(unsigned i=0;i<15;++i){const auto& p=userland::procs[i];if(!p.resident)continue;++n;
   const char* w=p.pending?"WORKING":p.worker_active||p.background?"BACKGROUND":"WAITING";
   say(name(i));for(size_t k=jfs::length(name(i));k<14;++k)say(" ");say(w);for(size_t k=jfs::length(w);k<13;++k)say(" ");
-  userland::say_number(p.cpu/100);say(".");const char h[3]={char('0'+p.cpu/10%10),char('0'+p.cpu%10),0};say(h);say("\n");}
+  const uint64_t used=p.cpu+smp::so_far(i);userland::say_number(used/100);say(".");const char h[3]={char('0'+used/10%10),char('0'+used%10),0};say(h);if(const int k=smp::core_of(i);k>=0){say("   ON CORE ");userland::say_number(unsigned(k)+2);}say("\n");}
  if(!n)say("NO PROGRAMS ARE LOADED.\n");
  return true;
 }
