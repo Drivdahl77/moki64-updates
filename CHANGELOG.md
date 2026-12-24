@@ -1,3 +1,7 @@
+## 0.80.0-dev - NewLocks
+
+Secure web pages with TLS 1.3, the newest kind, besides TLS 1.2: sites that turn the older one down now open. MOKI asks with 1.2 first, asks again with 1.3 when a site refuses, and remembers which sites want it. New Console commands: HTTPS (FETCH for secure addresses) and NETTIME (how long the last secure pages took). When a site is refused the message says why in plain words.
+
 ## 0.79.0-dev - SecondOpinion
 
 A second Browser window: Ctrl+N goes to the other window (and opens it the first time), and right-clicking a link offers Open Link in New Window. Each window has its own page; when both load at once they take turns. Wi-Fi watches its own link: 30 seconds of silence brings a question to the router, no answer in 10 more means the link is gone, and MOKI joins the saved network again, up to 3 times. WIFI DROP tries it on purpose. WIFI START leaves a working link alone (WIFI START FORCE does not). The mouse wheel scrolls the Browser only when the pointer is over it.

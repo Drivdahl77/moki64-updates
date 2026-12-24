@@ -622,6 +622,16 @@ bool net_command(int argc,char** a){
  if(jfs::same(c,"NETSCAN")){if(argc>2)say("USE NETSCAN [ADDRESS/BITS].\n");else cmd_netscan(argc==2?a[1]:nullptr);return true;}
  if(jfs::same(c,"PRINTER")){if(argc!=2)say("USE PRINTER ADDRESS. EXAMPLE: PRINTER 192.168.1.114\n");else cmd_printer(a[1]);return true;}
  if(jfs::same(c,"SPEED")){if(argc!=2)say("USE SPEED ADDRESS. EXAMPLE: SPEED http://192.168.1.10/big.bin\n");else cmd_speed(a[1]);return true;}
+ if(jfs::same(c,"HTTPS")){                                                  // FETCH, for secure addresses only
+  if(argc<2||argc>3)say("USE HTTPS ADDRESS [FILE]. EXAMPLE: HTTPS https://github.com/\n");
+  else if(!(a[1][0]=='h'&&a[1][1]=='t'&&a[1][2]=='t'&&a[1][3]=='p'&&a[1][4]=='s'&&a[1][5]==':'))say("THE ADDRESS MUST START WITH https://\n");
+  else cmd_fetch(a[1],argc==3?a[2]:nullptr);
+  return true;}
+ if(jfs::same(c,"NETTIME")){
+  if(!tls::times_n){say("NO SECURE FETCH YET.\n");return true;}
+  say("THE LAST SECURE FETCHES: AGREEING ON KEYS, ALL OF IT (MS), BYTES\n");
+  for(unsigned i=tls::times_n>8?tls::times_n-8:0;i<tls::times_n;++i){const auto& x=tls::times[i%8];say("  ");say(x.host);say(x.newer?"  TLS 1.3  ":"  TLS 1.2  ");number(x.shake);say("  ");number(x.all);say("  ");number(x.bytes);say("\n");}
+  return true;}
  if(jfs::same(c,"FETCH")){if(argc<2||argc>3)say("USE FETCH ADDRESS [FILE]. EXAMPLE: FETCH http://example.com/\n");else cmd_fetch(a[1],argc==3?a[2]:nullptr);return true;}
  return false;
 }

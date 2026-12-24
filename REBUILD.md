@@ -49,6 +49,10 @@ from the 0.66.90 source and rebuilds what is missing, then goes further.
       C:\APPS\BROWSER2.APP; kernel/wbp.inc) and the Wi-Fi watchdog (include/wifiwatch.hpp, aic_watchdog in kernel/aicnet.inc). Tested in Bochs:
       two windows, each its own secure page. The watchdog's rules are tested on the host; the rejoining itself needs Joe's Wi-Fi card.
 
+- [x] 0.80.0-dev: TLS 1.3 (include/tls13.hpp, new; it uses BearSSL's cryptography; kernel/tls.inc picks 1.2 or 1.3), HTTPS, NETTIME. 0.71.66
+      had TLS 1.3 only. `./test-tls13.sh` runs it against OpenSSL: every cipher, curve and kind of certificate, key updates, bad certificates,
+      1200 damaged connections with FLIPS=1200. In Bochs: sites that accept only 1.3. NOT yet tried: real web sites from MOKI.
+
 ## Reusing finished programs
 The .APP files on `main` are complete programs. Studio, Files and Console did not need it: ours were changed instead.
 The 0.71.66 kernel file (k-0.71.66.0 to .4 joined together) still has all its names: `nm -C` and `objdump -d` show how it answered each call.
@@ -56,7 +60,8 @@ They can be used but not changed; what Joe wants changed later has to be rewritt
 
 ## To do (what 0.71.66 has and this does not)
 - [ ] A small C library for programs of our own (SSE and big programs work now)
-- [ ] TLS 1.3; SSH client; DELL command
+- [ ] SSH client (0.71.66: curve25519-sha256, chacha20-poly1305@openssh.com, ssh-ed25519 host keys, password; known computers in C:\\SSH\\KNOWN.TXT);
+      DELL (starts the helper on the Dell, over SSH); BACKUP (your folder to Z:); LAG; JS
 - [ ] Browser: a rewrite only if Joe wants it changed
 - [ ] Moki Flight: later a rewrite, needed for Level 3 (Dallas)
 
