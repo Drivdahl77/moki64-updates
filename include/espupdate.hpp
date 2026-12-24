@@ -24,7 +24,9 @@ inline bool file_crc(fat32::Fs& fs,const char* path,uint32_t size,uint32_t& crc)
  crc=parts::crc_end(c);return n==size;
 }
 // `scratch` (scratch_cap bytes) is used to hold the working kernel. Returns true when kernel.elf is the new kernel.
-inline bool install(fat32::Fs& fs,const uint8_t* neu,uint32_t neu_size,uint32_t neu_crc,uint8_t* scratch,uint32_t scratch_cap,const char*& why){
+inline bool install(fat32::Fs& fs,const uint8_t* neu,uint32_t neu_size,uint32_t neu_crc,uint8_t* scratch,uint32_t scratch_cap,const char*& why,bool keep_old=false){
+ // keep_old (0.83.1): this computer was started from kernel.old, the previous version, so kernel.elf may be the one that does not work:
+ // then kernel.old stays as it is, and is never written over with it.
  why="";
  if(!fs.mounted||!fs.writable){why="THE BOOT PARTITION COULD NOT BE OPENED FOR WRITING.";return false;}
  if(neu_size<64||neu[0]!=0x7f||neu[1]!='E'||neu[2]!='L'||neu[3]!='F'){why="THE NEW KERNEL IS NOT AN ELF PROGRAM.";return false;}
@@ -39,7 +41,8 @@ inline bool install(fat32::Fs& fs,const uint8_t* neu,uint32_t neu_size,uint32_t 
   why="COULD NOT READ THE KERNEL THAT WORKS NOW. NOTHING WAS CHANGED.";return false;}
  const uint32_t old_size=cur.size,old_crc=parts::crc32(scratch,old_size);
  uint32_t back;
- if(!fs.write_file(old_path,scratch,old_size)||!file_crc(fs,old_path,old_size,back)||back!=old_crc){
+ if(keep_old){fat32::Entry o;if(!fs.resolve(old_path,o)||o.directory||!o.size){why="THE PREVIOUS VERSION IS NOT WHERE IT SHOULD BE. NOTHING WAS CHANGED.";return false;}}
+ else if(!fs.write_file(old_path,scratch,old_size)||!file_crc(fs,old_path,old_size,back)||back!=old_crc){
   why="COULD NOT SAVE A COPY OF THE KERNEL THAT WORKS NOW. THE KERNEL WAS NOT REPLACED.";return false;}
  if(!fs.write_file(kernel_path,neu,neu_size)||!file_crc(fs,kernel_path,neu_size,back)||back!=neu_crc){
   // put the old kernel back

@@ -400,6 +400,12 @@ bool cmd_update_install(bool after_kernel=false){
 // UPDATE KERNEL (0.66.90): puts the kernel that UPDATE GET saved on the boot partition. Only \moki64\kernel.elf is
 // replaced; the kernel that works now is first copied to \moki64\kernel.old. See include/espupdate.hpp.
 uint8_t update_scratch[24u<<20];
+// 0.83.1: did the boot menu's "previous version" (kernel.old) start this computer?
+bool started_from_old(){
+ if(!file_req.response||!file_req.response->kernel_file||!file_req.response->kernel_file->path)return false;
+ const char* p=file_req.response->kernel_file->path;const size_t n=jfs::length(p);
+ return n>=10&&jfs::same(p+n-10,"KERNEL.OLD");
+}
 bool cmd_update_kernel(bool all=false){
  uint32_t len;
  if(!update_read("C:\\UPDATE\\LIST.TXT",update_kernel,sizeof update_list-1,len)){say("NOTHING TO INSTALL. TYPE UPDATE GET FIRST.\n");return false;}
@@ -415,14 +421,14 @@ bool cmd_update_kernel(bool all=false){
   say("C:\\UPDATE\\KERNEL.NEW IS MISSING OR DAMAGED. TYPE UPDATE GET AGAIN. NOTHING WAS CHANGED.\n");return false;}
  if(!ahci_esp_find()){say(ahci_why());say(" NOTHING WAS CHANGED.\n");return false;}
  say("THIS REPLACES THE KERNEL ON THE BOOT PARTITION WITH VERSION ");say(m.version);say(".\n");
- say("THE KERNEL THAT WORKS NOW IS KEPT AS kernel.old. NOTHING ELSE ON THE DRIVE IS TOUCHED.\n");
+ say(started_from_old()?"YOU STARTED THE PREVIOUS VERSION, SO THAT ONE STAYS AS THE PREVIOUS VERSION. NOTHING ELSE ON THE DRIVE IS TOUCHED.\n":"THE KERNEL THAT WORKS NOW IS KEPT AS kernel.old. NOTHING ELSE ON THE DRIVE IS TOUCHED.\n");
  if(!all&&!confirm("INSTALL THE NEW KERNEL?"))return false;
  static fat32::Fs esp;
  esp.stamp=fat_stamp;
  const char* w="";bool ok=false;
  ahci_esp_window(true);
  if(!esp.mount(esp_device()))w="COULD NOT OPEN THE BOOT PARTITION AS FAT32.";
- else ok=espu::install(esp,update_kernel,got,k->crc,update_scratch,sizeof update_scratch,w);
+ else ok=espu::install(esp,update_kernel,got,k->crc,update_scratch,sizeof update_scratch,w,started_from_old());
  ahci_esp_window(false);          // always back to the MOKI64 partition only
  const bool ran=true;
  if(all){if(!ok){say(w);say("\n");}return ok;}

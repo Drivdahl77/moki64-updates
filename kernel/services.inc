@@ -42,6 +42,7 @@ bool save_config(){
 // The same order as before 0.66.56. The C: drive comes first, so the file that says which services to leave out can be read.
 void boot(){
  do_start(svc::DISK);
+ smp::start_carefully();                                          // 0.83.1: as soon as drive C is there
  load_config();
  if(svc::config_bad)say("SERVICES.TXT: SOME LINES WERE NOT UNDERSTOOD AND ARE LEFT OUT. TYPE SERVICE.\n");
  const int order[]={svc::SPARES,svc::WIFI,svc::ACCOUNTS,svc::HISTORY,svc::ZDRIVE};

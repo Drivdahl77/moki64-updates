@@ -165,6 +165,22 @@ void start(){
  do{up=0;for(unsigned k=0;k<count;++k)up+=cores[k].alive;}while(up<count&&perf::ticks()-s<per*200);
  log("CORES: ");hex(up+1);log(" running\n");
 }
+// 0.83.1: starting the other cores is the one step that can restart the whole computer when something is wrong. So a note is left on drive C:
+// just before it and taken away right after. If the note is still there at the next start, the cores are left alone and MOKI runs on the first one.
+constexpr const char* try_note="C:\\SYSTEM\\CORES.TRY";
+bool drop_note(){const bool was=filesystem.bypass;filesystem.bypass=true;const bool ok=filesystem.remove(try_note,false);filesystem.bypass=was;return ok;}
+void start_carefully(){
+ if(!filesystem.mounted){log("CORES: drive C is not mounted; only the first core is used\n");return;}
+ if(filesystem.resolve(try_note)>=0){
+  log("CORES: the last start did not get past this; only the first core is used\n");
+  say("THE OTHER PROCESSOR CORES GAVE TROUBLE AT THE LAST START, SO ONLY THE FIRST IS USED. EVERYTHING WORKS, A LITTLE SLOWER. CORES RETRY TRIES THEM AGAIN.\n");return;}
+ static const char text[]="MOKI was starting the other processor cores. If this file is still here, that went wrong. CORES RETRY removes it.\n";
+ const bool was=filesystem.bypass;filesystem.bypass=true;const bool left=filesystem.make_dirs("C:\\SYSTEM")&&filesystem.store_text(try_note,text,sizeof text-1);filesystem.bypass=was;
+ if(!left){log("CORES: no note could be left; only the first core is used\n");return;}
+ start();
+ const uint64_t per=tsc_per_ms?tsc_per_ms:1000000,s=perf::ticks();while(perf::ticks()-s<per*100)asm volatile("pause");      // a moment for trouble to show
+ if(!drop_note())log("CORES: the note could not be removed\n");
+}
 // ---- the CORES command ------------------------------------------------------------------------------------------------------
 volatile uint64_t found[max_cores+1];
 constexpr unsigned hunt_top=400000;
@@ -192,8 +208,12 @@ void test(){
 bool command(int argc,char** a){
  if(argc==2&&jfs::same(a[1],"TEST")){test();return true;}
  if(argc==2&&jfs::same(a[1],"OFF")){for(unsigned i=0;i<userland::parts_n;++i)fetch(i,true);on=false;say("PROGRAMS NOW SHARE THE FIRST CORE. CORES ON USES THE OTHERS AGAIN.\n");return true;}
+ if(argc==2&&jfs::same(a[1],"RETRY")){
+  if(filesystem.resolve(try_note)<0){say("THERE WAS NO TROUBLE WITH THE CORES.\n");return true;}
+  if(drop_note())say("THE OTHER CORES ARE TRIED AGAIN AT THE NEXT RESTART.\n");else say("COULD NOT REMOVE THE NOTE.\n");
+  return true;}
  if(argc==2&&jfs::same(a[1],"ON"))on=true;
- else if(argc!=1){say("USE CORES, CORES TEST, CORES OFF OR CORES ON.\n");return true;}
+ else if(argc!=1){say("USE CORES, CORES TEST, CORES OFF, CORES ON OR CORES RETRY.\n");return true;}
  say("CORE  DOING               BUSY (SECONDS)\n1     MOKI ITSELF\n");
  for(unsigned k=0;k<count;++k){Core& c=cores[k];
   userland::say_number(k+2);say(k+2<10?"     ":"    ");
@@ -218,9 +238,14 @@ extern "C" void ap_trap(uint64_t* r){
  for(;;)asm volatile("cli; hlt");
 }
 extern "C" [[noreturn]] void ap_main(smp::Core* c){
- asm volatile("mov %0,%%cr0"::"r"(smp::cr0_));asm volatile("mov %0,%%cr4"::"r"(smp::cr4_));smp::set_msr(0xC0000080u,smp::efer_&~0x400ull);
+ // 0.83.1: the tables come first, so that a mistake after this stops one core and not the whole computer.
  Table gd{sizeof(c->g)-1,reinterpret_cast<uintptr_t>(c->g)};load_gdt(&gd);
  Table id{sizeof(smp::gates)-1,reinterpret_cast<uintptr_t>(smp::gates)};asm volatile("lidt %0"::"m"(id));
+ // The same settings as the first core. Written only when they differ, and never with the read-only "long mode active" bit (0x400) changed:
+ // AMD processors answer that with a fault (Intel's ignore it). That made 0.83.0 restart over and over on Joe's laptop.
+ uint64_t v;asm volatile("mov %%cr0,%0":"=r"(v));if(v!=smp::cr0_)asm volatile("mov %0,%%cr0"::"r"(smp::cr0_));
+ asm volatile("mov %%cr4,%0":"=r"(v));if(v!=smp::cr4_)asm volatile("mov %0,%%cr4"::"r"(smp::cr4_));
+ v=smp::msr(0xC0000080u);{const uint64_t want=(smp::efer_&~0x400ull)|(v&0x400);if(want!=v)smp::set_msr(0xC0000080u,want);}
  asm volatile("fninit");
  if(smp::x2&&!(smp::msr(0x1b)&0x400))smp::set_msr(0x1b,smp::msr(0x1b)|0xc00);
  smp::apic_w(0x80,0);smp::apic_w(0xf0,0x1ff);

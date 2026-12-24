@@ -47,6 +47,8 @@ int main(int c,char**v){
   {fat32::Fs g;g.stamp=stamp;CHECK(g.mount(d.dev()));CHECK(slurp(g,"\\moki64\\kernel.elf")==n);CHECK(slurp(g,"\\moki64\\kernel.old")==a);CHECK(slurp(g,"\\other.txt").size()==4);
    why="";CHECK(espu::install(g,a.data(),uint32_t(a.size()),parts::crc32(a.data(),uint32_t(a.size())),scratch,sizeof scratch,why));     // and once more, over it
    CHECK(slurp(g,"\\moki64\\kernel.elf")==a);CHECK(slurp(g,"\\moki64\\kernel.old")==n);}
+  {d.d=before;fat32::Fs g;g.stamp=stamp;CHECK(g.mount(d.dev()));CHECK(g.write_file("\\moki64\\kernel.old",a.data(),uint32_t(a.size())));CHECK(g.write_file("\\moki64\\kernel.elf",n.data(),77777));   // kernel.elf does not work, kernel.old does
+   why="";CHECK(espu::install(g,n.data(),uint32_t(n.size()),nc,scratch,sizeof scratch,why,true));CHECK(slurp(g,"\\moki64\\kernel.elf")==n);CHECK(slurp(g,"\\moki64\\kernel.old")==a);d.d=before;}
   if(mb!=100)continue;
   long olds=0,news=0;
   for(long k=0;k<cuts;++k){                                               // the power goes: nothing after write number `at` reaches the disk

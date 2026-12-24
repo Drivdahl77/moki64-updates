@@ -1,4 +1,8 @@
-## 0.83.0-dev - MovingDay
+## 0.83.2-dev - TryAgain
+
+0.83.0 restarted over and over on Joe's laptop. Cause: while starting the other processor cores it changed a read-only bit in a processor setting (EFER.LMA). Intel processors ignore that; AMD's answer with a fault, and at that moment the core had no table of what to do with faults, so the whole computer restarted. Now that bit is left alone and the tables come first. Safety net: a note (C:\SYSTEM\CORES.TRY) is left just before the cores are started; if it is still there at the next start, MOKI runs on the first core only and says so (CORES RETRY tries again). UPDATE no longer writes over the previous version when that is the one you started.
+
+## 0.83.0 - MovingDay
 
 Made ready to take over from 0.71.66. Program files an older MOKI left in C:\APPS and C:\GAMES are not run any more (they were made for the older one); the programs inside this version run, and the old files stay where they are because the previous version in the boot menu uses them. The same for C:\APPS\PERMS.TXT. APP INSTALL leaves them alone too. With many windows open the buttons on the taskbar get narrower instead of running under Ruth and the clock.
 
