@@ -425,6 +425,7 @@ namespace gui{void wc_size(unsigned&,unsigned&);}
 void console_size(unsigned& c,unsigned& r){if(wc_capture){gui::wc_size(c,r);return;}c=cols;r=rows;}
 #include "storage_shell.inc"
 #include "net.inc"
+#include "drives.inc"
 #define MOKI_USERLAND 1
 #include "userland.inc"
 #include "timer.inc"

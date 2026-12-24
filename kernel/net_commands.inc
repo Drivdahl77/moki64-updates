@@ -628,6 +628,7 @@ bool net_command(int argc,char** a){
  if(jfs::same(c,"NETSCAN")){if(argc>2)say("USE NETSCAN [ADDRESS/BITS].\n");else cmd_netscan(argc==2?a[1]:nullptr);return true;}
  if(jfs::same(c,"PRINTER")){if(argc!=2)say("USE PRINTER ADDRESS. EXAMPLE: PRINTER 192.168.1.114\n");else cmd_printer(a[1]);return true;}
  if(jfs::same(c,"SPEED")){if(argc!=2)say("USE SPEED ADDRESS. EXAMPLE: SPEED http://192.168.1.10/big.bin\n");else cmd_speed(a[1]);return true;}
+ if(jfs::same(c,"EJECT")){if(argc==1||(argc==2&&jfs::same(a[1],"B:")))cmd_eject();else say("USE EJECT.\n");return true;}
  if(jfs::same(c,"LAG")){if(argc==1||(argc==2&&jfs::same(a[1],"RESET")))cmd_lag(argc==2);else say("USE LAG OR LAG RESET.\n");return true;}
  if(jfs::same(c,"SSH")){cmd_ssh(argc,a);return true;}
  if(jfs::same(c,"DELL")){if(argc!=1)say("USE DELL.\n");else cmd_dell();return true;}

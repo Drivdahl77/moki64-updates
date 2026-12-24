@@ -108,6 +108,7 @@ const HelpItem help_items[]={
  {"DELL","Start the helper on the Dell","DELL"},
  {"BACKUP","Copy your folder to the Dell","BACKUP"},
  {"LAG","Longest pauses in the system","LAG"},
+ {"EJECT","Before pulling out a thumb drive","EJECT"},
  {"JS","Run a JavaScript file","JS SCRIPT.JS"},
  {"NETTIME","Time of the last secure pages","NETTIME"},
  {"SPEED","Measure network speed","SPEED http://ADDRESS/big.bin"},

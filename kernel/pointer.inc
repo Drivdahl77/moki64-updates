@@ -91,7 +91,7 @@ constexpr const char* pointer_shape[]={
 };
 // 0.66.37: over a misspelled word in Wordsmith the pointer is a paw (a pad and four toes), centered on the pointer. The Wordsmith program says
 // so (the hover answer has bit 2 set; kernel/ws.inc sets this flag).
-bool pointer_paw=false;
+unsigned pointer_paw_bits=0;   // bit 0 Wordsmith, bit 1 the Browser (over a link)
 constexpr int paw_reach=10;   // how far the paw reaches from the pointer on every side (kernel/desktop.inc restores that much)
 void paint_paw(){
  struct Blob{int x,y,r;};
@@ -123,7 +123,7 @@ void paint_lens(){
 }
 void paint_pointer(){
  if(pointer_lens_bits){paint_lens();return;}
- if(pointer_paw){paint_paw();return;}
+ if(pointer_paw_bits){paint_paw();return;}
  for(unsigned y=0;y<pointer_height;++y){
   for(unsigned x=0;pointer_shape[y][x];++x){
    const char pixel=pointer_shape[y][x];

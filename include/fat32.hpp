@@ -12,11 +12,14 @@ struct Device {void* context;uint64_t sectors;bool(*read)(void*,uint64_t,void*);
 // 0.29.5: one cluster (at most 128 sectors) of a file, for read_run/write_run. Zero at the start
 // (the kernel keeps it out of its image) and shared: MOKI 64 does one disk job at a time.
 inline uint8_t run_buffer[128*512];
+// 0.84.0: the clusters seen on the way along a chain (so that a chain that bites its own tail is noticed), a bit each: enough for 16 million, a
+// 64 GB drive with 4 KB clusters. Shared, like run_buffer. seen_top: no bit at or above this byte is set, so only that much is cleared.
+constexpr uint32_t clusters_max=16u<<20;
+inline uint8_t seen[clusters_max/8+1];inline uint32_t seen_low=0,seen_top=0;
 struct Entry {char name[256],alias[13];uint32_t cluster,size;bool directory;uint8_t attributes;uint16_t created_date,created_time,modified_date,modified_time;};
 struct Fs {
  Device dev{};bool mounted=false;const char* error="NO FAT32 EXCHANGE DISK.";
  uint32_t base=0,total=0,fatsize=0,data=0,clusters=0,root=0;unsigned reserved=0,spc=0,fats=0,active=0;bool mirrored=true;
- uint8_t seen[32768]{};
  bool writable=false;uint32_t free_count=0xffffffff,next_free=0xffffffff;unsigned info_sector=0;
  // Local time for new and changed entries: FAT date<<16 | FAT time (set by the kernel).
  uint32_t(*stamp)()=nullptr;
@@ -31,11 +34,11 @@ struct Fs {
  uint32_t declared=u32(b+32);spc=b[13];reserved=u16(b+14);fats=b[16];fatsize=u32(b+36);root=u32(b+44);uint16_t flags=u16(b+40);active=(flags&128)?flags&15:0;mirrored=!(flags&128);
  if(b[510]!=85||b[511]!=170||u16(b+11)!=512||!spc||spc>128||(spc&(spc-1))||reserved<2||fats<1||fats>2||!fatsize||u16(b+17)||u16(b+19)||u16(b+22)||u16(b+42)||!declared||declared>total||active>=fats||(flags&0xff70))return fail("INVALID OR UNSUPPORTED FAT32 BPB.");
  total=declared;uint64_t overhead=uint64_t(reserved)+uint64_t(fats)*fatsize;if(overhead>=total)return fail("FAT32 METADATA OUT OF BOUNDS.");data=uint32_t(overhead);clusters=(total-data)/spc;
- if(clusters<65525||clusters>262142||uint64_t(fatsize)*128<clusters+2||root<2||root>=clusters+2)return fail("UNSUPPORTED FAT32 CLUSTER GEOMETRY.");
+ if(clusters<65525||clusters>=clusters_max||uint64_t(fatsize)*128<clusters+2||root<2||root>=clusters+2)return fail("UNSUPPORTED FAT32 CLUSTER GEOMETRY.");
  unsigned info=u16(b+48),backup=u16(b+50);if(info>=reserved||!info|| (backup!=0&&backup!=65535&&backup>=reserved))return fail("INVALID FAT32 RESERVED SECTOR REFERENCES.");
  if(!read(uint64_t(base)+info,b))return false;
  if(u32(b)!=0x41615252||u32(b+484)!=0x61417272||u32(b+508)!=0xaa550000)return fail("INVALID FAT32 FSINFO.");
- uint32_t free=u32(b+488),next=u32(b+492);if((free!=0xffffffff&&free>clusters)||(next!=0xffffffff&&(next<2||next>=clusters+2)))return fail("INVALID FAT32 FSINFO HINTS.");
+ uint32_t free=u32(b+488),next=u32(b+492);if(free>clusters)free=0xffffffff;if(next<2||next>=clusters+2)next=0xffffffff;   // 0.84.0: only hints: a wrong one is not used
  info_sector=info;free_count=free;next_free=next;fc_index=0xffffffff;fc_dirty=false;writable=dev.write!=nullptr;
  mounted=true;error=writable?"FAT32 B: MOUNTED.":"FAT32 B: MOUNTED READ-ONLY.";return true;
  }
@@ -43,8 +46,8 @@ struct Fs {
  // Mirrored FAT disagreement is refused, never repaired.
  if(fats==2&&mirrored){if(!read(uint64_t(base)+reserved+fatsize+c/128,other))return false;for(unsigned i=0;i<512;++i)if(b[i]!=other[i])return fail("FAT32 COPIES DISAGREE.");}
  n=u32(b+(c%128)*4)&0xfffffff;if(n>=0xffffff8){n=0;return true;}return n>=2&&n<clusters+2?true:fail("INVALID/BAD FAT32 CLUSTER LINK.");}
- void reset(){for(auto&b:seen)b=0;}
- bool visit(uint32_t c){if(c<2||c>=clusters+2)return fail("FAT32 CLUSTER OUT OF RANGE.");unsigned i=c-2;if(seen[i/8]&(1<<(i%8)))return fail("CYCLIC FAT32 CHAIN.");seen[i/8]|=1<<(i%8);return true;}
+ void reset(){for(uint32_t i=seen_low;i<seen_top;++i)seen[i]=0;seen_low=clusters_max;seen_top=0;}
+ bool visit(uint32_t c){if(c<2||c>=clusters+2)return fail("FAT32 CLUSTER OUT OF RANGE.");unsigned i=c-2;if(seen[i/8]&(1<<(i%8)))return fail("CYCLIC FAT32 CHAIN.");seen[i/8]|=1<<(i%8);if(i/8<seen_low)seen_low=i/8;if(i/8>=seen_top)seen_top=i/8+1;return true;}
  bool sector(uint32_t c,unsigned s,void*p){return c>=2&&c<clusters+2&&s<spc&&read(uint64_t(base)+data+uint64_t(c-2)*spc+s,p);}
  template<class F> bool list(uint32_t dir,F fn,unsigned sector_limit=0){reset();uint32_t c=dir;uint16_t lfn[260]{};unsigned expected=0,count=0;uint8_t sum=0;bool valid=false;
  unsigned scanned=0;

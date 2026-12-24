@@ -8,7 +8,7 @@
 // If the program cannot be loaded the Browser window shows that it is not running.
 // Included inside namespace gui by kernel/desktop.inc, after plp.inc, before web.inc's callers need it.
 #ifdef MOKI_USERLAND
-struct WbpHost{bool program=false,capture=false,fast=false;uint64_t tick_at=0;int hx=-9999,hy=-9999,lx=-9999,ly=-9999;int hover_control=-1;char title[260]="Browser";};
+struct WbpHost{bool program=false,capture=false,fast=false,paw=false,lens=false;uint64_t tick_at=0;int hx=-9999,hy=-9999,lx=-9999,ly=-9999;int hover_control=-1;char title[260]="Browser";};
 // 0.79.0: two Browser windows. wbi says which one is meant: 0 the first, 1 the second. Each has its own program part (they are the same
 // program, made for two places in memory), so one can load a page while you read in the other.
 WbpHost wbs[2];int wbi=0;
@@ -184,11 +184,19 @@ bool wbp_hover_one(){
  const int ctl=tu_control_under_pointer(wbp_window());bool changed=ctl!=wbh.hover_control;wbh.hover_control=ctl;
  if(w.open&&!w.hidden&&window_at_pointer()==wbp_window()&&(pointer_x!=wbh.hx||pointer_y!=wbh.hy)){
   wbh.hx=pointer_x;wbh.hy=pointer_y;
-  if(wbp_call(WB_E_HOVER,uint64_t(int64_t(pointer_x-w.x)),uint64_t(int64_t(pointer_y-w.y)))&&(userland::mail()->ret&1))changed=true;
+  if(wbp_call(WB_E_HOVER,uint64_t(int64_t(pointer_x-w.x)),uint64_t(int64_t(pointer_y-w.y)))) {
+   const uint64_t ret=userland::mail()->ret;if(ret&1)changed=true;wbh.paw=(ret&8)!=0;wbh.lens=(ret&16)!=0;}      // 0.84.0: as in 0.71.66: over a link the pointer is a paw, over a print preview a magnifying glass
  }
+ if(!wbh.program||!w.open||w.hidden||window_at_pointer()!=wbp_window())wbh.paw=wbh.lens=false;
+ if(menu||file_menu||file_dialog!=FileDialog::None||ctl>=0)wbh.paw=false;
  return changed;
 }
-bool wbp_hover(){wbi=0;bool c=wbp_hover_one();wbi=1;if(wbp_hover_one())c=true;return c;}
+bool wbp_hover(){
+ wbi=0;bool c=wbp_hover_one();wbi=1;if(wbp_hover_one())c=true;wbi=0;
+ const unsigned p=wbs[0].paw||wbs[1].paw?pointer_paw_bits|2u:pointer_paw_bits&~2u,l=wbs[0].lens||wbs[1].lens?pointer_lens_bits|4u:pointer_lens_bits&~4u;
+ if(p!=pointer_paw_bits||l!=pointer_lens_bits){pointer_paw_bits=p;pointer_lens_bits=l;c=true;}
+ return c;
+}
 // Every pass of the desktop loop: a page that is loading is stepped along at once, otherwise now and then.
 void wbp_tick_one(){
  if(!wbh.program)return;

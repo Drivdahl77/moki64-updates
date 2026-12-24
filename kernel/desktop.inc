@@ -243,6 +243,20 @@ void request_close_window(int cw){
  if(cw==tuey_window)tuey_request_close();else if(cw==book_window)book_request_close();else if(cw==settings_window)settings_request_close();else if(cw==web_window||cw==web2_window)web_request_close(cw);else if(cw==lan_window)lan_request_close();else if(cw==calc_window)calc_request_close();else if(cw==game_window)game_request_close();else if(cw==edit_window)edit_request_close();else if(cw==ws_window)ws_request_close();else if(cw==bkp_window)bkp_request_close();else if(cw==ruth_window)ruth_request_close();else if(cw==studio_window)studio_request_close();else if(cw==player_window)player_request_close();else{w.open=false;focus_visible_window();log(cw==console_window?"GUI: Console closed\n":"GUI: close\n");}
 }
 bool logout_pending=false;
+// 0.84.0: a thumb drive was plugged in or pulled out (kernel/drives.inc).
+bool sv_on();
+void drive_tick(){
+ if(!drive_news)return;
+ if(drive_news&2){                                                  // gone: Files does not stay in it
+  drive_news&=~2u;cancel_address();if(file_menu)file_menu=false;
+  if(windows[0].open){if(path[0]=='B'){char h[80];home_target(h,sizeof h);navigate(h);}else refresh();}
+  dirty=true;return;
+ }
+ if(drive_news&8){drive_news&=~8u;if(windows[0].open)refresh();dirty=true;}     // it was there when MOKI started: no window opens by itself
+ if(!drive_news||menu||file_menu||file_dialog!=FileDialog::None||drag>=0||sv_on()||pointer_buttons)return;      // not in the middle of something
+ if(drive_news&1){drive_news&=~1u;cancel_address();launch(0);navigate("B:\\");dirty=true;return;}
+ if(drive_news&4){drive_news&=~4u;show_dialog("Thumb drive",drive_note);dirty=true;}
+}
 // 0.66.51: Log Out. Every window is closed the way its X button closes it; a program with unsaved work asks, and then the log out waits.
 void desktop_logout(){
  if(!session.in){show_dialog("Log Out","Nobody is logged in on this computer.");return;}
@@ -716,6 +730,7 @@ void desktop_once(){
  if(file_dialog==FileDialog::NewFolder)update_folder_caret();
  tuey_tick();ws_tick();bkp_tick();
  ::net_tick();
+ drive_tick();
  web_tick();
  print_tick();
  lan_tick();

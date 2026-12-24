@@ -219,6 +219,7 @@ WifiCard wf;
 // The laptop's Bluetooth radio (Realtek 0BDA:C024): HCI events come on one interrupt channel, commands go on the control channel.
 struct BtCard{bool ok=false;unsigned port=0;Device dev;unsigned cfgvalue=1,dci=3,mps=16,interval=1,bi_dci=0,bo_dci=0,bi_mps=64,bo_mps=64;};
 BtCard bt;
+void stick_add(Device& d,unsigned cfgvalue,unsigned iface,unsigned in,unsigned in_mps,unsigned out,unsigned out_mps);   // usbdisk.inc
 // Reads the descriptors, prints what the device is, and starts it if it is a boot mouse.
 void describe_and_start(Device& d){
  unsigned code=control(d,0x80,6,0x0100,0,18);
@@ -269,6 +270,14 @@ void describe_and_start(Device& d){
   }
   if(bt.mps<8||bt.mps>64)bt.mps=16;
   if(bt.ok)usay("   THIS IS THE BLUETOOTH RADIO. TYPE BT TO START IT.\n");
+ }
+ if(!is_aic&&vid!=0x368B){                                 // 0.84.0: a drive: the first storage interface that speaks the plain protocol (50), and its two channels
+  bool here=false;unsigned at=0,in=0,out=0,im=0,om=0;
+  for(unsigned i=0;i+1<total&&cfg[i];i+=cfg[i]){
+   if(cfg[i+1]==4&&i+8<total){if(in&&out)break;here=cfg[i+5]==8&&cfg[i+7]==0x50&&(cfg[i+6]==6||cfg[i+6]==5||cfg[i+6]==2)&&cfg[i+3]==0;if(here){at=cfg[i+2];in=out=0;}}
+   else if(cfg[i+1]==5&&here&&i+5<total&&(cfg[i+3]&3)==2){const unsigned m=(cfg[i+4]|(cfg[i+5]<<8))&0x7ff;if(cfg[i+2]&0x80){if(!in){in=cfg[i+2]&15;im=m;}}else if(!out){out=cfg[i+2]&15;om=m;}}
+  }
+  if(in&&out&&im&&om)stick_add(d,cfgvalue,at,in,im,out,om);
  }
  unsigned iface=0,icls=0,isub=0,iproto=0;bool is_mouse=false,have_iface=false;
  unsigned ep_addr=0,ep_mps=0,ep_interval=0;bool found_mouse=false;
@@ -530,6 +539,7 @@ void usb_switch(){
  describe_and_start(nd);
  say("DONE. SEND A PHOTO OF THIS SCREEN.\n");
 }
+#include "usbdisk.inc"
 #include "aic.inc"
 #include "bt.inc"
 }
@@ -566,10 +576,11 @@ void usb_scan(){
    if(!(rd(X.op,0x400+0x10*(p-1))&1))continue;
    usay("PORT ");unum(p);usay(": ");
    Device dev;dev.port=p;why="";
+   port_on[p]=true;
    if(!reset_port(dev)){usay(why);usay(".\n");continue;}
    usay(speed_name(dev.speed));usay("\n");
    if(!setup_device(dev)){usay("   ");usay(why);usay(".\n");continue;}
-   ++devices;
+   ++devices;port_slot[p]=uint8_t(dev.slot);
    describe_and_start(dev);
   }
   if(!devices)usay("NO DEVICE COULD BE SET UP.\n");
@@ -602,4 +613,5 @@ void usb_tick(){
  Trb t;
  for(unsigned n=0;n<16&&next_event(t);++n)if(((t.control>>10)&63)==32)handle_transfer(t);
  aic_watchdog();aic_tick();
+ usb_plug_tick();
 }

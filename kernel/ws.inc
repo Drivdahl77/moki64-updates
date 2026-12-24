@@ -120,7 +120,7 @@ bool ws_hover(){
  if(!wsh.program||!w.open||w.hidden||window_at_pointer()!=ws_window||menu||file_menu||file_dialog!=FileDialog::None)wsh.paw=false;
  if(!wsh.program||!w.open||w.hidden||window_at_pointer()!=ws_window)wsh.lens=false;
  {const unsigned now=wsh.lens?(pointer_lens_bits|1u):(pointer_lens_bits&~1u);if(now!=pointer_lens_bits){pointer_lens_bits=now;changed=true;}}   // 0.66.66: a magnifying glass over a print preview
- if(pointer_paw!=wsh.paw){pointer_paw=wsh.paw;changed=true;}   // 0.66.37: the pointer is a paw over a misspelled word
+ {const unsigned now=wsh.paw?(pointer_paw_bits|1u):(pointer_paw_bits&~1u);if(now!=pointer_paw_bits){pointer_paw_bits=now;changed=true;}}   // 0.66.37: the pointer is a paw over a misspelled word
  return changed;
 }
 #else
