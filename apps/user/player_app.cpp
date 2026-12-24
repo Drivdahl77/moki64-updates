@@ -306,6 +306,7 @@ static void on_open(const char* full){
  f[cut]=0;
  if(cut>3)f[cut-1]=0;                                 // "C:\MUSIC\" -> "C:\MUSIC", but keep "C:\"
  const char d=full[0]&&full[1]==':'?fold(full[0]):0;
+ status();shown_drive=st_drive;
  tab=d=='Z'?2:d=='B'?3:0;
  copy_text(root,d=='Z'?"Z:\\":d=='B'?"B:\\":"C:\\",sizeof root);
  copy_text(folder,f,sizeof folder);
@@ -337,7 +338,7 @@ static const char* mail_path(){return (const char*)(MAIL_ADDR+0x800);}
 #endif
 extern "C" void app_event(){
  Mail* m=mail();
- if(!started){started=true;output=0;qat=-1;sel=-1;pending=0;hover=-1;shown_second=0xffffffffu;shown_state=9;tab=0;folder[0]=0;root[0]=0;note[0]=0;playing[0]=0;qn=0;last_click=-1;select_tab(0);}
+ if(!started){started=true;output=0;qat=-1;sel=-1;pending=0;hover=-1;shown_second=0xffffffffu;shown_state=9;tab=0;folder[0]=0;root[0]=0;note[0]=0;playing[0]=0;qn=0;last_click=-1;select_tab(0);status();shown_drive=st_drive;}
  switch(m->type){
   case PE_PAINT:win_w=(int)m->a;win_h=(int)m->b;paint();break;
   case PE_KEY:on_key((char)m->a);break;

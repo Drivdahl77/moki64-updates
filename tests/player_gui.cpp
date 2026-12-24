@@ -169,7 +169,7 @@ int main(int argc,char** argv){
  player_open_file("C:\\SHARED\\MUSIC\\family.WAV");   // another folder, name in another case
  CHECK(hdax::P.state==1&&hdax::last_path=="C:\\SHARED\\MUSIC\\Family.wav"&&plw.n==1&&!strcmp(plw.folder,"C:\\SHARED\\MUSIC"));
  player_open_file("B:\\Songs\\x.wav");
- CHECK(strstr(plw.note,"C: and Z:"));
+ CHECK(hdax::P.state==1&&hdax::last_path=="B:\\Songs\\x.wav"&&!strcmp(plw.folder,"B:\\Songs"));   // 0.84.2: from a thumb drive too
  click_rect(pl_btn_rect(pl_view(windows[player_window]),2));CHECK(hdax::P.state==0);
  pl_select_tab(0);
 
