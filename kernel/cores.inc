@@ -183,10 +183,11 @@ void start_carefully(){
 }
 // ---- the CORES command ------------------------------------------------------------------------------------------------------
 volatile uint64_t found[max_cores+1];
-constexpr unsigned hunt_top=400000;
-void hunt(uint64_t part){                                       // counts the primes in every parts-th number
+constexpr unsigned hunt_top=3000000,hunt_piece=10000;         // 0.83.3: the same job as in 0.71.66, so that the results can be compared
+void hunt(uint64_t part){                                       // counts the primes in every parts-th piece of 10000 numbers
  const unsigned parts=unsigned(part>>32),me=unsigned(part);uint64_t n=0;
- for(unsigned v=3+2*me;v<hunt_top;v+=2*parts){bool prime=true;for(unsigned d=3;d*d<=v;d+=2)if(v%d==0){prime=false;break;}n+=prime;}
+ for(unsigned from=me*hunt_piece;from<hunt_top;from+=parts*hunt_piece)
+  for(unsigned v=from<3?3:from|1;v<from+hunt_piece;v+=2){bool prime=true;for(unsigned d=3;d*d<=v;d+=2)if(v%d==0){prime=false;break;}n+=prime;}
  found[me]=n;
 }
 void test(){
@@ -198,12 +199,12 @@ void test(){
  s=perf::ticks();
  for(unsigned p=1;p<parts;++p){Core& c=*who[p-1];c.job=&hunt;c.job_arg=(uint64_t(parts)<<32)|p;release(c);}
  hunt(uint64_t(parts)<<32);bool ok=true;
- for(unsigned p=1;p<parts;++p){Core& c=*who[p-1];if(!wait_state(c,Done,20000)){ok=false;c.alive=0;}else{c.state=Idle;c.job=nullptr;}}
+ for(unsigned p=1;p<parts;++p){Core& c=*who[p-1];if(!wait_state(c,Done,60000)){ok=false;c.alive=0;}else{c.state=Idle;c.job=nullptr;}}
  const uint64_t all=perf::ticks()-s;uint64_t sum=1;for(unsigned p=0;p<parts;++p)sum+=found[p];
  if(!ok){say("A CORE DID NOT FINISH. IT IS NOT USED ANY MORE.\n");return;}
  if(sum!=answer){say("THE TWO ANSWERS DIFFER. THAT SHOULD NOT HAPPEN: PLEASE TELL CLAUDE.\n");return;}
  const uint64_t times=all?one*10/all:0;
- userland::say_number(answer);say(" PRIMES BOTH TIMES. ");userland::say_number(times/10);say(".");userland::say_number(times%10);say(" TIMES FASTER WITH ALL CORES.\n");
+ userland::say_number(answer);say(" PRIMES BOTH TIMES. ");{const uint64_t per=tsc_per_ms?tsc_per_ms:1000000;userland::say_number(one/per);say(" MS ON ONE CORE, ");userland::say_number(all/per);say(" MS ON ALL. ");}userland::say_number(times/10);say(".");userland::say_number(times%10);say(" TIMES FASTER WITH ALL CORES.\n");
 }
 bool command(int argc,char** a){
  if(argc==2&&jfs::same(a[1],"TEST")){test();return true;}
