@@ -20,16 +20,17 @@ def cert(n,kind,name='site.test',by='ca',days='300',md='-sha256'):
 ca('ca');ca('stranger')
 for n,k in (('p256','P-256'),('p384','P-384'),('p521','P-521'),('rsa2','rsa2048'),('rsa4','rsa4096')):cert(n,k)
 cert('wrong','P-256','other.test');cert('strange','P-256',by='stranger');cert('old','P-256',days='-1')
-port=20000+os.getpid()%20000
 PAGE=random.Random(5).randbytes(700000)
 def fnv(b):
     h=14695981039346656037
     for x in b:h=((h^x)*1099511628211)&(2**64-1)
     return '%016x'%h
 open('page','wb').write(PAGE);open('small','wb').write(b'hello')
+def free():
+    with socket.create_server(('127.0.0.1',0)) as l:return l.getsockname()[1]
 def server(*a):
     global port
-    port+=1
+    port=free()
     p=subprocess.Popen(['openssl','s_server','-accept',str(port),'-HTTP','-quiet',*a],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
     for _ in range(100):
         try:socket.create_connection(('127.0.0.1',port),1).close();break
@@ -65,7 +66,7 @@ for i in range(tries):
     ok(r[0]=='ERROR' or(127<=at<=132 and r[2]==want),('a changed byte at',at,r))   # 127 to 132: a record that means nothing in TLS 1.3
 s.kill()
 # key updates, by a server that asks for them (python has no way to, so openssl is driven by its K command)
-port+=1
+port=free()
 p=subprocess.Popen(['openssl','s_server','-accept',str(port),'-tls1_3','-cert','p256.crt','-key','p256.key'],stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.STDOUT)
 time.sleep(.6);res=[];t=threading.Thread(target=lambda:res.append(get()));t.start();time.sleep(1)
 text=b''
@@ -74,14 +75,13 @@ t.join(20);p.kill();text=b'first line\nsecond line\nthird line\n'
 ok(res and res[0][0]=='OK' and res[0][2]==fnv(text),('key updates',res))
 # nonsense instead of a TLS server
 def junk(data):
-    global port
-    port+=1;l=socket.create_server(('127.0.0.1',port))
+    l=socket.create_server(('127.0.0.1',0))
     def run():
         c,_=l.accept();c.recv(4096)
         try:c.sendall(data);c.shutdown(1);c.recv(100)
         except OSError:pass
         c.close();l.close()
-    threading.Thread(target=run).start();return get()
+    threading.Thread(target=run).start();return get(p=l.getsockname()[1])
 hello=bytes([2,0,0,90,3,3])+bytes(32)+bytes([32])+bytes(32)+bytes([0x13,1,0,0,6,0,43,0,2,3,4])
 for i in range(120):
     data=rng.randbytes(rng.randrange(1,3000))
