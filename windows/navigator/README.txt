@@ -1,4 +1,4 @@
-MOKI NAVIGATOR 1.1.1 FOR WINDOWS
+MOKI NAVIGATOR 1.2 FOR WINDOWS
 ==============================
 For Windows 10 and 11 (64-bit). One file, nothing to install.
 
@@ -16,6 +16,10 @@ FILES
   Copy here and paste in Windows Explorer, or the other way round: both work.
   Nothing is written over: a second copy becomes NAME (2). A move deletes the original only after its copy is complete.
   Files from a disk inside the computer go to the Recycle Bin. On a thumb drive or the Dell, Delete is for good.
+
+PULLING OUT A THUMB DRIVE
+  Click Eject at the top (it is there when a thumb drive or USB disk is in), or right-click the drive in the list on the left.
+  Pull it out when it says that you can. If something on it is still open, it tells you to wait.
 
 SONGS
   Select .wav or .mp3 songs, right-click, Master... and pick the style, the loudness and the bits (16, 24 or 32).
