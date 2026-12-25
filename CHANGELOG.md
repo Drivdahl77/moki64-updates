@@ -1,3 +1,7 @@
+## 0.88.1 - LonesomeTown
+
+0.88.0 called every song empty when making an MP3 or burning a music CD (the kernel runs no start-up code for its variables, and one new value was not zero). Fixed, and the tests now begin the way the kernel does. Songs on the Dell or a thumb drive are brought into memory before they are mastered, and new songs go to the Dell in pieces, so the screen does not stand still.
+
 ## 0.88.0 - AlbumDay
 
 Mastering several songs at once. In Files select the songs (.wav or .mp3), right-click and choose Master: pick a style (the seven of Moki Studio's Mastering page) and a loudness once, press Start, and every song gets the same treatment and comes out equally loud. The new songs are called NAME master.wav and stand beside the old ones, which are not changed. A song of 44,100 or 48,000 a second stays so. In the Console: MASTER FOLDER or MASTER SONG.WAV, and a number for the style.

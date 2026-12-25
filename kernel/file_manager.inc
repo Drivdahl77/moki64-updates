@@ -355,7 +355,7 @@ void burn_tick(){                                                  // from the d
 }
 // 0.87.0: Make MP3, from the selected .wav songs
 void mp3_text(){using namespace mp3maker;char t[700]="";if(jobs>1){number_line(t,sizeof t,"Song ",now<jobs?now+1:jobs," of ");number_line(t,sizeof t,"",jobs,":\n");}
- if(now<jobs)append(t,sizeof t,leaf(job[now].path));number_line(t,sizeof t,"\n",open?percent():0,"% done");if(!jfs::same(t,message)){copystr(message,t,sizeof message);dirty=true;}}
+ if(now<jobs)append(t,sizeof t,leaf(job[now].path));number_line(t,sizeof t,"\n",saver.on?saver.percent():open?percent():0,saver.on?"% done. Saving...":"% done");if(!jfs::same(t,message)){copystr(message,t,sizeof message);dirty=true;}}
 void mp3_ask(){
  fm_collect();mp3maker::clear();for(unsigned i=0;i<fm_pick_n;++i)if(!fm_pick[i].dir)mp3maker::add(fm_pick[i].path);
  if(!mp3maker::jobs){show_dialog("Make MP3","Select one or more .wav songs first.");file_dialog=FileDialog::Details;return;}
@@ -376,7 +376,7 @@ void master_ask(){
  master_choice();
 }
 void master_text(){using namespace masterer;char t[700]="";number_line(t,sizeof t,"Song ",now<jobs?now+1:jobs," of ");number_line(t,sizeof t,"",jobs,":\n");
- if(now<jobs)append(t,sizeof t,mp3maker::leaf(job[now].path));number_line(t,sizeof t,"\n",percent(),open&&master.writing?"% done. Making the new song...":"% done. Listening to how loud it is...");if(!jfs::same(t,message)){copystr(message,t,sizeof message);dirty=true;}}
+ if(now<jobs)append(t,sizeof t,mp3maker::leaf(job[now].path));number_line(t,sizeof t,"\n",percent(),doing());if(!jfs::same(t,message)){copystr(message,t,sizeof message);dirty=true;}}
 void master_go(){masterer::start();show_dialog("Master","");file_dialog=FileDialog::Mastering;master_text();}
 void master_over(){char t[1200];masterer::result(t,sizeof t);refresh();show_dialog("Master",t);file_dialog=FileDialog::Details;dirty=true;}
 void master_stop(){masterer::stop();master_over();}

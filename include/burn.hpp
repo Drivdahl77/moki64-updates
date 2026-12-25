@@ -13,7 +13,8 @@ struct Files{                                                         // where t
 
 // ---- a song, whatever its .wav looks like, as the sound of a music CD: 44100 times a second, two sides, 16 bits ----
 struct Song{
- unsigned goal=44100;                                                   // 0.88.0: mastering keeps a song of 48000 a second as it is
+ unsigned want=0;                                                       // 0.88.0: mastering keeps a song of 48000 a second as it is. 0 means 44100: the kernel runs no constructors,
+ unsigned goal()const{return want?want:44100;}                           // so what a global starts with must be zeros (0.88.0 had 44100 here, got 0, and called every song empty)
  unsigned rate=0,channels=0,bits=0,frame=0;bool flt=false;uint64_t data=0,frames=0,out=0;
  uint8_t buf[24576];uint64_t buf_at=0;unsigned buf_n=0;bool bad=false;const Files* f=nullptr;
  static uint32_t l32(const uint8_t*p){return disc::Drive::le32(p);}static unsigned l16(const uint8_t*p){return p[0]|(unsigned(p[1])<<8);}
@@ -32,7 +33,7 @@ struct Song{
    }else if(c[0]=='d'&&c[1]=='a'&&c[2]=='t'&&c[3]=='a'){
     if(!rate||rate<4000||rate>200000||!channels||channels>8||(flt?bits!=32:(bits!=8&&bits!=16&&bits!=24&&bits!=32)))return "is packed in a way MOKI does not know";
     data=at+8;if(!len||data+len>size)len=size-data;
-    frame=channels*bits/8;frames=len/frame;out=frames*goal/rate;return out?nullptr:"is empty";
+    frame=channels*bits/8;frames=len/frame;out=frames*goal()/rate;return out?nullptr:"is empty";
    }
    at+=8+len+(len&1);
   }
@@ -59,11 +60,11 @@ struct Song{
   for(unsigned k=0;k<n;++k,to+=4){
    int l=0,r=0;const uint64_t o=from+k;
    if(o<out){
-    if(rate==goal)at(int64_t(o),l,r);
+    if(rate==goal())at(int64_t(o),l,r);
     else{
-     const uint64_t pos=o*rate;const int64_t i=int64_t(pos/goal);const int64_t t=int64_t((pos%goal)*32768/goal);
+     const uint64_t pos=o*rate;const int64_t i=int64_t(pos/goal());const int64_t t=int64_t((pos%goal())*32768/goal());
      if(rate>50000){                                                   // much finer than a CD: the average of what falls together
-      const int64_t e=int64_t((pos+rate)/goal);int64_t sl=0,sr=0,c=0;for(int64_t j=i;j<e||!c;++j,++c){int a,b;at(j,a,b);sl+=a;sr+=b;}
+      const int64_t e=int64_t((pos+rate)/goal());int64_t sl=0,sr=0,c=0;for(int64_t j=i;j<e||!c;++j,++c){int a,b;at(j,a,b);sl+=a;sr+=b;}
       l=int(sl/c);r=int(sr/c);
      }else{                                                            // a smooth curve through four points
       int a[4],b[4];for(int j=0;j<4;++j)at(i+j-1,a[j],b[j]);

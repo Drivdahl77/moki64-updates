@@ -12,7 +12,8 @@ using B=std::vector<uint8_t>;using P=std::vector<int16_t>;
 static B* cur;static bool get(void*,uint64_t a,uint8_t* to,unsigned n){if(a+n>cur->size())abort();memcpy(to,cur->data()+a,n);return true;}
 static mp3::Song s;static mp3::Maker m;
 int main(int c,char** v){
- s.get=get;long checks=0;srand(9);
+ // 0.88.1: like in the kernel, where no constructors run: everything begins as zeros
+ memset((void*)&s,0,sizeof s);memset((void*)&m,0,sizeof m);s.get=get;long checks=0;srand(9);
  for(int kind=0;kind<9;++kind)for(unsigned speed:{128u,192u,256u,320u}){
   const size_t n=kind==8?1+size_t(rand())%3000:44100*4+size_t(rand())%2000;P x(n*2);double low=0;
   for(size_t i=0;i<n;++i)for(int k=0;k<2;++k){const double t=double(i)/44100;double y=0;

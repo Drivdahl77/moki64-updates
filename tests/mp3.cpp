@@ -10,7 +10,8 @@ using B=std::vector<uint8_t>;static B load(const char* n){B b;if(FILE* f=fopen(n
 static B* cur;static bool get(void*,uint64_t a,uint8_t* to,unsigned n){if(a+n>cur->size())abort();memcpy(to,cur->data()+a,n);return true;}
 static mp3::Song s;static long checks=0;
 int main(int c,char** v){
- B all;s.get=get;srand(5);
+ // 0.88.1: like in the kernel, where no constructors run: everything begins as zeros
+ memset((void*)&s,0,sizeof s);s.get=get;srand(5);
  for(int i=1;i+1<c;i+=2){
   B f=load(v[i]),want=load(v[i+1]);cur=&f;const char* e=s.open(f.size());if(e||want.empty()){printf("FAILED %s: %s\n",v[i],e?e:"nothing to compare");return 1;}
   B got(s.size());const auto t=std::chrono::steady_clock::now();

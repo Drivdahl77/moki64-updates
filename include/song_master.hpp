@@ -12,7 +12,7 @@ struct Master{
  static uint64_t bytes(const burn::Song& s){return 44+s.out*4;}
  uint64_t all()const{return song->out+mx::Mastering::latency();}
  void begin(burn::Song& s,uint8_t* to,int style,int loud){
-  song=&s;out=to;chain.init();chain.set.on=true;mx::apply_preset(chain.set,style);chain.set.target=uint8_t(loud);target=mx::targets[loud];chain.loud.cd=s.goal==44100;chain.changed=true;
+  song=&s;out=to;chain.init();chain.set.on=true;mx::apply_preset(chain.set,style);chain.set.target=uint8_t(loud);target=mx::targets[loud];chain.loud.cd=s.goal()==44100;chain.changed=true;
   pass=0;writing=done=silent=false;loudness=-1000;rewind();}
  void rewind(){at=0;chain.reset();chain.reset_meters();}
  bool closer(){                                                         // Studio's match_step
@@ -25,7 +25,7 @@ struct Master{
   static constexpr uint8_t h[44]={'R','I','F','F',0,0,0,0,'W','A','V','E','f','m','t',' ',16,0,0,0,1,0,2,0,0,0,0,0,0,0,0,0,4,0,16,0,'d','a','t','a',0,0,0,0};
   for(unsigned i=0;i<44;++i)out[i]=h[i];
   const auto put=[&](unsigned o,uint32_t v){for(unsigned i=0;i<4;++i)out[o+i]=uint8_t(v>>(8*i));};
-  const uint32_t n=uint32_t(song->out*4);put(4,n+36);put(24,song->goal);put(28,song->goal*4);put(40,n);}
+  const uint32_t n=uint32_t(song->out*4);put(4,n+36);put(24,song->goal());put(28,song->goal()*4);put(40,n);}
  // 256 moments. True while there is more.
  bool step(){
   if(done)return false;

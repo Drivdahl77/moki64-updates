@@ -24,9 +24,10 @@ static B wav(unsigned rate,unsigned ch,unsigned bits,bool flt,unsigned frames,do
  return b;}
 static void fresh(Burner&b,bool music){d=disc::Drive{};d.packet=Burner::packet;d.ctx=&b;j.d=&d;j.out=Burner::out;j.files={f_open,f_read,f_close};j.clear();j.music=music;}
 int main(int c,char**v){
+ memset((void*)&j,0,sizeof j);                                            // 0.88.1: like in the kernel, where no constructors run: everything begins as zeros
  // ---- songs of every kind come out as the same tone ----
  for(unsigned rate:{8000u,11025u,22050u,32000u,44100u,48000u,88200u,96000u,192000u})for(int k=0;k<6;++k){
-  const unsigned bits[]={8,16,24,32,32,16},ch[]={2,2,2,2,2,1};const bool fl=k==4;store.clear();store["S"]=wav(rate,ch[k],bits[k],fl,rate*2);static burn::Song s;uint64_t n;f_open("S",n);
+  const unsigned bits[]={8,16,24,32,32,16},ch[]={2,2,2,2,2,1};const bool fl=k==4;store.clear();store["S"]=wav(rate,ch[k],bits[k],fl,rate*2);static burn::Song s;memset((void*)&s,0,sizeof s);uint64_t n;f_open("S",n);
   burn::Files f{f_open,f_read,f_close};const char*e=s.open(f,n);++checks;if(e||s.out!=88200){printf("FAILED song %u %d: %s\n",rate,k,e?e:"length");return 1;}
   B o(88200*4);for(unsigned a=0;a<88200;a+=588*13)s.make(a,a+588*13>88200?88200-a:588*13,&o[a*4]);f_close();
   double worst=0;for(unsigned i=100;i<88000;++i)for(int q=0;q<2;++q){const double want=16383.5*sin(6.283185307179586*440*(q&&ch[k]>1?2:1)*i/44100),got=int16_t(o[i*4+unsigned(q)*2]|o[i*4+unsigned(q)*2+1]<<8);if(fabs(want-got)>worst)worst=fabs(want-got);}

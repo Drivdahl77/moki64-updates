@@ -19,11 +19,12 @@ static B wav(unsigned rate,unsigned n,double level,int kind){
 static burn::Song song;static burn::Files files{nullptr,f_read,nullptr};static album::Master m;static studio::Studio st;
 static int16_t* page(void*){return static_cast<int16_t*>(calloc(1,8192));}static void give(void*,int16_t* p){free(p);}
 int main(){
- long checks=0;srand(4);const auto bad=[&](const char* e,int k){printf("FAILED: %s (%d)\n",e,k);exit(1);};
+ // 0.88.1: like in the kernel, where no constructors run: everything begins as zeros
+ memset((void*)&song,0,sizeof song);memset((void*)&m,0,sizeof m);long checks=0;srand(4);const auto bad=[&](const char* e,int k){printf("FAILED: %s (%d)\n",e,k);exit(1);};
  namespace mx=studio::mfx;
  for(int k=0;k<14;++k){
   const unsigned rate=k&1?48000:44100;const int style=k%7,loud=k<10?3:k%7;const double level=k%3==0?.9:k%3==1?.3:.05;B w=wav(rate,rate*8+123,level,k%2);cur=&w;
-  song.goal=rate==48000?48000:44100;if(const char* e=song.open(files,w.size()))bad(e,k);
+  song.want=rate==48000?48000:44100;if(const char* e=song.open(files,w.size()))bad(e,k);
   B o(album::Master::bytes(song));m.begin(song,o.data(),style,loud);if(k==5||k==11)m.chain.set.dither=false;
   unsigned last=0;while(m.step()){if(m.percent()<last&&m.percent()>100)bad("percent",k);last=m.percent();}
   if(!m.done||o.size()!=w.size())bad("not as long as before",k);
@@ -41,6 +42,6 @@ int main(){
    int worst=0;for(size_t i=0;i<size_t(n)*2;++i){const int d=abs(int(s[i])-int(((const int16_t*)&q[44])[i]));if(d>worst)worst=d;}
    printf(" beside Studio's own: furthest off %d\n",worst);if(worst>4)bad("Studio makes something else",worst);++checks;}
  }
- B w=wav(44100,44100,0,3);cur=&w;song.goal=44100;song.open(files,w.size());B o(album::Master::bytes(song));m.begin(song,o.data(),1,3);while(m.step()){}if(!m.silent||!m.done)bad("silence",0);++checks;
+ B w=wav(44100,44100,0,3);cur=&w;song.want=44100;song.open(files,w.size());B o(album::Master::bytes(song));m.begin(song,o.data(),1,3);while(m.step()){}if(!m.silent||!m.done)bad("silence",0);++checks;
  printf("PASS mastering songs: %ld checks\n",checks);
 }
