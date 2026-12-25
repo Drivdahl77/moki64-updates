@@ -37,14 +37,14 @@ void paint_file_icon(int x,int y,const Item& item){
  }
 }
 
-enum class FileDialog { None, Details, Rename,NewFolder, Copy, Delete, Move, Undelete, DriveNote, Format, Formatting, BurnKind, Burn, Burning, Mp3Making };
+enum class FileDialog { None, Details, Rename,NewFolder, Copy, Delete, Move, Undelete, DriveNote, Format, Formatting, BurnKind, Burn, Burning, Mp3Making, Master, Mastering };
 FileDialog file_dialog=FileDialog::None;
 bool file_menu=false,menu_on_item=false;
 int file_menu_x=0,file_menu_y=0,file_menu_choice=0;
 constexpr int context_width=168,context_row=28;
 // 0.76.0: Copy and Move (cut) put the marked items aside, Paste puts them in the folder on show; Delete asks which way; Undelete lists what can come back
-enum FileAction{FA_OPEN,FA_RENAME,FA_COPY,FA_MOVE,FA_DELETE,FA_COPYPATH,FA_BURN,FA_MP3,FA_PROPERTIES,FA_ITEM_COUNT};
-const char* file_actions[]={"Open","Rename","Copy","Move","Delete","Copy path","Burn to disc...","Make MP3","Properties"};
+enum FileAction{FA_OPEN,FA_RENAME,FA_COPY,FA_MOVE,FA_DELETE,FA_COPYPATH,FA_BURN,FA_MP3,FA_MASTER,FA_PROPERTIES,FA_ITEM_COUNT};
+const char* file_actions[]={"Open","Rename","Copy","Move","Delete","Copy path","Burn to disc...","Make MP3","Master...","Properties"};
 const char* blank_actions[]={"Refresh","Paste","Undelete...","Eject B:","Format B:..."};
 uint64_t fm_marks[4]{};                                         // the items marked in the Files window (bits)
 constexpr unsigned fm_clip_max=64;char fm_clip_path[fm_clip_max][512];unsigned fm_clip_n=0;bool fm_clip_cut=false;
@@ -161,8 +161,9 @@ bool action_enabled(int action){
  if(!menu_on_item)return action==0||(action==1&&fm_clip_n>0&&path[0]!='D')||(action==2&&!drive_b&&!drive_z&&filesystem.mounted&&!filesystem.failed)||((action==3||action==4)&&drive_b&&drive_can_eject());
  if(action==FA_OPEN||action==FA_PROPERTIES||action==FA_COPYPATH)return true;
  if(action==FA_BURN)return optical::wire!=optical::Nothing&&path[0]!='D'&&!burner::busy();
- if(action==FA_MP3&&(burner::busy()||mp3maker::running||selected<0||selected>=int(count)||items[selected].directory||!mp3maker::is_wav(items[selected].name)))return false;
- if(drive_z&&path[0]=='D')return action==FA_COPY||action==FA_MP3;                    // a disc can only be read
+ if(action==FA_MASTER&&(burner::busy()||mp3maker::running||masterer::running||selected<0||selected>=int(count)||items[selected].directory||!burner::is_song(items[selected].name)))return false;
+ if(action==FA_MP3&&(burner::busy()||masterer::running||mp3maker::running||selected<0||selected>=int(count)||items[selected].directory||!mp3maker::is_wav(items[selected].name)))return false;
+ if(drive_z&&path[0]=='D')return action==FA_COPY||action==FA_MP3||action==FA_MASTER;                    // a disc can only be read
  if(drive_z)return z_mounted();   // 0.62.3: on Z: files can be copied, renamed (moved) and deleted
  if(drive_b)return exchange.mounted&&exchange.writable;   // 0.27.0: B: can be changed too
  if(!filesystem.mounted||filesystem.failed)return false;
@@ -367,6 +368,23 @@ void mp3_tick(){                                                   // from the d
  if(file_dialog!=FileDialog::Mp3Making||!windows[1].open){show_dialog("Make MP3","");file_dialog=FileDialog::Mp3Making;}
  if(mp3maker::work())mp3_text();else mp3_over();
 }
+// 0.88.0: Master..., for the selected songs: one style and one loudness for all of them
+void master_choice(){char t[600];masterer::choice(t,sizeof t);show_dialog("Master",t);file_dialog=FileDialog::Master;auto& w=windows[1];if(!w.max){w.h=236;fit(w);}dirty=true;}                 // always as high, so that the buttons stay under the pointer
+void master_ask(){
+ fm_collect();masterer::clear();for(unsigned i=0;i<fm_pick_n;++i)if(!fm_pick[i].dir)masterer::add(fm_pick[i].path);
+ if(!masterer::jobs){show_dialog("Master","Select one or more songs first.");file_dialog=FileDialog::Details;return;}
+ master_choice();
+}
+void master_text(){using namespace masterer;char t[700]="";number_line(t,sizeof t,"Song ",now<jobs?now+1:jobs," of ");number_line(t,sizeof t,"",jobs,":\n");
+ if(now<jobs)append(t,sizeof t,mp3maker::leaf(job[now].path));number_line(t,sizeof t,"\n",percent(),open&&master.writing?"% done. Making the new song...":"% done. Listening to how loud it is...");if(!jfs::same(t,message)){copystr(message,t,sizeof message);dirty=true;}}
+void master_go(){masterer::start();show_dialog("Master","");file_dialog=FileDialog::Mastering;master_text();}
+void master_over(){char t[1200];masterer::result(t,sizeof t);refresh();show_dialog("Master",t);file_dialog=FileDialog::Details;dirty=true;}
+void master_stop(){masterer::stop();master_over();}
+void master_tick(){                                                // from the desktop loop
+ if(!masterer::running)return;
+ if(file_dialog!=FileDialog::Mastering||!windows[1].open){show_dialog("Master","");file_dialog=FileDialog::Mastering;}
+ if(masterer::work())master_text();else master_over();
+}
 void fm_result(const char* title,unsigned done,unsigned all,const char* what,const char* name,const char* why){
  char body[900]="";number_line(body,sizeof body,"",done," of ");number_line(body,sizeof body,"",all,"");append(body,sizeof body,what);
  append(body,sizeof body,"\nThe first problem was with:\n");append(body,sizeof body,name);append(body,sizeof body,"\n");append(body,sizeof body,why?why:"It could not be done.");
@@ -495,6 +513,7 @@ void choose_file_action(int action){
  if(action==FA_DELETE){fm_delete_ask();return;}
  if(action==FA_BURN){burn_ask();return;}
  if(action==FA_MP3){mp3_ask();return;}
+ if(action==FA_MASTER){master_ask();return;}
  item_path(operation_source,sizeof operation_source,item.name);
  operation_directory=item.directory;
  operation_length=0;
@@ -544,7 +563,8 @@ void paint_file_dialog(Window& w){
  }
  if(file_dialog==FileDialog::Delete&&fm_can_keep()){button(w.x+w.w-280,buttons,76,"Cancel");button(w.x+w.w-194,buttons,96,"Forever");button(w.x+w.w-88,buttons,76,"Delete");return;}
  if(file_dialog==FileDialog::Formatting||file_dialog==FileDialog::Burning)return;
- if(file_dialog==FileDialog::Mp3Making){button(w.x+w.w-94,buttons,84,"Stop");return;}
+ if(file_dialog==FileDialog::Master){button(w.x+w.w-392,buttons,84,"Cancel");button(w.x+w.w-298,buttons,84,"Style");button(w.x+w.w-204,buttons,100,"Loudness");button(w.x+w.w-94,buttons,84,"Start");return;}
+ if(file_dialog==FileDialog::Mp3Making||file_dialog==FileDialog::Mastering){button(w.x+w.w-94,buttons,84,"Stop");return;}
  if(file_dialog==FileDialog::BurnKind){button(w.x+w.w-316,buttons,84,"Cancel");button(w.x+w.w-222,buttons,108,"File disc");button(w.x+w.w-104,buttons,94,"Music CD");return;}
  if(file_dialog==FileDialog::Burn){button(w.x+w.w-292,buttons,84,"Cancel");if(!burner::job.erase_first&&!burner::job.practice)button(w.x+w.w-198,buttons,94,"Practice");button(w.x+w.w-94,buttons,84,"Burn");return;}
  if(file_dialog==FileDialog::DriveNote){button(w.x+w.w-196,buttons,102,"Format...");button(w.x+w.w-84,buttons,72,"Close");return;}
@@ -559,6 +579,13 @@ void file_dialog_click(){
  auto& w=windows[1];
  int y=w.y+w.h-38;
  if(file_dialog==FileDialog::Formatting||file_dialog==FileDialog::Burning)return;                      // it is over when it is over
+ if(file_dialog==FileDialog::Mastering){if(hit(w.x+w.w-36,w.y,36,30)||hit(w.x+w.w-94,y,84,30))master_stop();return;}
+ if(file_dialog==FileDialog::Master){using namespace masterer;
+  if(hit(w.x+w.w-36,w.y,36,30)||hit(w.x+w.w-392,y,84,30))close_file_dialog();
+  else if(hit(w.x+w.w-298,y,84,30)){style=(style+1)%studio::mfx::preset_count;master_choice();}
+  else if(hit(w.x+w.w-204,y,100,30)){loud=(loud+1)%7;master_choice();}
+  else if(hit(w.x+w.w-94,y,84,30))master_go();
+  return;}
  if(file_dialog==FileDialog::Mp3Making){if(hit(w.x+w.w-36,w.y,36,30)||hit(w.x+w.w-94,y,84,30))mp3_stop();return;}
  if(hit(w.x+w.w-36,w.y,36,30)){if(file_dialog==FileDialog::Burn)burn_quit();close_file_dialog();return;}   // the title bar's close button
  if(file_dialog==FileDialog::Undelete){
@@ -576,6 +603,8 @@ void file_dialog_click(){
 }
 void file_dialog_key(char c){
  if(file_dialog==FileDialog::Mp3Making){if(c==27)mp3_stop();return;}
+ if(file_dialog==FileDialog::Mastering){if(c==27)master_stop();return;}
+ if(file_dialog==FileDialog::Master&&c=='\n')return;
  if(file_dialog==FileDialog::Formatting||file_dialog==FileDialog::Burning)return;
  if(c==27){if(file_dialog==FileDialog::Burn)burn_quit();close_file_dialog();return;}
  // Delete requires the labeled button or Y; Return never confirms removal.

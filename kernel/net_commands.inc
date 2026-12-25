@@ -9,7 +9,7 @@ const PciDevice* nic_pci=nullptr;
 const char* net_problem="NO SUPPORTED NETWORK CARD WAS FOUND.";
 void pci_scan();
 unsigned kbd_leds_try(uint8_t mask,unsigned* seen);void cmd_smb(int,char**);void cmd_ssh(int,char**);void cmd_dell();void cmd_lag(bool);void cmd_backup(int,char**);void cmd_hda(int);void cmd_hda_tone(bool,int);void cmd_play(const char*,int);void cmd_usb();void wifi_start(bool);void wifi_drop();void wifi_autostart();bool wifi_store_save(const uint8_t*,unsigned);unsigned wifi_store_load(uint8_t*,unsigned);void wifi_forget();void cmd_aic(unsigned);void cmd_bt(unsigned);void usb_switch();void cmd_touchpad();void touchpad_status();void cmd_nicinfo();void cmd_wifi(int mode);void cmd_disks();void cmd_diskinfo();void cmd_partitions();
-namespace mp3maker{void command(int,char**);}
+namespace mp3maker{void command(int,char**);}namespace masterer{void command(int,char**);}
 const char wifi_key_file[]="/WIFI.KEY";
 bool wifi_store_save(const uint8_t* b,unsigned n){
  if(!filesystem.mounted)return false;
@@ -604,6 +604,7 @@ bool net_command(int argc,char** a){
   if(bad)say("USE HDA, HDA TONE, HDA TONE HP, HDA TONE L OR HDA TONE R (L = LEFT EAR ONLY, R = RIGHT). USE HDA 1 FOR THE FIRST CONTROLLER, HDA 2 FOR THE SECOND.\n");
   else if(argc>=2&&jfs::same(a[1],"TONE"))cmd_hda_tone(hp,side);else cmd_hda(argc==2?a[1][0]-'0':0);
   return true;}
+ if(jfs::same(c,"MASTER")){masterer::command(argc,a);return true;}
  if(jfs::same(c,"MP3")){mp3maker::command(argc,a);return true;}
  if(jfs::same(c,"PLAY")){if(argc<2||argc>3||(argc==3&&!jfs::same(a[2],"HP")&&!jfs::same(a[2],"SPEAKER")))say("USE PLAY FILE.WAV, OR PLAY FILE.WAV HP OR SPEAKER. EXAMPLE: PLAY Z:\\MUSIC\\SONG.WAV\n");else cmd_play(a[1],argc==3?(jfs::same(a[2],"HP")?2:1):0);return true;}
  if(jfs::same(c,"DISKINFO")){if(argc!=1)say("USE DISKINFO.\n");else cmd_diskinfo();return true;}

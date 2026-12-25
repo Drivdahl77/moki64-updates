@@ -259,7 +259,7 @@ void disc_tick(){                                                    // 0.84.2: 
  if(news&4){news&=~4u;show_dialog("Disc",optical::note);dirty=true;}
 }
 void drive_tick(){
- format_tick();burn_tick();mp3_tick();disc_tick();
+ format_tick();burn_tick();mp3_tick();master_tick();disc_tick();
  if(!drive_news)return;
  if(drive_news&2){                                                  // gone: Files does not stay in it
   drive_news&=~2u;cancel_address();if(file_menu)file_menu=false;

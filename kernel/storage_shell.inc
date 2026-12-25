@@ -125,6 +125,7 @@ const HelpItem help_items[]={
  {"DISKINFO","Ask drives who they are","DISKINFO"},
  {"PARTITIONS","Show drive partitions","PARTITIONS"},
  {"HDA","Look at the sound chip","HDA"},
+ {"MASTER","Master songs, all equally loud","MASTER FOLDER"},
  {"MP3","Make an MP3 of a WAV song","MP3 SONG.WAV"},
  {"PLAY","Play a song (WAV or MP3)","PLAY Z:\\MUSIC\\SONG.WAV"}
 };

@@ -272,6 +272,10 @@ struct Loudness{
  static constexpr int bins=800;                 // -70.0 .. +9.9 LUFS
  static constexpr Bq k1{412081942,-722546694,321691121,-453832898,196623811,true};   // the "head" shelf
  static constexpr Bq k2{268435456,-536870912,268435456,-534199296,265770496,true};    // the high-pass
+ // 0.88.0: the same two at 44100 a second, for mastering a CD's songs as they are (Studio itself always works at 48000)
+ static constexpr Bq c1{410932064,-711617024,313822276,-446584019,191285879,true};
+ static constexpr Bq c2{268435456,-536870912,268435456,-533963668,265536094,true};
+ bool cd;
  BqState s[2][2];
  int64_t acc;int n;
  int64_t piece[30];int pieces,head;             // the last 30 pieces of 100 ms
@@ -287,7 +291,8 @@ struct Loudness{
   return int32_t((l*30103/65536-6910+(l>=0?500:-500))/1000);
  }
  void add(int32_t l,int32_t r){
-  const int64_t a=run(k2,s[0][1],run(k1,s[0][0],l)),b=run(k2,s[1][1],run(k1,s[1][0],r));
+  const Bq &q1=cd?c1:k1,&q2=cd?c2:k2;const int sub=cd?4410:Loudness::sub;
+  const int64_t a=run(q2,s[0][1],run(q1,s[0][0],l)),b=run(q2,s[1][1],run(q1,s[1][0],r));
   acc+=(a*a+b*b)>>16;
   if(++n<sub)return;
   piece[head]=acc;head=(head+1)%30;if(pieces<30)++pieces;acc=0;n=0;
@@ -333,7 +338,8 @@ struct Mastering{
  uint32_t seed;
  // meters (the screen takes the largest since it last looked); log2 Q16 and Q8 samples
  int32_t gr_show[comp_bands],lim_show;int32_t peak_in,peak_out,peak_hold;
- Loudness loud;
+ Loudness loud;                                 // loud.cd: 44100 a second instead of 48000 (0.88.0)
+ int64_t hz(int f)const{return loud.cd?(int64_t(f)*480+220)/441:f;}
  void init(){set.defaults();changed=true;seed=0x2545f491;reset();reset_meters();}
 
  // From the settings to filter coefficients and gains.
@@ -341,35 +347,35 @@ struct Mastering{
   const Settings& s=set;
   in_gain=db_lin56(value(P_INPUT,s.v[P_INPUT]))>>26;
   const int lc=value(P_LOWCUT,s.v[P_LOWCUT]);
-  cut=lc?design(HIGHPASS,lc,butterworth):Bq{};
+  cut=lc?design(HIGHPASS,hz(lc),butterworth):Bq{};
   for(int b=0;b<band_count;++b){
    const int f=value(eq_param(b,0),s.v[eq_param(b,0)]),g=value(eq_param(b,1),s.v[eq_param(b,1)]),q=value(eq_param(b,2),s.v[eq_param(b,2)]);
-   eq[b]=design(b==0?LOWSHELF:b==4?HIGHSHELF:PEAK,f,q,g);
+   eq[b]=design(b==0?LOWSHELF:b==4?HIGHSHELF:PEAK,hz(f),q,g);
   }
   int f1=value(P_XLOW,s.v[P_XLOW]),f2=value(P_XHIGH,s.v[P_XHIGH]);
   if(f2<f1*2)f2=f1*2;                           // the mid band is at least an octave wide
-  xlo_lp=design(LOWPASS,f1,butterworth);xlo_hp=design(HIGHPASS,f1,butterworth);
-  xhi_lp=design(LOWPASS,f2,butterworth);xhi_hp=design(HIGHPASS,f2,butterworth);xhi_ap=design(ALLPASS,f2,butterworth);
+  xlo_lp=design(LOWPASS,hz(f1),butterworth);xlo_hp=design(HIGHPASS,hz(f1),butterworth);
+  xhi_lp=design(LOWPASS,hz(f2),butterworth);xhi_hp=design(HIGHPASS,hz(f2),butterworth);xhi_ap=design(ALLPASS,hz(f2),butterworth);
   knee=db_to_l2(60);
   for(int b=0;b<comp_bands;++b){
    thr[b]=db_to_l2(value(comp_param(b,0),s.v[comp_param(b,0)]))+23*65536;   // relative to full scale (2^23)
    const int ratio=value(comp_param(b,1),s.v[comp_param(b,1)]);
    slope[b]=int32_t(65536-int64_t(65536)*10/ratio);                          // 1 - 1/ratio
-   att[b]=smooth(value(comp_param(b,2),s.v[comp_param(b,2)]),10);
-   rel[b]=smooth(value(comp_param(b,3),s.v[comp_param(b,3)]),1);
+   att[b]=smooth(value(comp_param(b,2),s.v[comp_param(b,2)]),10,loud.cd);
+   rel[b]=smooth(value(comp_param(b,3),s.v[comp_param(b,3)]),1,loud.cd);
    makeup[b]=db_to_l2(value(comp_param(b,4),s.v[comp_param(b,4)]));
   }
   width=value(P_WIDTH,s.v[P_WIDTH]);
   drive=db_lin56(value(P_LGAIN,s.v[P_LGAIN]))>>26;
   const int c=value(P_CEIL,s.v[P_CEIL]);
   ceil_l2=db_to_l2(c)+23*65536;ceil_lin=int32_t((db_lin56(c)>>33)*(full-1)>>23);
-  lrel=smooth(value(P_LREL,s.v[P_LREL]),1);
+  lrel=smooth(value(P_LREL,s.v[P_LREL]),1,loud.cd);
   changed=false;
  }
  // A one-pole smoothing coefficient (2.30) for a time constant: time is in ms * per.
- static int64_t smooth(int time,int per){
+ static int64_t smooth(int time,int per,bool cd=false){
   if(time<1)time=1;
-  const int64_t x=one56/(int64_t(time)*48)*per;               // 1/(t fs), Q56
+  const int64_t x=cd?one56*10/(int64_t(time)*441)*per:one56/(int64_t(time)*48)*per;               // 1/(t fs), Q56
   int64_t c=(one56-exp56(-x))>>26;if(c<1)c=1;return c;         // 1 - e^-x, 2.30
  }
  void reset(){

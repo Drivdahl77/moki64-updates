@@ -1,3 +1,7 @@
+## 0.88.0 - AlbumDay
+
+Mastering several songs at once. In Files select the songs (.wav or .mp3), right-click and choose Master: pick a style (the seven of Moki Studio's Mastering page) and a loudness once, press Start, and every song gets the same treatment and comes out equally loud. The new songs are called NAME master.wav and stand beside the old ones, which are not changed. A song of 44,100 or 48,000 a second stays so. In the Console: MASTER FOLDER or MASTER SONG.WAV, and a number for the style.
+
 ## 0.87.0 - Shrinker
 
 MOKI makes MP3s. In Files select .wav songs, right-click and choose Make MP3: the MP3 appears beside the song, about a fifth of the size (256,000 bits a second), and the song stays. Songs on a disc, also the tracks of a music CD, go to your MUSIC folder. Nothing is written over. Stop ends it. In the Console: MP3 SONG.WAV or MP3 FOLDER. Messages say "select" instead of "mark".

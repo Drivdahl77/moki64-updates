@@ -44,6 +44,7 @@ extern "C" {
 #include "calc.hpp"
 #include "ruth.hpp"
 #include "../apps/studio/studio.hpp"   // 0.29.0: Moki Studio (engine, AC'97 driver, icon)
+#include "song_master.hpp"
 #ifndef JOE_TEST
 #define JOE_TEST 0
 #endif
@@ -434,6 +435,7 @@ void console_size(unsigned& c,unsigned& r){if(wc_capture){gui::wc_size(c,r);retu
 #include "optical.inc"
 #include "burner.inc"
 #include "mp3maker.inc"
+#include "masterer.inc"
 #define MOKI_USERLAND 1
 #include "userland.inc"
 #include "timer.inc"
