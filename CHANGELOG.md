@@ -1,3 +1,7 @@
+## 0.89.1 - HighNotes
+
+Songs of 48000 a second (and 88200, 96000 and others) keep all their treble when they are changed to another rate: on a music CD, as an MP3, and when mastering songs that are neither 44100 nor 48000. Before, the treble was dulled (a fifth weaker at 16000 Hz) and a little noise came with it. Songs of 44100 a second were always right and come out exactly as before.
+
 ## 0.89.0 - MovingTruck
 
 Copying shows how far it is: a box with a bar, the percentage, the MB, the time left and Cancel, and the pointer keeps moving. Until now Paste stood still until everything was done. A copy from one folder on the Dell to another is made by the Dell itself, so the songs no longer cross the network twice; if the Dell cannot do that, it goes over the network like before. A new name on the Dell is only a new name: before, the whole file was fetched, sent back and the old one deleted. Moving inside one drive is also only a new name, for folders too (on C: a folder could not be moved into another folder). Nothing is ever written over; when a copy is stopped or fails, the half file is taken away again, and a move deletes the original only after its copy is complete. In the Console REN, MOVE and COPY work between places on Z:.

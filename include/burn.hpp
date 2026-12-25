@@ -31,7 +31,7 @@ struct Song{
  uint8_t buf[24576];uint64_t buf_at=0;unsigned buf_n=0;bool bad=false;const Files* f=nullptr;
  static uint32_t l32(const uint8_t*p){return disc::Drive::le32(p);}static unsigned l16(const uint8_t*p){return p[0]|(unsigned(p[1])<<8);}
  const char* open(const Files& from,uint64_t size){
-  f=&from;buf_n=0;bad=false;rate=0;uint8_t h[48];
+  f=&from;buf_n=0;ready_n=0;bad=false;rate=0;uint8_t h[48];
   if(size<44||!f->read(0,h,12)||h[0]!='R'||h[1]!='I'||h[2]!='F'||h[3]!='F'||h[8]!='W'||h[9]!='A'||h[10]!='V'||h[11]!='E')return "is not a .wav song";
   uint64_t at=12;
   for(unsigned guard=0;guard<64&&at+8<=size;++guard){
@@ -78,12 +78,15 @@ struct Song{
  // Another number of moments a second (0.89.1; before, a curve through four points, which dulled the treble): each moment is worked out from the 64 around it
  // (more when the file is much finer than a CD). Up to 20000 Hz nothing changes, and what a CD cannot hold is taken out instead of folding back as noise.
  static constexpr int side=Curve::side,fineness=Curve::fineness;                             // so many moments to each side; the curve is known at so many places between two
+ int32_t ready[2][1024];int64_t ready_at=0;unsigned ready_n=0;          // the moments around the last place, unpacked: each is needed 64 times or more
  void change(uint64_t pos,int& l,int& r){                              // pos: the place in the file, in parts of 1/goal()
   const int32_t* c=curve.at;const unsigned g=goal(),most=rate>g?rate:g;const int64_t i=int64_t(pos/g);const int reach=int((uint64_t(side)*most+g-1)/g);
   const int64_t step=int64_t((uint64_t(g)<<36)/most);int64_t d=-int64_t(((pos%g)<<36)/most)-step*(reach-1),sl=0,sr=0;                // how far away, in 1/2^36 of one
-  for(int64_t j=i-reach+1;j<=i+reach;++j,d+=step){
+  const int64_t first=i-reach+1;if(!ready_n||first<ready_at||i+reach>=ready_at+int64_t(ready_n)){ready_at=first;ready_n=1024;for(unsigned k=0;k<1024;++k){int a,b;at(first+k,a,b,true);ready[0][k]=a;ready[1][k]=b;}}
+  const int32_t *a=ready[0]+(first-ready_at),*b=ready[1]+(first-ready_at);
+  for(int j=0;j<2*reach;++j,d+=step){
    const uint64_t x=uint64_t(d<0?-d:d);const unsigned k=unsigned(x>>28);if(k>=unsigned(side*fineness))continue;
-   const int64_t h=c[k]+((int64_t(c[k+1]-c[k])*int64_t(x>>12&65535))>>16);int a,b;at(j,a,b,true);sl+=a*h;sr+=b*h;}
+   const int64_t h=c[k]+((int64_t(c[k+1]-c[k])*int64_t(x>>12&65535))>>16);sl+=a[j]*h;sr+=b[j]*h;}
   const auto end=[&](int64_t v){v=(v+(1<<23))>>24;if(rate>g)v=v*int64_t(g)/int64_t(rate);return clamp(fine?v:(v+128)>>8);};
   l=end(sl);r=end(sr);}
  int clamp(int64_t v)const{if(fine)return v>fine_most?fine_most:v<-fine_most?-fine_most:int(v);return v>32767?32767:v<-32768?-32768:int(v);}

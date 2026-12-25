@@ -1,4 +1,4 @@
-MOKI NAVIGATOR 1.1 FOR WINDOWS
+MOKI NAVIGATOR 1.1.1 FOR WINDOWS
 ==============================
 For Windows 10 and 11 (64-bit). One file, nothing to install.
 

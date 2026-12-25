@@ -30,7 +30,7 @@
 #include "mp3.hpp"
 #include "mp3_make.hpp"
 #include "song_master.hpp"
-#define NAV_VERSION L"1.1"
+#define NAV_VERSION L"1.1.1"
 
 // ---- text and lists ----------------------------------------------------------------------------------------------
 [[noreturn]] static void no_memory(){MessageBoxW(nullptr,L"There is not enough free memory.",L"Moki Navigator",MB_ICONERROR);ExitProcess(1);}
@@ -435,6 +435,11 @@ static void burn_box(const Ws& t){open_dlg(D_BURN,L"Burn to disc",t);}
 static void burn_start(bool music){collect();if(!picks.n)return;burn_music=music;burn_from.clear();for(auto& p:picks)burn_from.more()=p;burn_name=picks.n==1&&is_dir(picks[0])?Ws(leaf(picks[0].c())):Ws(L"MOKI");start(new_work(BURN_LOOK));}
 static void burn_kind(){Ws t(L"What kind of disc?\nA music CD plays in a car or a stereo. A file disc keeps the songs as files, for a computer.");if(disc_count()>1)t.add(L"\nDisc drive: ").add(&burn_drive,1).add(L":");open_dlg(D_BURNKIND,L"Burn to disc",t);}
 static void burn_ask(){
+ if(drive_kind(path)==DRIVE_CDROM){note(L"Burn to disc",L"These are on a disc themselves. Copy them to a folder on this computer first, then burn them from there.");return;}
+ if(!disc_count()){                                                       // 1.1.1: say why, instead of a gray line in the menu
+  wchar_t t[300];if(QueryDosDeviceW(L"CdRom0",t,300))note(L"Burn to disc",L"This computer has a disc drive, but Windows gave it no drive letter.\nPress the Windows key and X, choose Disk Management, right-click CD-ROM 0, choose Change Drive Letter and Paths, and add a letter. Then try again.");
+  else note(L"Burn to disc",L"Windows does not see a disc drive on this computer.\nIf the burner plugs into USB, unplug it, plug it in again, and wait half a minute. Some burners need two USB plugs, or a plug on the computer itself and not on a hub.\nIf it shows up in Windows Explorer under This PC, it works here too.");
+  return;}
  collect();if(!picks.n)return;if(!disc_count()){note(L"Burn to disc",L"This computer has no disc drive that Windows can see. If it is a USB drive, plug it in and try again.");return;}
  if(burn_drive<L'A'||drive_kind(Ws().add(&burn_drive,1).add(L":\\"))!=DRIVE_CDROM)burn_drive=next_disc(L'Z');
  bool songs=true;for(auto& e:items)if(e.marked&&(e.dir||!is_song(e.name.c())))songs=false;if(songs||disc_count()>1)burn_kind();else burn_start(false);}
@@ -582,7 +587,7 @@ static void menu(int x,int y){
  if(i>=0){if(!items[size_t(i)].marked)select(i);else selected=i;}else select(-1);redraw();UpdateWindow(window);
  const HMENU m=CreatePopupMenu();unsigned wavs=0,all=0;for(auto& e:items)if(e.marked&&!e.dir){wavs+=is_wav(e.name.c());all+=is_song(e.name.c());}
  const auto add=[&](int id,const wchar_t* s,bool on=true){AppendMenuW(m,MF_STRING|(on?0u:unsigned(MF_GRAYED)),UINT_PTR(id),s);};const auto line=[&]{AppendMenuW(m,MF_SEPARATOR,0,nullptr);};
- if(i>=0){add(M_OPEN,L"Open");add(M_RENAME,L"Rename\tF2");add(M_COPY,L"Copy\tCtrl+C");add(M_CUT,L"Move\tCtrl+X");add(M_DELETE,L"Delete\tDel");add(M_PATH,L"Copy path");line();add(M_MP3,L"Make MP3",wavs);add(M_MASTER,L"Master...",all);add(M_BURN,L"Burn to disc...",disc_count()>0&&drive_kind(path)!=DRIVE_CDROM);line();add(M_PROP,L"Properties");}
+ if(i>=0){add(M_OPEN,L"Open");add(M_RENAME,L"Rename\tF2");add(M_COPY,L"Copy\tCtrl+C");add(M_CUT,L"Move\tCtrl+X");add(M_DELETE,L"Delete\tDel");add(M_PATH,L"Copy path");line();add(M_MP3,L"Make MP3",wavs);add(M_MASTER,L"Master...",all);add(M_BURN,L"Burn to disc...");line();add(M_PROP,L"Properties");}
  else{add(M_PASTE,L"Paste\tCtrl+V",clip_n);add(M_FOLDER,L"New Folder...");add(M_REFRESH,L"Refresh\tF5");line();add(M_PROP,L"Properties");add(M_ABOUT,L"About Moki Navigator");}
  POINT p={x,y};ClientToScreen(window,&p);const int c=TrackPopupMenu(m,TPM_RETURNCMD|TPM_RIGHTBUTTON,p.x,p.y,0,window,nullptr);DestroyMenu(m);
  switch(c){case M_OPEN:open_selected();break;case M_RENAME:rename_box();break;case M_COPY:clip(false);break;case M_CUT:clip(true);break;case M_DELETE:delete_box();break;
