@@ -1,3 +1,7 @@
+## 0.85.0 - CampfireCD
+
+MOKI burns CDs. In Files mark songs, files or folders, right-click and choose Burn to disc. Songs (.wav) can become a music CD for the car or the stereo; anything can go on a disc with files. Practice goes through the whole burn without writing. Afterwards MOKI reads the disc back and says whether it is right. Used rewritable discs (CD-RW) are erased first, after a warning; Return never starts a burn. In the Console: BURN MUSIC FOLDER, BURN FILES FOLDER, BURN PRACTICE ..., BURN ERASE. Only CDs, not DVDs yet. Messages break their lines between words.
+
 ## 0.84.2 - Jukebox
 
 The Player plays songs straight from a thumb drive: it has a fourth tab, Thumb Drive, and a song on B: opened in Files plays too. So does PLAY B:\SONG.WAV. When the drive is ejected or pulled out the song stops. Discs: the disc drive is drive D:. A disc with files opens in Files, a music CD opens in the Player's new Disc tab with every track as a song (tracks can be copied to C: or B: like files). Right-click D: and choose Eject, or type EJECT D:. DIR, TYPE, COPY and PLAY work on D: in the Console. Discs are only read, never written. A movie DVD shows its files; MOKI does not play movies.

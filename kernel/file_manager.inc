@@ -319,7 +319,7 @@ void fm_collect(){
 }
 // 0.85.0: Burn to disc. The marked things become a music CD (when all are .wav songs, and that is wanted) or a disc with files.
 void burn_say(const char* text,FileDialog kind){show_dialog("Burn to disc",text);file_dialog=kind;auto& w=windows[1];if(!w.max){w.h+=70;fit(w);}dirty=true;}
-void burn_quit(){optical::forget_disc(false);}
+void burn_quit(){burner::let_go();}
 void burn_prepare(bool music){
  if(!burner::take()){show_dialog("Burn to disc","The disc drive is busy.");return;}
  auto& j=burner::job;j.music=music;bool ok=true;

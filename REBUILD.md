@@ -85,6 +85,7 @@ from the 0.66.90 source and rebuilds what is missing, then goes further.
 - [x] 0.84.2: Player plays from B: (src_read_b in kernel/hda.inc, tests/song_b.cpp). NOT tried: hearing it (Bochs has no sound chip).
 - [x] 0.84.2: formatting thumb drives (include/fat32_format.hpp, tests/fat32_format.cpp: 50 MB to 500 GB; format_* in kernel/drives.inc and kernel/file_manager.inc). NOT tried on a real drive.
 - [x] 0.84.2: discs as drive D: (include/disc.hpp: ISO 9660, Joliet, Rock Ridge, music tracks as .wav; kernel/optical.inc: AHCI and IDE, coming and going, Console; hooks(path) in
+- [x] 0.85.0: burning CDs (include/burn.hpp: songs, ISO 9660 + Joliet, the steps of a burn; kernel/burner.inc; packet_out in kernel/optical.inc, SATA only; burn_* in kernel/file_manager.inc; tests/burn.cpp, pretend_burner.hpp, iso_judge.py). NOT tried: a real burner. DVDs are refused.
       kernel/zhooks.inc sends D: and Z: each to their own calls). Tested: tests/disc.cpp, tests/optical.cpp (strict pretend SATA port), Bochs with a disc on IDE (CD=file in run-usb.sh).
       NOT tried: Joe's real drive (SATA port 1), a real music CD, a pressed DVD. Not supported: discs that only have UDF. Movies: would need a video player; no breaking of copy protection.
 - [ ] Ideas: FAT16 and exFAT drives.

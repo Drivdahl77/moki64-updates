@@ -40,5 +40,8 @@ for m in 50 256 1024 15000 60000; do rm -f build/ff.img; truncate -s ${m}M build
 # 0.84.2: discs, and the disc drive on a SATA port
 for k in plain joliet ridge; do python3 tools/mkiso.py build/$k.iso $k; done; python3 tools/mkiso.py build/movie.iso joliet movie
 g++ -std=c++20 -O1 -g -fsanitize=address,undefined -Wall -Wextra -Wno-misleading-indentation -Iinclude -Itests tests/disc.cpp -o build/disc && ./build/disc build/plain.iso build/joliet.iso build/ridge.iso build/movie.iso
+# 0.85.0: burning, in a strict pretend burner; the disc is then read by a judge that knows nothing of MOKI
+g++ -std=c++20 -O1 -g -fsanitize=address,undefined -Wall -Wextra -Wno-misleading-indentation -Iinclude -Itests tests/burn.cpp -o build/burn && ASAN_OPTIONS=detect_leaks=0 ./build/burn build/burnt.iso build/burnsrc
+python3 tests/iso_judge.py build/burnt.iso build/burnsrc
 bash tools/optical_part.sh > build/optical_part.inc
 g++ -std=c++20 -O1 -g -fsanitize=address,undefined -Wno-misleading-indentation -Iinclude -Itests tests/optical.cpp -o build/optical && ASAN_OPTIONS=detect_leaks=0 ./build/optical build/joliet.iso

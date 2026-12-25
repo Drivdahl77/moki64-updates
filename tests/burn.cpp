@@ -1,4 +1,4 @@
-// Host test of include/burn.hpp (0.85.0): burns pretend discs in a strict pretend burner and reads them back.   burn OUT.iso
+// Host test of include/burn.hpp (0.85.0): burns pretend discs in a strict pretend burner and reads them back.   burn OUT.iso SOURCES
 #include "burn.hpp"
 #include "pretend_burner.hpp"
 #include <cstdio>
@@ -72,7 +72,7 @@ int main(int c,char**v){
   CHECK(!j.tree.layout());j.begin();run();CHECK(j.state==burn::State::Done&&j.checked&&!b.rules&&!b.locked&&b.t.size()==1&&b.status==2);
   CHECK(d.joliet&&d.files&&!strcmp(d.label,"JOES FILES")&&!d.songs);
   for(auto&[disk,src]:want){disc::Entry e;CHECK(d.resolve(disk.c_str(),e)&&e.size==store[src].size());B x(size_t(e.size)+1);CHECK(d.read(e,0,x.data(),unsigned(e.size)));x.pop_back();CHECK(x==store[src]);}
-  if(k==2&&c>1){FILE*f=fopen(v[1],"wb");fwrite(b.t[0].d.data(),1,b.t[0].d.size(),f);fclose(f);(void)!system("rm -rf /tmp/moki/burnsrc");for(auto&[disk,src]:want){std::string p="/tmp/moki/burnsrc/"+disk.substr(3);for(auto&ch:p)if(ch=='\\')ch='/';(void)!system(("mkdir -p \"$(dirname \""+p+"\")\"").c_str());FILE*g=fopen(p.c_str(),"wb");if(!store[src].empty())fwrite(store[src].data(),1,store[src].size(),g);fclose(g);}}
+  if(k==2&&c>2){const std::string to=v[2];FILE*f=fopen(v[1],"wb");fwrite(b.t[0].d.data(),1,b.t[0].d.size(),f);fclose(f);(void)!system(("rm -rf \""+to+"\"").c_str());for(auto&[disk,src]:want){std::string p=to+"/"+disk.substr(3);for(auto&ch:p)if(ch=='\\')ch='/';(void)!system(("mkdir -p \"$(dirname \""+p+"\")\"").c_str());FILE*g=fopen(p.c_str(),"wb");if(!store[src].empty())fwrite(store[src].data(),1,store[src].size(),g);fclose(g);}}
   if(k==3){for(auto&x:b.t[0].d)(void)x;b.t[0].d[size_t(j.tree.item[2].lba)*2048+5]^=1;j.state=burn::State::Look;d.buf_n=0;run();CHECK(j.state==burn::State::Failed&&strstr(j.error,"not right"));}
  }
  {store.clear();Burner b;fresh(b,false);store["C:\\x"]=B(300000,5);burn::copy(j.tree.root[0],"C:\\x",512);j.tree.roots=1;j.tree.add(0,"x",false,300000,0);CHECK(!j.tree.layout());broken_at=200000;j.begin();run();broken_at=-1;CHECK(j.state==burn::State::Failed&&strstr(j.error,"spoiled"));}

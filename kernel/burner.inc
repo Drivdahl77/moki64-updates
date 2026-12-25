@@ -1,7 +1,7 @@
 // Writing CDs in MOKI (0.85.0): include/burn.hpp knows how; this file gives it the disc drive (kernel/optical.inc), the files, and the Console's BURN.
 // The buttons are in kernel/file_manager.inc (burn_ask and friends). Included by main.cpp after optical.inc.
 namespace burner{
-burn::Job job;hdax::Src from;bool from_open=false;
+burn::Media in_drive;burn::Job job;hdax::Src from;bool from_open=false;
 bool f_open(const char* p,uint64_t& n){
  if(from_open||is_d_path(p))return false;
  const bool q=hdax::quiet;hdax::quiet=true;hdax::msg_len=0;from=hdax::Src{};from_open=hdax::src_open(p,from);hdax::quiet=q;n=from.size;return from_open;}
@@ -11,7 +11,7 @@ bool busy(){return job.busy();}
 // Before anything else: the drive is ours, and D: is closed for the time being.
 bool take(){
  if(optical::wire==optical::Nothing||job.busy())return false;
- optical::gone();optical::news=2;optical::forget_disc(true);job.d=&optical::drive;job.out=&optical::packet_out;job.files={f_open,f_read,f_close};job.clear();return true;}
+ optical::gone();optical::news=2;optical::forget_disc(true);in_drive=burn::Media{};job.d=&optical::drive;job.out=&optical::packet_out;job.files={f_open,f_read,f_close};job.clear();return true;}
 char trouble[400]={};
 void say_trouble(const char* a,const char* b=""){unsigned n=0;const char* const both[2]={a,b};for(const char* s:both)for(;*s&&n+1<sizeof trouble;++s)trouble[n++]=*s;trouble[n]=0;}
 const char* leaf(const char* p){const char* l=p;for(const char* q=p;*q;++q)if(*q=='\\'&&q[1])l=q+1;return l;}
@@ -38,11 +38,12 @@ bool fill(){
   if(!listing_ok)return false;
   if(!ok){say_trouble("This folder could not be read:\n",p);return false;}
  }
+ {unsigned f=0;for(unsigned i=1;i<t.items;++i)f+=!t.item[i].dir;if(!f){say_trouble("There are no files in there to burn.");return false;}}
  const uint32_t s=fat_stamp();t.when[0]=uint8_t((s>>25)+80);t.when[1]=uint8_t((s>>21)&15);t.when[2]=uint8_t((s>>16)&31);t.when[3]=uint8_t((s>>11)&31);t.when[4]=uint8_t((s>>5)&63);t.when[5]=uint8_t((s&31)*2);t.when[6]=0;
  if(const char* e=t.layout()){say_trouble(e);return false;}
  return true;}
 void name_disc(const char* n){unsigned k=0;auto& l=job.tree.label;for(;*n&&k<16;++n){const char c=char(jfs::fold(*n));if((c>='A'&&c<='Z')||(c>='0'&&c<='9')||c=='_'||c==' '||c=='-')l[k++]=c;}if(!k){for(const char* d="MOKI";*d;++d)l[k++]=*d;}l[k]=0;}
-burn::Media in_drive;
+void let_go(){optical::forget_disc(in_drive.blank&&job.state!=burn::State::Failed);}                  // nothing was burned: a blank disc is not announced again
 // Is there a disc that can take it? false: `trouble` says why not.
 bool look(){
  if(!job.media(in_drive)){say_trouble(job.d->no_disc()?"There is no disc in the drive. Put in a blank CD-R or CD-RW, wait until the drive is quiet, and try again.":"The drive is not ready. Wait until it is quiet and try again.");return false;}
@@ -85,7 +86,7 @@ void command(int argc,char** a){
  if(!erase&&!music&&!files){say("BURN MUSIC FOLDER   - A MUSIC CD FROM THE .WAV SONGS IN A FOLDER\nBURN FILES FOLDER   - A DISC WITH THE FILES IN A FOLDER\nBURN PRACTICE MUSIC FOLDER (OR FILES) - THE SAME WITHOUT WRITING\nBURN ERASE          - EMPTIES A REWRITABLE CD\nEASIER: MARK THINGS IN FILES, RIGHT-CLICK, BURN TO DISC.\n");return;}
  if(optical::wire==optical::Nothing){say("THERE IS NO DISC DRIVE.\n");return;}
  if(!take()){say("THE DRIVE IS BUSY.\n");return;}
- const auto over=[&]{optical::forget_disc(false);};
+ const auto over=[&]{let_go();};
  if(erase){
   if(!job.media(in_drive)||!in_drive.cd||!in_drive.rewritable){say("THERE IS NO REWRITABLE CD (CD-RW) IN THE DRIVE.\n");over();return;}
   if(!confirm("THIS ERASES EVERYTHING ON THE DISC. GO ON?")){over();return;}
