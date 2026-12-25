@@ -44,6 +44,7 @@ int main(int c,char**v){
   if(k==7){CHECK(j.state==burn::State::Done&&!j.checked&&b.t.empty()&&b.status==0&&!b.rules&&!b.locked);CHECK(j.media(m)&&m.blank);j.practice=false;j.begin();run();}   // practicing leaves it blank, then for real
   if(j.state!=burn::State::Done||b.rules||b.locked||j.checked!=(k!=6))printf("k %d state %d rules %ld locked %d status %d tracks %zu checked %d songs %u sense %x/%x\n",k,int(j.state),b.rules,b.locked,b.status,b.t.size(),j.checked,d.songs,j.why.key,j.why.asc);
   CHECK(j.state==burn::State::Done&&!b.rules&&!b.locked&&b.status==2&&b.t.size()==3&&j.checked==(k!=6)&&b.speed==2822);
+  CHECK(j.took_write&&j.took_end&&j.written&&(j.waits>0)==bool(k&1));
   const B&a=store["C:\\a.wav"];const size_t at=a.size()-size_t(44100*7+123)*4;CHECK(!memcmp(b.t[0].d.data(),&a[at],a.size()-at));for(size_t i=a.size()-at;i<b.t[0].d.size();++i)CHECK(!b.t[0].d[i]);   // to the last bit, then silence
   CHECK(b.t[2].d.size()==300*2352&&b.t[1].d.size()/2352==375);
  }

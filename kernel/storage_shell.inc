@@ -125,7 +125,7 @@ const HelpItem help_items[]={
  {"DISKINFO","Ask drives who they are","DISKINFO"},
  {"PARTITIONS","Show drive partitions","PARTITIONS"},
  {"HDA","Look at the sound chip","HDA"},
- {"PLAY","Play a WAV file","PLAY Z:\\MUSIC\\SONG.WAV"}
+ {"PLAY","Play a song (WAV or MP3)","PLAY Z:\\MUSIC\\SONG.WAV"}
 };
 void help_item(const HelpItem& item){say("  ");say(item.name);unsigned n=unsigned(jfs::length(item.name));while(n++<14)say(" ");say(item.description);}
 void help_group(const char* title,unsigned begin,unsigned end){

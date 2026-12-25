@@ -319,7 +319,8 @@ namespace hdax{
 }
 namespace optical{bool song_open(const char* p,uint64_t& n);bool song_read(uint64_t at,uint8_t* to,unsigned n);}      // optical.inc
 namespace hdax{
-struct Src{bool z=false,d=false;smb::FileId id{};unsigned cid=0;uint64_t size=0;
+struct Src{int mp3=-1;uint64_t whole=0;                                                  // 0.86.0: an MP3 (which of mp3_song), and the size of its file; size is then that of the .wav it looks like
+ bool z=false,d=false;smb::FileId id{};unsigned cid=0;uint64_t size=0;
  bool b=false;uint32_t first=0,at=0,nth=0;};                                          // 0.84.2: a song on B:, the thumb drive: its first cluster, and the one read last (the nth)
 uint8_t src_window[64*512];uint64_t src_window_at=0;unsigned src_window_n=0;          // the sectors of B: read last (0 of them: none)
 // Reads from a song on B:, wherever in the file.
@@ -344,7 +345,7 @@ bool src_read_b(Src& s,uint64_t off,uint8_t* out,unsigned n){
  }
  return true;
 }
-bool src_open(const char* arg,Src& s){
+bool raw_open(const char* arg,Src& s){                                                 // the file just as it is
  const char d=arg[0]&&arg[1]==':'?char(jfs::fold(arg[0])):0;
  s.z=d=='Z'||(!d&&smbk::z_active&&smbk::up);
  if(s.z){
@@ -366,17 +367,40 @@ bool src_open(const char* arg,Src& s){
  if(id<0||filesystem.entries()[id].kind!=1){hsay("FILE NOT FOUND.\n");return false;}
  s.cid=unsigned(id);s.size=filesystem.entries()[id].size;return true;
 }
-void src_close(Src& s){if(s.z)smbk::cl.close(s.id);s.z=s.b=s.d=false;}
+int raw_read(Src&,uint64_t,uint8_t*,unsigned);
+bool is_mp3(const char* p){const size_t n=jfs::length(p);return n>4&&jfs::same(p+n-4,".MP3");}
+mp3::Song mp3_song[2];bool mp3_used[2]={};                                              // one for the Player, one for the burner
+bool mp3_get(void* c,uint64_t at,uint8_t* to,unsigned n){auto& s=*static_cast<Src*>(c);return raw_read(s,at,to,n)==int(n);}
+void raw_close(Src& s);
+// Any song: an MP3 is unpacked on the way and looks like a .wav file. s must stay where it is while the song is open.
+bool src_open(const char* arg,Src& s){
+ s.mp3=-1;if(!raw_open(arg,s))return false;
+ if(!is_mp3(arg))return true;
+ int k=0;while(k<2&&mp3_used[k])++k;
+ if(k==2){hsay("TWO MP3 SONGS ARE OPEN ALREADY.\n");raw_close(s);return false;}
+ s.whole=s.size;auto& m=mp3_song[k];m.get=mp3_get;m.ctx=&s;
+ if(const char* e=m.open(s.size)){hsay("THIS SONG ");hsay(e);hsay(".\n");raw_close(s);return false;}
+ mp3_used[k]=true;s.mp3=k;s.size=m.size();return true;
+}
+void src_close(Src& s){if(s.mp3>=0){mp3_used[s.mp3]=false;s.mp3=-1;}raw_close(s);}
+void raw_close(Src& s){if(s.z)smbk::cl.close(s.id);s.z=s.b=s.d=false;}
 // Reads exactly n bytes (or fewer at the end of the file). Returns the count, -1 on an error.
-int src_read(Src& s,uint64_t off,uint8_t* out,unsigned n){
- if(off>=s.size)return 0;
- if(n>s.size-off)n=unsigned(s.size-off);
+int raw_read(Src& s,uint64_t off,uint8_t* out,unsigned n){
+ const uint64_t size=s.mp3>=0?s.whole:s.size;
+ if(off>=size)return 0;
+ if(n>size-off)n=unsigned(size-off);
  if(s.d)return optical::song_read(off,out,n)?int(n):-1;
  if(s.b)return src_read_b(s,off,out,n)?int(n):-1;
  if(!s.z)return filesystem.read_at(s.cid,off,out,n)?int(n):-1;
  unsigned got=0;
  while(got<n){const int r=smbk::cl.read(s.id,off+got,out+got,n-got>65536?65536u:n-got);if(r<=0)return -1;got+=unsigned(r);}
  return int(got);
+}
+int src_read(Src& s,uint64_t off,uint8_t* out,unsigned n){
+ if(s.mp3<0)return raw_read(s,off,out,n);
+ if(off>=s.size)return 0;
+ if(n>s.size-off)n=unsigned(s.size-off);
+ return mp3_song[s.mp3].read(off,out,n)?int(n):-1;
 }
 inline uint32_t le32(const uint8_t* p){return uint32_t(p[0])|(uint32_t(p[1])<<8)|(uint32_t(p[2])<<16)|(uint32_t(p[3])<<24);}
 inline uint16_t le16(const uint8_t* p){return uint16_t(p[0]|(p[1]<<8));}

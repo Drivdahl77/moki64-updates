@@ -317,7 +317,7 @@ void fm_collect(){
   copystr(fm_pick[fm_pick_n].path,full,sizeof fm_pick[0].path);fm_pick[fm_pick_n++].dir=items[i].directory;
  }
 }
-// 0.85.0: Burn to disc. The marked things become a music CD (when all are .wav songs, and that is wanted) or a disc with files.
+// 0.85.0: Burn to disc. The marked things become a music CD (when all are songs, .wav or .mp3, and that is wanted) or a disc with files.
 void burn_say(const char* text,FileDialog kind){show_dialog("Burn to disc",text);file_dialog=kind;auto& w=windows[1];if(!w.max){w.h+=70;fit(w);}dirty=true;}
 void burn_quit(){burner::let_go();}
 void burn_prepare(bool music){
@@ -334,7 +334,7 @@ void burn_prepare(bool music){
 }
 void burn_ask(){
  fm_collect();if(!fm_pick_n)return;
- bool songs=true;for(unsigned i=0;i<fm_pick_n;++i){const size_t l=jfs::length(fm_pick[i].path);if(fm_pick[i].dir||l<5||!jfs::same(fm_pick[i].path+l-4,".WAV"))songs=false;}
+ bool songs=true;for(unsigned i=0;i<fm_pick_n;++i){if(fm_pick[i].dir||!burner::is_song(fm_pick[i].path))songs=false;}
  if(songs)burn_say("What kind of disc?\nA music CD plays in a car or a stereo. A file disc keeps the songs as files, for a computer.",FileDialog::BurnKind);
  else burn_prepare(false);
 }

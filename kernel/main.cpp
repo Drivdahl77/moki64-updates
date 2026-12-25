@@ -10,6 +10,7 @@
 #include "fat32_format.hpp"
 #include "disc.hpp"
 #include "burn.hpp"
+#include "mp3.hpp"
 #include "pattern.hpp"
 #include "partitions.hpp"
 #include "update.hpp"

@@ -21,7 +21,7 @@ PlayerWin plw{};
 
 bool pl_is_wav(const char* s){
  const size_t n=jfs::length(s);
- return n>4&&s[n-4]=='.'&&jfs::fold(s[n-3])=='W'&&jfs::fold(s[n-2])=='A'&&jfs::fold(s[n-1])=='V';
+ return n>4&&(jfs::same(s+n-4,".WAV")||jfs::same(s+n-4,".MP3"));                    // 0.86.0: MP3 songs too
 }
 #ifndef MOKI_USERLAND   // 0.66.62: the old built-in Player is not in the kernel any more (host tests still build it)
 void pl_join(const char* folder,const char* name,char* out,size_t cap){
@@ -53,7 +53,7 @@ void pl_load(){
   if(!b_list(plw.folder,add))copystr(plw.note,"There is no thumb drive in B:.",sizeof plw.note);
  }else{
   const int id=filesystem.mounted?filesystem.resolve(plw.folder):-1;
-  if(id<0||filesystem.entries()[id].kind!=2)copystr(plw.note,"That folder is not there yet. Make it in Files and put .wav songs in it.",sizeof plw.note);
+  if(id<0||filesystem.entries()[id].kind!=2)copystr(plw.note,"That folder is not there yet. Make it in Files and put songs in it.",sizeof plw.note);
   else for(unsigned i=1;i<jfs::capacity;++i){const auto& e=filesystem.entries()[i];if(e.kind&&e.parent==unsigned(id))add(e.name,e.kind==2,uint32_t(e.size>0xffffffffull?0xffffffffull:e.size));}
  }
  for(int i=1;i<plw.n;++i){   // insertion sort: folders first, then by name
@@ -112,7 +112,7 @@ void pl_toggle(){
  if(P.state==2){hdax::pl_pause(false);dirty=true;return;}
  int k=plw.sel;
  if(k<0||k>=plw.n||plw.items[k].dir){k=-1;for(int i=0;i<plw.n;++i)if(!plw.items[i].dir){k=i;break;}}
- if(k<0){copystr(plw.note,"There are no .wav songs in this folder.",sizeof plw.note);dirty=true;return;}
+ if(k<0){copystr(plw.note,"There are no songs in this folder.",sizeof plw.note);dirty=true;return;}
  plw.sel=k;pl_play_row(k);
 }
 void pl_stop_button(){hdax::pl_stop();plw.playing[0]=0;plw.qat=-1;dirty=true;}
@@ -272,7 +272,7 @@ void paint_player(const Window& w){
  tu_clip={v.lx,v.ly,v.lw,v.lh};
  const tuey::Style name_st=tuey::with_size(tuey::default_style,4),small=tuey::with_size(tuey::default_style,2);
  if(!plw.n){
-  const char* a=plw.note[0]?plw.note:"No .wav songs in this folder.";
+  const char* a=plw.note[0]?plw.note:"No songs in this folder.";
   tu_text(v.lx+16,v.ly+v.lh/2,tuey::with_size(tuey::default_style,3),a,0x3d5566,v.lw-32);
  }
  for(int k=plw.top;k<plw.n;++k){

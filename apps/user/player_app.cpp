@@ -55,7 +55,7 @@ static unsigned st_state,st_volume,st_sec,st_len,st_prog;static bool st_held;
 static unsigned shown_second,shown_state;
 static unsigned fmt_ch,fmt_rate,fmt_bits;
 
-static bool is_wav(const char* s){const unsigned k=slen(s);return k>4&&s[k-4]=='.'&&fold(s[k-3])=='W'&&fold(s[k-2])=='A'&&fold(s[k-1])=='V';}
+static bool is_wav(const char* s){const unsigned k=slen(s);return k>4&&s[k-4]=='.'&&((fold(s[k-3])=='W'&&fold(s[k-2])=='A'&&fold(s[k-1])=='V')||(fold(s[k-3])=='M'&&fold(s[k-2])=='P'&&s[k-1]=='3'));}     // 0.86.0: MP3 songs too
 static void join(const char* f,const char* name,char* out,unsigned cap){
  copy_text(out,f,cap);const unsigned k=slen(out);if(k&&out[k-1]!='\\')append(out,cap,"\\");append(out,cap,name);}
 static bool is_b(){return folder[0]=='B'||folder[0]=='b';}
@@ -81,7 +81,7 @@ static void load(){
   if(is_z())copy_text(note,"Z: is not connected. In the Console, type SMB MOUNT Z: to connect to the Dell.",sizeof note);
   else if(is_d())copy_text(note,"Put a disc in the drive to see its songs here.",sizeof note);
   else if(is_b())copy_text(note,"Plug in a thumb drive to see its songs here.",sizeof note);
-  else{sys3(28,(u64)err,sizeof err,0);copy_text(note,"That folder is not there yet. Make it in Files and put .wav songs in it.",sizeof note);}
+  else{sys3(28,(u64)err,sizeof err,0);copy_text(note,"That folder is not there yet. Make it in Files and put songs in it.",sizeof note);}
  }else for(u64 i=0;i<c&&n<pl_max;++i){
   const Entry& e=entries[i];
   if(e.name[0]=='.')continue;
@@ -146,7 +146,7 @@ static void toggle(){
  if(st_state==2){sys3(SYS_SND_CTL,2,0,0);return;}
  int k=sel;
  if(k<0||k>=n||items[k].dir){k=-1;for(int i=0;i<n;++i)if(!items[i].dir){k=i;break;}}
- if(k<0){copy_text(note,"There are no .wav songs in this folder.",sizeof note);return;}
+ if(k<0){copy_text(note,"There are no songs in this folder.",sizeof note);return;}
  sel=k;play_row(k);
 }
 static void stop_button(){sys3(SYS_SND_CTL,0,0,0);playing[0]=0;qat=-1;}
@@ -203,7 +203,7 @@ static void paint(){
  // the list
  box(v.lx,v.ly,v.lw,v.lh,0xf4f6f8);
  set_clip(v.lx,v.ly,v.lw,v.lh);
- if(!n){const char* a=note[0]?note:"No .wav songs in this folder.";text(v.lx+16,v.ly+v.lh/2,3,0,a,0x3d5566,v.lw-32);}
+ if(!n){const char* a=note[0]?note:"No songs in this folder.";text(v.lx+16,v.ly+v.lh/2,3,0,a,0x3d5566,v.lw-32);}
  for(int k=top;k<n;++k){
   const int y=v.ly+(k-top)*pl_row;if(y>=v.ly+v.lh)break;
   const Item& it=items[k];const bool s=k==sel;

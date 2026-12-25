@@ -4,7 +4,8 @@ namespace burner{
 burn::Media in_drive;burn::Job job;hdax::Src from;bool from_open=false;
 bool f_open(const char* p,uint64_t& n){
  if(from_open||is_d_path(p))return false;
- const bool q=hdax::quiet;hdax::quiet=true;hdax::msg_len=0;from=hdax::Src{};from_open=hdax::src_open(p,from);hdax::quiet=q;n=from.size;return from_open;}
+ const bool q=hdax::quiet;hdax::quiet=true;hdax::msg_len=0;from=hdax::Src{};from_open=job.music?hdax::src_open(p,from):hdax::raw_open(p,from);hdax::quiet=q;n=from.size;return from_open;}
+bool is_song(const char* p){const size_t n=jfs::length(p);return n>4&&(jfs::same(p+n-4,".WAV")||jfs::same(p+n-4,".MP3"));}
 bool f_read(uint64_t at,uint8_t* to,unsigned n){return from_open&&hdax::src_read(from,at,to,n)==int(n);}
 void f_close(){if(from_open)hdax::src_close(from);from_open=false;}
 bool busy(){return job.busy();}
@@ -60,6 +61,13 @@ void describe(char* o,unsigned cap){
  else{unsigned f=0;for(unsigned i=1;i<job.tree.items;++i)f+=!job.tree.item[i].dir;put(o,cap,"File disc: ");put(o,cap,f);put(o,cap,f==1?" file, ":" files, ");const uint64_t mb=(uint64_t(job.tree.total)*2048+999999)/1000000;put(o,cap,mb);put(o,cap," MB.");}
  if(in_drive.blank&&in_drive.room){put(o,cap,"\nThis disc has room for ");if(job.music){put(o,cap,in_drive.room/75/60);put(o,cap," minutes.");}else{put(o,cap,uint64_t(in_drive.room)*2048/1000000);put(o,cap," MB.");}}
 }
+void put_time(char* o,unsigned cap,uint64_t ms){const uint64_t s=(ms+500)/1000;put(o,cap,s/60);put(o,cap,s%60<10?":0":":");put(o,cap,s%60);}
+void put_times(char* o,unsigned cap){
+ const uint64_t all=job.took_write+job.took_end+job.took_check+job.took_erase;
+ put(o,cap,"\nTime: ");put_time(o,cap,all);put(o,cap," minutes. Writing ");put_time(o,cap,job.took_write);put(o,cap," at ");put(o,cap,job.speed_was());put(o,cap," speed, finishing ");put_time(o,cap,job.took_end);
+ if(job.took_erase){put(o,cap,", erasing ");put_time(o,cap,job.took_erase);}
+ if(job.took_check>=500){put(o,cap,", checking ");put_time(o,cap,job.took_check);}
+ put(o,cap,".\n(For Claude: waited ");put(o,cap,job.waits);put(o,cap," times)");}
 void result(char* o,unsigned cap){
  o[0]=0;
  if(job.state==burn::State::Done){
@@ -67,6 +75,7 @@ void result(char* o,unsigned cap){
   else if(job.practice)put(o,cap,job.partly?"The practice run went well as far as this drive can practice. Nothing was written: the disc is still blank.":"The practice run went well. Nothing was written: the disc is still blank.");
   else if(job.checked)put(o,cap,job.music?"The music CD is done, and all the songs are on it.":"The disc is done. MOKI read it back, and everything on it is right.");
   else put(o,cap,"The disc is done, but this drive cannot check it right away. Take it out, put it back in, and see if it opens.");
+  if(!job.only_erase)put_times(o,cap);
  }else{
   put(o,cap,job.error);
   if(job.why.key){const char* h="0123456789ABCDEF";const uint8_t v[3]={job.why.key,job.why.asc,job.why.ascq};put(o,cap,"\n(For Claude: ");for(unsigned i=0;i<3;++i){const char t[4]={h[v[i]>>4],h[v[i]&15],i<2?'-':char(0),0};put(o,cap,t);}put(o,cap,")");}
@@ -83,7 +92,7 @@ bool work(){
 void command(int argc,char** a){
  int k=1;bool practice=false;if(argc>1&&jfs::same(a[1],"PRACTICE")){practice=true;k=2;}
  const bool erase=argc==2&&jfs::same(a[1],"ERASE"),music=argc==k+2&&jfs::same(a[k],"MUSIC"),files=argc==k+2&&jfs::same(a[k],"FILES");
- if(!erase&&!music&&!files){say("BURN MUSIC FOLDER   - A MUSIC CD FROM THE .WAV SONGS IN A FOLDER\nBURN FILES FOLDER   - A DISC WITH THE FILES IN A FOLDER\nBURN PRACTICE MUSIC FOLDER (OR FILES) - THE SAME WITHOUT WRITING\nBURN ERASE          - EMPTIES A REWRITABLE CD\nEASIER: MARK THINGS IN FILES, RIGHT-CLICK, BURN TO DISC.\n");return;}
+ if(!erase&&!music&&!files){say("BURN MUSIC FOLDER   - A MUSIC CD FROM THE .WAV AND .MP3 SONGS IN A FOLDER\nBURN FILES FOLDER   - A DISC WITH THE FILES IN A FOLDER\nBURN PRACTICE MUSIC FOLDER (OR FILES) - THE SAME WITHOUT WRITING\nBURN ERASE          - EMPTIES A REWRITABLE CD\nEASIER: MARK THINGS IN FILES, RIGHT-CLICK, BURN TO DISC.\n");return;}
  if(optical::wire==optical::Nothing){say("THERE IS NO DISC DRIVE.\n");return;}
  if(!take()){say("THE DRIVE IS BUSY.\n");return;}
  const auto over=[&]{let_go();};
@@ -98,8 +107,8 @@ void command(int argc,char** a){
   // both ways the folder is listed the same, in the order of the names
   if(!add_root(p,true)||!fill())ok=false;
   auto& t=job.tree;
-  if(ok&&music)for(unsigned i=0;i<t.item[1].count&&ok;++i){const unsigned x=t.order[1][t.item[1].first+i];const char* n=t.item[x].name;const size_t l=jfs::length(n);char s[1024];if(!t.item[x].dir&&l>4&&jfs::same(n+l-4,".WAV"))ok=t.source(x,s,sizeof s)&&add_song(s);}
-  if(ok&&music&&!job.tracks){say_trouble("There are no .wav songs in that folder.");ok=false;}
+  if(ok&&music)for(unsigned i=0;i<t.item[1].count&&ok;++i){const unsigned x=t.order[1][t.item[1].first+i];const char* n=t.item[x].name;char s[1024];if(!t.item[x].dir&&is_song(n))ok=t.source(x,s,sizeof s)&&add_song(s);}
+  if(ok&&music&&!job.tracks){say_trouble("There are no .wav or .mp3 songs in that folder.");ok=false;}
   if(ok&&files)name_disc(leaf(p));
   if(!ok||!look()){say(trouble);say("\n");over();return;}
   char d[300];describe(d,sizeof d);say(d);say("\n");

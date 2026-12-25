@@ -193,6 +193,12 @@ struct Job{
  struct Track{char path[512];uint32_t sectors=0,first=0;};Track track[max_songs];unsigned tracks=0;
  State state=State::Idle;unsigned now=0;uint32_t next=0,done_in=0,all=0,done=0;uint64_t since=0,poll=0;Song song;bool open=false,checked=false,locked=false,partly=false;
  int file=-1;uint64_t file_at=0;unsigned missing=0;char error[200]={};disc::Sense why;uint8_t buf[32768];
+ // 0.86.0: where the time went, in thousandths of a second, and how often the drive had to be asked again because its memory was full (never: MOKI was the slow one)
+ uint64_t clock=0,took_write=0,took_end=0,took_check=0,took_erase=0;uint32_t waits=0,written=0;bool running=false;
+ void count(uint64_t ms){
+  const uint64_t t=running&&ms>clock?ms-clock:0;clock=ms;running=true;
+  switch(state){case State::Write:took_write+=t;break;case State::Erase:case State::Erasing:took_erase+=t;break;case State::Look:case State::Check:took_check+=t;break;default:took_end+=t;}}
+ unsigned speed_was()const{return took_write?unsigned((uint64_t(written)*1000/75+took_write/2)/took_write):0;}          // 1 is as fast as music plays
  bool busy()const{return state!=State::Idle&&state!=State::Done&&state!=State::Failed;}
  // ---- what disc is in? ----
  bool media(Media& m){
@@ -218,7 +224,7 @@ struct Job{
   const char* e=song.open(files,n);files.close();if(e)return e;
   copy(track[tracks].path,path,sizeof track[0].path);track[tracks++].sectors=song.sectors();return nullptr;}
  uint32_t need()const{if(!music)return tree.total+150;uint32_t n=0;for(unsigned i=0;i<tracks;++i)n+=track[i].sectors+(i?152:0);return n;}      // two seconds between the songs
- void begin(){error[0]=0;done=0;all=music?need():tree.total+150;now=0;checked=partly=false;missing=0;open=false;held=false;tries=0;state=erase_first||only_erase?State::Erase:State::Start;why=disc::Sense{};}
+ void begin(){running=false;took_write=took_end=took_check=took_erase=0;waits=written=0;error[0]=0;done=0;all=music?need():tree.total+150;now=0;checked=partly=false;missing=0;open=false;held=false;tries=0;state=erase_first||only_erase?State::Erase:State::Start;why=disc::Sense{};}
  unsigned percent()const{return state==State::Done?100:all?unsigned(uint64_t(done<all?done:all)*100/all):0;}
  const char* doing()const{switch(state){case State::Erase:case State::Erasing:return "Erasing the disc...";case State::Start:case State::Track:case State::Write:return practice?"Practicing...":"Burning...";case State::Look:case State::Check:return "Checking the disc...";case State::Done:return "Done.";case State::Failed:return "Stopped.";default:return "Finishing...";}}
  bool fail(const char* e){if(open){files.close();open=false;}copy(error,e,sizeof error);why=d->sense;state=State::Failed;lock(false);return false;}
@@ -265,6 +271,7 @@ struct Job{
   return ok;}
  // One step. ms: a clock in thousandths of a second. True while there is more to do.
  bool step(uint64_t ms){
+  count(ms);
   switch(state){
    case State::Idle:case State::Done:case State::Failed:return false;
    case State::Erase:{lock(true);const uint8_t c[12]={0xa1,0x11};bool ok=false;for(int t=0;t<3&&!ok;++t){ok=d->send(c,nullptr,0,60000);if(!ok&&d->sense.key!=6)break;}
@@ -292,10 +299,10 @@ struct Job{
     d->sense=disc::Sense{};
     if(!out(d->ctx,c,buf,n*(music?2352:2048),60000,d->sense)&&d->sense.key!=1){
      const auto& s=d->sense;
-     if(s.key==2&&s.asc==4){if(!tries)since=ms;++tries;if(ms-since<60000)return true;}                                   // its memory is full: the same piece again in a moment
+     if(s.key==2&&s.asc==4){if(!tries)since=ms;++tries;++waits;if(ms-since<60000)return true;}                                   // its memory is full: the same piece again in a moment
      if(practice&&now&&s.key==5){held=false;return finish_practice();}
      held=false;return fail(practice?"The practice run went wrong.":s.key==5&&!done?"The drive would not begin. The disc was probably not touched.":"The burn went wrong. The disc is spoiled.");}
-    held=false;done_in+=n;done+=n;return true;}
+    held=false;done_in+=n;done+=n;written+=n;return true;}
    case State::Flush:{const uint8_t c[12]={0x35,2};bool ok=d->send(c,nullptr,0,240000);if(!ok&&d->sense.key==5){const uint8_t e[12]={0x35};ok=d->send(e,nullptr,0,240000);}
     if(!ok&&!(d->sense.key==2&&d->sense.asc==4))return fail(practice?"The practice run went wrong at the end.":"The last part could not be written. The disc is spoiled.");
     since=ms;poll=ms+200;state=State::Flushing;return true;}
