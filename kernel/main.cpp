@@ -11,6 +11,7 @@
 #include "disc.hpp"
 #include "burn.hpp"
 #include "mp3.hpp"
+#include "mp3_make.hpp"
 #include "pattern.hpp"
 #include "partitions.hpp"
 #include "update.hpp"
@@ -432,6 +433,7 @@ void console_size(unsigned& c,unsigned& r){if(wc_capture){gui::wc_size(c,r);retu
 #include "drives.inc"
 #include "optical.inc"
 #include "burner.inc"
+#include "mp3maker.inc"
 #define MOKI_USERLAND 1
 #include "userland.inc"
 #include "timer.inc"

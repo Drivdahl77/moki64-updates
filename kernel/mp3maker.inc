@@ -1,0 +1,84 @@
+// Making MP3s from songs (0.87.0): include/mp3_make.hpp knows how; this file reads the song (from any drive, music CDs too), and saves the MP3 beside it,
+// or in the person's MUSIC folder when the song is on a disc. Nothing is ever written over, and the song itself stays. The buttons are in file_manager.inc
+// (mp3_ask and friends), the Console's MP3 is at the end. Included by main.cpp after burner.inc.
+namespace gui{uint8_t* st_stage_alloc(uint64_t bytes);void st_stage_free(uint8_t* v,uint64_t bytes);}
+namespace mp3maker{
+constexpr unsigned most=256,speed=256;
+struct Job{char path[512];};Job job[most];unsigned jobs=0,now=0,done=0;bool running=false,open=false;
+mp3::Maker maker;burn::Song song;burn::Files files;hdax::Src from;bool from_open=false;
+uint8_t* room=nullptr;uint64_t room_n=0;uint32_t frame=0,frames=0;uint64_t before=0,after=0;
+char target[600]={},trouble[500]={},trouble_with[512]={},folder[512]={};
+bool f_open(const char* p,uint64_t& n){const bool q=hdax::quiet;hdax::quiet=true;hdax::msg_len=0;from=hdax::Src{};from_open=hdax::src_open(p,from);hdax::quiet=q;n=from.size;return from_open;}
+bool f_read(uint64_t at,uint8_t* to,unsigned n){return from_open&&hdax::src_read(from,at,to,n)==int(n);}
+void f_close(){if(from_open)hdax::src_close(from);from_open=false;}
+bool is_wav(const char* p){const size_t n=jfs::length(p);return n>4&&jfs::same(p+n-4,".WAV");}
+const char* leaf(const char* p){const char* l=p;for(const char* q=p;*q;++q)if(*q=='\\'&&q[1])l=q+1;return l;}
+void put(char* o,unsigned cap,const char* s){burner::put(o,cap,s);}
+bool there(const char* p){return is_b_path(p)?b_kind(p)!=0:filesystem.mounted&&filesystem.resolve(p)>=0;}
+void clear(){jobs=now=done=0;before=after=0;trouble[0]=trouble_with[0]=folder[0]=0;}
+bool add(const char* p){if(!is_wav(p)||jobs>=most)return false;burn::copy(job[jobs++].path,p,sizeof job[0].path);return true;}
+void let_go(){f_close();if(room)gui::st_stage_free(room,room_n);room=nullptr;open=false;}
+void stop(){let_go();running=false;}
+void problem(const char* why){if(!trouble[0]){put(trouble,sizeof trouble,why);put(trouble_with,sizeof trouble_with,leaf(job[now].path));}let_go();++now;}
+// Where the MP3 goes: the same name with .mp3; NAME (2).mp3 if that is taken. false: no place.
+bool name_it(){
+ const char* p=job[now].path;char stem[520];
+ if(is_d_path(p)){
+  if(session.in){accounts::home_path(session.name,stem,sizeof stem);put(stem,sizeof stem,"\\MUSIC");}else burn::copy(stem,"C:\\MUSIC",sizeof stem);
+  if(!there(stem)&&!filesystem.create(stem,true)){problem("The MUSIC folder could not be made.");return false;}
+  put(stem,sizeof stem,"\\");put(stem,sizeof stem,leaf(p));
+ }else burn::copy(stem,p,sizeof stem);
+ stem[jfs::length(stem)-4]=0;
+ for(unsigned k=1;k<100;++k){target[0]=0;put(target,sizeof target,stem);if(k>1){put(target,sizeof target," (");burner::put(target,sizeof target,uint64_t(k));put(target,sizeof target,")");}put(target,sizeof target,".mp3");
+  if(!there(target)){burn::copy(folder,target,sizeof folder);char* l=const_cast<char*>(leaf(folder));if(l>folder+3)l[-1]=0;else *l=0;return true;}}
+ problem("There are too many MP3s with that name already.");return false;}
+bool begin_one(){
+ if(!name_it())return false;
+ uint64_t n=0;files={f_open,f_read,f_close};
+ if(!f_open(job[now].path,n)){problem("It could not be opened.");return false;}
+ if(const char* e=song.open(files,n)){char t[200]="It ";put(t,sizeof t,e);put(t,sizeof t,".");problem(t);return false;}
+ room_n=mp3::Maker::room(song.out,speed);
+ if(room_n>0x7fffffffull||!(room=gui::st_stage_alloc(room_n))){room=nullptr;problem("There is not enough free memory for a song this long.");return false;}
+ maker.begin(room,room_n,speed);frame=0;frames=mp3::Maker::frames_for(song.out);open=true;return true;}
+void finish_one(){
+ maker.end(song.out);const uint64_t was=from.size;
+ if(song.bad){problem("It could not be read all the way.");return;}
+ if(maker.full){problem("The MP3 did not fit in memory.");return;}
+ f_close();
+ const char* e=is_b_path(target)?b_write_all(target,room,uint32_t(maker.size)):filesystem.store_text(target,room,size_t(maker.size))?nullptr:(filesystem.error?filesystem.error:"It could not be saved.");
+ if(e){char t[300]="It could not be saved. ";put(t,sizeof t,e);problem(t);return;}
+ before+=was;after+=maker.size;++done;let_go();++now;}
+void start(){now=0;running=jobs>0;}
+// About a thirtieth of a second of work. True while there is more.
+bool work(){
+ if(!running)return false;
+ const uint64_t t=optical::now_ms();static int16_t pcm[2304];
+ do{
+  if(now>=jobs){running=false;return false;}
+  if(!open){if(!begin_one())continue;return true;}
+  if(frame<frames){song.make(uint64_t(frame)*1152,1152,reinterpret_cast<uint8_t*>(pcm));maker.frame(pcm);++frame;}
+  else{finish_one();return true;}
+ }while(optical::now_ms()-t<30);
+ return true;}
+unsigned percent(){return frames?unsigned(uint64_t(frame)*100/frames):0;}
+void result(char* o,unsigned cap){
+ o[0]=0;
+ if(done){burner::put(o,cap,uint64_t(done));put(o,cap,done==1?" MP3 is made, in\n":" MP3s are made, in\n");put(o,cap,folder);put(o,cap,"\nSize: ");burner::put(o,cap,(after+99999)/100000/10);put(o,cap,".");burner::put(o,cap,(after+99999)/100000%10);put(o,cap," MB instead of ");burner::put(o,cap,(before+99999)/100000/10);put(o,cap,".");burner::put(o,cap,(before+99999)/100000%10);put(o,cap," MB. The .wav songs are still there.");}
+ else put(o,cap,"No MP3 was made.");
+ if(trouble[0]){put(o,cap,"\nThe first problem was with ");put(o,cap,trouble_with);put(o,cap,":\n");put(o,cap,trouble);}
+}
+void command(int argc,char** a){                                          // MP3 SONG.WAV, or MP3 FOLDER
+ if(argc!=2){say("MP3 SONG.WAV - MAKES AN MP3 BESIDE A SONG\nMP3 FOLDER   - THE SAME FOR ALL .WAV SONGS IN A FOLDER\nEASIER: SELECT SONGS IN FILES, RIGHT-CLICK, MAKE MP3.\n");return;}
+ if(running||burner::busy()){say("MOKI IS STILL BUSY WITH OTHER SONGS.\n");return;}
+ char p[1024];if(a[1][0]&&a[1][1]==':')burn::copy(p,a[1],sizeof p);else{const int id=filesystem.resolve(a[1]);if(id<0){say("THAT IS NOT THERE.\n");return;}filesystem.path(unsigned(id),p,sizeof p);}
+ clear();
+ if(any_folder(p)){
+  const auto one=[&](const char* name,bool dir){char f[1200];burn::copy(f,p,sizeof f);if(f[0]&&f[jfs::length(f)-1]!='\\')put(f,sizeof f,"\\");put(f,sizeof f,name);if(!dir&&jfs::length(f)<sizeof job[0].path)add(f);return true;};
+  if(is_b_path(p))b_list(p,[&](const char* name,bool dir,uint32_t){return one(name,dir);});
+  else{const int id=filesystem.resolve(p);const auto* e=filesystem.entries();for(unsigned k=1;id>=0&&k<jfs::capacity;++k)if(e[k].kind&&e[k].parent==unsigned(id))one(e[k].name,e[k].kind==2);}
+ }else if(jfs::length(p)<sizeof job[0].path)add(p);
+ if(!jobs){say("THERE IS NO .WAV SONG THERE.\n");return;}
+ start();unsigned told=~0u;while(work()){if(told!=now&&open){told=now;say(leaf(job[now].path));say("\n");}const char c=key();if(c==27){stop();say("STOPPED.\n");break;}}
+ char r[1200];result(r,sizeof r);say(r);say("\n");
+}
+}

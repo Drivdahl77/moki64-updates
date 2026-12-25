@@ -168,7 +168,7 @@ bool command(int argc,char** a){
  if(jfs::same(a[0],"EJECT")&&argc==2&&jfs::same(a[1],"D:")){say(wire==Nothing?"THERE IS NO DISC DRIVE.\n":eject()?"THE DRAWER IS OPEN.\n":"THE DRIVE DID NOT OPEN.\n");return true;}
  if(argc<2||!on_d(a[1]))return false;
  const bool dir=jfs::same(a[0],"DIR"),copy=jfs::same(a[0],"COPY"),type=jfs::same(a[0],"TYPE");
- if(!dir&&!copy&&!type){if(jfs::same(a[0],"PLAY"))return false;say("ON D: YOU CAN USE DIR, TYPE, COPY, PLAY AND EJECT.\n");return true;}
+ if(!dir&&!copy&&!type){if(jfs::same(a[0],"PLAY")||jfs::same(a[0],"MP3"))return false;say("ON D: YOU CAN USE DIR, TYPE, COPY, PLAY AND EJECT.\n");return true;}
  if(!ready){say(wire==Nothing?"THERE IS NO DISC DRIVE.\n":"THERE IS NO DISC IN D:.\n");return true;}
  disc::Entry e;if(!drive.resolve(a[1],e)){say("THAT IS NOT ON THE DISC.\n");return true;}
  if(dir){

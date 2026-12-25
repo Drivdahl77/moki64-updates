@@ -46,6 +46,8 @@ if command -v ffmpeg >/dev/null; then
  g++ -std=c++20 -O2 -g -fsanitize=address,undefined -Wall -Wextra -Wno-misleading-indentation -Iinclude tests/mp3.cpp -o build/mp3
  A=(); for f in build/mp3s/*.mp3; do A+=("$f" "${f%.mp3}.pcm"); done; ASAN_OPTIONS=detect_leaks=0 ./build/mp3 "${A[@]}"
 fi
+# 0.87.0: making MP3s
+g++ -std=c++20 -O2 -g -fsanitize=address,undefined -Wall -Wextra -Wno-misleading-indentation -Wno-unused-function -Iinclude tests/mp3_make.cpp -o build/mp3_make && ASAN_OPTIONS=detect_leaks=0 ./build/mp3_make
 # 0.85.0: burning, in a strict pretend burner; the disc is then read by a judge that knows nothing of MOKI
 g++ -std=c++20 -O1 -g -fsanitize=address,undefined -Wall -Wextra -Wno-misleading-indentation -Iinclude -Itests tests/burn.cpp -o build/burn && ASAN_OPTIONS=detect_leaks=0 ./build/burn build/burnt.iso build/burnsrc
 python3 tests/iso_judge.py build/burnt.iso build/burnsrc

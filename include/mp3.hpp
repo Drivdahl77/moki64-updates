@@ -50,7 +50,7 @@ struct Song{
   const auto is=[&](unsigned o,const char* s){return o+4<=len&&h[o]==uint8_t(s[0])&&h[o+1]==uint8_t(s[1])&&h[o+2]==uint8_t(s[2])&&h[o+3]==uint8_t(s[3]);};
   if((is(x,"Xing")||is(x,"Info"))&&x+8<=len){
    const uint32_t f=be32(h+x+4);const unsigned o=x+8+(f&1?4:0)+(f&2?4:0)+(f&4?100:0)+(f&8?4:0);
-   if(o+24<=len&&(is(o,"LAME")||is(o,"Lavc")||is(o,"Lavf")||is(o,"L3.9"))){cut=(unsigned(h[o+21])<<4|h[o+22]>>4)+529;pad=(unsigned(h[o+22]&15)<<8|h[o+23]);}
+   if(o+24<=len&&(is(o,"LAME")||is(o,"Lavc")||is(o,"Lavf")||is(o,"L3.9")||is(o,"MOKI"))){cut=(unsigned(h[o+21])<<4|h[o+22]>>4)+529;pad=(unsigned(h[o+22]&15)<<8|h[o+23]);}
    from=at+len;
   }else if(is(36,"VBRI"))from=at+len;
   first=at=expect=from;

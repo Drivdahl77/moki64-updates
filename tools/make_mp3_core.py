@@ -72,6 +72,11 @@ t=re.sub(r'(?<![\w.])(\d+\.\d*(?:e-?\d+)?)f\b',r'\1',t)
 t=re.sub(r'\*(0\.\d+|\d\.\d+)(?=[;\s])',r'*Fx(\1)',t)
 t=t.replace('memcpy(','__builtin_memcpy(').replace('memmove(','__builtin_memmove(').replace('memset(','__builtin_memset(')
 t=re.sub(r'\n{3,}','\n\n',t)
+# the Huffman tables stand on their own: include/mp3_make.hpp turns them around to make MP3s
+hoist=[]
+for n in('static const int16_t tabs[]','static const uint8_t tab32[]','static const uint8_t tab33[]','static const int16_t tabindex[','static const uint8_t g_linbits[]'):
+    i=t.index('    '+n);j=t.index('};\n',i)+3;hoist.append(t[i+4:j]);t=t[:i]+t[j:]
+i=t.index('static void L3_huffman(');t=t[:i]+''.join(hoist)+'\n'+t[i:]
 mac='\n'.join(L[i0:i1]).replace('MAX_FREE_FORMAT_FRAME_SIZE','2304')
 names=re.findall(r'#define (\w+)',mac+'\n'+t)
 t=t.replace('memcpy(L3','memcpy(L3')

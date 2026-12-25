@@ -1,3 +1,7 @@
+## 0.87.0 - Shrinker
+
+MOKI makes MP3s. In Files select .wav songs, right-click and choose Make MP3: the MP3 appears beside the song, about a fifth of the size (256,000 bits a second), and the song stays. Songs on a disc, also the tracks of a music CD, go to your MUSIC folder. Nothing is written over. Stop ends it. In the Console: MP3 SONG.WAV or MP3 FOLDER. Messages say "select" instead of "mark".
+
 ## 0.86.0 - TapeDeck
 
 MP3 songs. They play in the Player (My Music, the shared folder, thumb drives, discs with files, the Dell), with PLAY in the Console, and by opening them in Files; and they can go on a music CD, mixed with .wav songs. On a disc with files an MP3 stays an MP3. The decoder is minimp3 (public domain, github.com/lieff/minimp3), changed to count in whole numbers. After a burn MOKI says how long it took: writing, at what speed, and finishing.
