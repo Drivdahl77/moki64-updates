@@ -1,7 +1,7 @@
 // Writing CDs in MOKI (0.85.0): include/burn.hpp knows how; this file gives it the disc drive (kernel/optical.inc), the files, and the Console's BURN.
 // The buttons are in kernel/file_manager.inc (burn_ask and friends). Included by main.cpp after optical.inc.
 namespace burner{
-burn::Media in_drive;burn::Job job;hdax::Src from;bool from_open=false;
+burn::Media in_drive;burn::Job job;hdax::Src from;bool from_open=false,was_blank=false;
 bool f_open(const char* p,uint64_t& n){
  if(from_open||is_d_path(p))return false;
  const bool q=hdax::quiet;hdax::quiet=true;hdax::msg_len=0;from=hdax::Src{};from_open=job.music?hdax::src_open(p,from):hdax::raw_open(p,from);hdax::quiet=q;n=from.size;return from_open;}
@@ -12,11 +12,11 @@ bool busy(){return job.busy();}
 // Before anything else: the drive is ours, and D: is closed for the time being.
 bool take(){
  if(optical::wire==optical::Nothing||job.busy())return false;
- optical::gone();optical::news=2;optical::forget_disc(true);in_drive=burn::Media{};job.d=&optical::drive;job.out=&optical::packet_out;job.files={f_open,f_read,f_close};job.clear();return true;}
+ was_blank=optical::drive.kind==disc::Kind::Blank;optical::gone();optical::news=2;optical::forget_disc(true);in_drive=burn::Media{};job.d=&optical::drive;job.out=&optical::packet_out;job.files={f_open,f_read,f_close};job.clear();return true;}
 char trouble[400]={};
 void say_trouble(const char* a,const char* b=""){unsigned n=0;const char* const both[2]={a,b};for(const char* s:both)for(;*s&&n+1<sizeof trouble;++s)trouble[n++]=*s;trouble[n]=0;}
 const char* leaf(const char* p){const char* l=p;for(const char* q=p;*q;++q)if(*q=='\\'&&q[1])l=q+1;return l;}
-bool add_song(const char* p){if(const char* e=job.add_song(p)){char t[300]="\n";unsigned n=1;for(const char* s=leaf(p);*s&&n<200;++s)t[n++]=*s;t[n++]=' ';for(const char* s=e;*s&&n+1<sizeof t;++s)t[n++]=*s;t[n]=0;say_trouble("This cannot go on a music CD:",t);return false;}return true;}
+bool add_song(const char* p){if(const char* e=job.add_song(p)){if(!from_open&&hdax::mp3_why)e=hdax::mp3_why;char t[300]="\n";unsigned n=1;for(const char* s=leaf(p);*s&&n<200;++s)t[n++]=*s;t[n++]=' ';for(const char* s=e;*s&&n+1<sizeof t;++s)t[n++]=*s;t[n]=0;say_trouble("This cannot go on a music CD:",t);return false;}return true;}
 bool listing_ok=true;
 bool add_one(int parent,const char* name,bool dir,uint64_t size,int root){
  if(jfs::length(name)>64&&root<0){say_trouble("This name is too long for a disc (at most 64 letters):\n",name);return listing_ok=false;}
@@ -44,7 +44,7 @@ bool fill(){
  if(const char* e=t.layout()){say_trouble(e);return false;}
  return true;}
 void name_disc(const char* n){unsigned k=0;auto& l=job.tree.label;for(;*n&&k<16;++n){const char c=char(jfs::fold(*n));if((c>='A'&&c<='Z')||(c>='0'&&c<='9')||c=='_'||c==' '||c=='-')l[k++]=c;}if(!k){for(const char* d="MOKI";*d;++d)l[k++]=*d;}l[k]=0;}
-void let_go(){optical::forget_disc(in_drive.blank&&job.state!=burn::State::Failed);}                  // nothing was burned: a blank disc is not announced again
+void let_go(){optical::forget_disc((in_drive.blank||was_blank)&&job.state!=burn::State::Failed);}                  // nothing was burned: a blank disc is not announced again
 // Is there a disc that can take it? false: `trouble` says why not.
 bool look(){
  if(!job.media(in_drive)){say_trouble(job.d->no_disc()?"There is no disc in the drive. Put in a blank CD-R or CD-RW, wait until the drive is quiet, and try again.":"The drive is not ready. Wait until it is quiet and try again.");return false;}

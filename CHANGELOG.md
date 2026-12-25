@@ -1,3 +1,7 @@
+## 0.86.0 - TapeDeck
+
+MP3 songs. They play in the Player (My Music, the shared folder, thumb drives, discs with files, the Dell), with PLAY in the Console, and by opening them in Files; and they can go on a music CD, mixed with .wav songs. On a disc with files an MP3 stays an MP3. The decoder is minimp3 (public domain, github.com/lieff/minimp3), changed to count in whole numbers. After a burn MOKI says how long it took: writing, at what speed, and finishing.
+
 ## 0.85.0 - CampfireCD
 
 MOKI burns CDs. In Files mark songs, files or folders, right-click and choose Burn to disc. Songs (.wav) can become a music CD for the car or the stereo; anything can go on a disc with files. Practice goes through the whole burn without writing. Afterwards MOKI reads the disc back and says whether it is right. Used rewritable discs (CD-RW) are erased first, after a warning; Return never starts a burn. In the Console: BURN MUSIC FOLDER, BURN FILES FOLDER, BURN PRACTICE ..., BURN ERASE. Only CDs, not DVDs yet. Messages break their lines between words.

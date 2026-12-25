@@ -369,17 +369,17 @@ bool raw_open(const char* arg,Src& s){                                          
 }
 int raw_read(Src&,uint64_t,uint8_t*,unsigned);
 bool is_mp3(const char* p){const size_t n=jfs::length(p);return n>4&&jfs::same(p+n-4,".MP3");}
-mp3::Song mp3_song[2];bool mp3_used[2]={};                                              // one for the Player, one for the burner
+mp3::Song mp3_song[2];const char* mp3_why=nullptr;bool mp3_used[2]={};                                              // one for the Player, one for the burner
 bool mp3_get(void* c,uint64_t at,uint8_t* to,unsigned n){auto& s=*static_cast<Src*>(c);return raw_read(s,at,to,n)==int(n);}
 void raw_close(Src& s);
 // Any song: an MP3 is unpacked on the way and looks like a .wav file. s must stay where it is while the song is open.
 bool src_open(const char* arg,Src& s){
- s.mp3=-1;if(!raw_open(arg,s))return false;
+ mp3_why=nullptr;s.mp3=-1;if(!raw_open(arg,s))return false;
  if(!is_mp3(arg))return true;
  int k=0;while(k<2&&mp3_used[k])++k;
  if(k==2){hsay("TWO MP3 SONGS ARE OPEN ALREADY.\n");raw_close(s);return false;}
  s.whole=s.size;auto& m=mp3_song[k];m.get=mp3_get;m.ctx=&s;
- if(const char* e=m.open(s.size)){hsay("THIS SONG ");hsay(e);hsay(".\n");raw_close(s);return false;}
+ if(const char* e=m.open(s.size)){mp3_why=e;hsay("THIS SONG ");hsay(e);hsay(".\n");raw_close(s);return false;}
  mp3_used[k]=true;s.mp3=k;s.size=m.size();return true;
 }
 void src_close(Src& s){if(s.mp3>=0){mp3_used[s.mp3]=false;s.mp3=-1;}raw_close(s);}
