@@ -66,7 +66,7 @@ bool exchange_command(int argc,char**a){const char*cmd=a[0];if(argc==1&&(jfs::sa
  const bool changes=copy||move||ren||del||md||rd||write||append||touch;
  const bool to_b=(copy||move)&&argc==3&&bpath(a[2]);
  bool involves=to_b||(argc>1?bpath(a[1]):exchange_active);if(!involves)return false;
- if(!read&&!changes){if(jfs::same(cmd,"FORMAT")||jfs::same(cmd,"EJECT")||jfs::same(cmd,"PLAY"))return false;if(jfs::same(cmd,"HELP")||jfs::same(cmd,"SHUTDOWN")||jfs::same(cmd,"CHECKDISK")||jfs::same(cmd,"ABOUT")||jfs::same(cmd,"VER")||jfs::same(cmd,"CLS")||jfs::same(cmd,"MEM"))return false;say("THAT COMMAND WORKS ON C: ONLY. SWITCH TO C: FIRST.\n");return true;}
+ if(!read&&!changes){if(jfs::same(cmd,"FORMAT")||jfs::same(cmd,"EJECT")||jfs::same(cmd,"BURN")||jfs::same(cmd,"PLAY"))return false;if(jfs::same(cmd,"HELP")||jfs::same(cmd,"SHUTDOWN")||jfs::same(cmd,"CHECKDISK")||jfs::same(cmd,"ABOUT")||jfs::same(cmd,"VER")||jfs::same(cmd,"CLS")||jfs::same(cmd,"MEM"))return false;say("THAT COMMAND WORKS ON C: ONLY. SWITCH TO C: FIRST.\n");return true;}
  if(!exchange.mounted){say(exchange.error);say("\n");return true;}
  if(changes&&!exchange.writable){say("B: IS READ-ONLY ON THIS COMPUTER. START MOKI 64 WITH run.sh.\n");return true;}
  if(jfs::same(cmd,"FREE")){uint64_t bytes;if(!exchange.free_bytes(bytes))return b_fail();say("B: FAT32: ");number(bytes);say(" BYTES FREE OF ");number(uint64_t(exchange.clusters)*exchange.spc*512);say(" BYTES.\n");return true;}

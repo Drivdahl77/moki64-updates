@@ -37,14 +37,14 @@ void paint_file_icon(int x,int y,const Item& item){
  }
 }
 
-enum class FileDialog { None, Details, Rename,NewFolder, Copy, Delete, Move, Undelete, DriveNote, Format, Formatting };
+enum class FileDialog { None, Details, Rename,NewFolder, Copy, Delete, Move, Undelete, DriveNote, Format, Formatting, BurnKind, Burn, Burning };
 FileDialog file_dialog=FileDialog::None;
 bool file_menu=false,menu_on_item=false;
 int file_menu_x=0,file_menu_y=0,file_menu_choice=0;
 constexpr int context_width=168,context_row=28;
 // 0.76.0: Copy and Move (cut) put the marked items aside, Paste puts them in the folder on show; Delete asks which way; Undelete lists what can come back
-enum FileAction{FA_OPEN,FA_RENAME,FA_COPY,FA_MOVE,FA_DELETE,FA_COPYPATH,FA_PROPERTIES,FA_ITEM_COUNT};
-const char* file_actions[]={"Open","Rename","Copy","Move","Delete","Copy path","Properties"};
+enum FileAction{FA_OPEN,FA_RENAME,FA_COPY,FA_MOVE,FA_DELETE,FA_COPYPATH,FA_BURN,FA_PROPERTIES,FA_ITEM_COUNT};
+const char* file_actions[]={"Open","Rename","Copy","Move","Delete","Copy path","Burn to disc...","Properties"};
 const char* blank_actions[]={"Refresh","Paste","Undelete...","Eject B:","Format B:..."};
 uint64_t fm_marks[4]{};                                         // the items marked in the Files window (bits)
 constexpr unsigned fm_clip_max=64;char fm_clip_path[fm_clip_max][512];unsigned fm_clip_n=0;bool fm_clip_cut=false;
@@ -160,6 +160,7 @@ bool tree_hit(const Window& w){return hit(w.x+6,w.y+rows_y,sidebar-26,visible_ro
 bool action_enabled(int action){
  if(!menu_on_item)return action==0||(action==1&&fm_clip_n>0&&path[0]!='D')||(action==2&&!drive_b&&!drive_z&&filesystem.mounted&&!filesystem.failed)||((action==3||action==4)&&drive_b&&drive_can_eject());
  if(action==FA_OPEN||action==FA_PROPERTIES||action==FA_COPYPATH)return true;
+ if(action==FA_BURN)return optical::wire!=optical::Nothing&&path[0]!='D'&&!burner::busy();
  if(drive_z&&path[0]=='D')return action==FA_COPY;                    // a disc can only be read
  if(drive_z)return z_mounted();   // 0.62.3: on Z: files can be copied, renamed (moved) and deleted
  if(drive_b)return exchange.mounted&&exchange.writable;   // 0.27.0: B: can be changed too
@@ -316,6 +317,40 @@ void fm_collect(){
   copystr(fm_pick[fm_pick_n].path,full,sizeof fm_pick[0].path);fm_pick[fm_pick_n++].dir=items[i].directory;
  }
 }
+// 0.85.0: Burn to disc. The marked things become a music CD (when all are .wav songs, and that is wanted) or a disc with files.
+void burn_say(const char* text,FileDialog kind){show_dialog("Burn to disc",text);file_dialog=kind;auto& w=windows[1];if(!w.max){w.h+=70;fit(w);}dirty=true;}
+void burn_quit(){optical::forget_disc(false);}
+void burn_prepare(bool music){
+ if(!burner::take()){show_dialog("Burn to disc","The disc drive is busy.");return;}
+ auto& j=burner::job;j.music=music;bool ok=true;
+ for(unsigned i=0;i<fm_pick_n&&ok;++i)ok=music?burner::add_song(fm_pick[i].path):burner::add_root(fm_pick[i].path,fm_pick[i].dir);
+ if(ok&&!music){ok=burner::fill();burner::name_disc(fm_pick_n==1&&fm_pick[0].dir?burner::leaf(fm_pick[0].path):"MOKI");}
+ if(!ok||!burner::look()){burn_quit();show_dialog("Burn to disc",burner::trouble);return;}
+ char b[900];burner::describe(b,sizeof b);
+ if(j.erase_first)append(b,sizeof b,"\nThis rewritable disc already has something on it. EVERYTHING ON IT WILL BE ERASED first.");
+ else append(b,sizeof b,"\nPractice goes through all of it without writing, so no disc is wasted.");
+ append(b,sizeof b,"\nPlug the laptop in, and leave the disc in until it is done.");
+ burn_say(b,FileDialog::Burn);
+}
+void burn_ask(){
+ fm_collect();if(!fm_pick_n)return;
+ bool songs=true;for(unsigned i=0;i<fm_pick_n;++i){const size_t l=jfs::length(fm_pick[i].path);if(fm_pick[i].dir||l<5||!jfs::same(fm_pick[i].path+l-4,".WAV"))songs=false;}
+ if(songs)burn_say("What kind of disc?\nA music CD plays in a car or a stereo. A file disc keeps the songs as files, for a computer.",FileDialog::BurnKind);
+ else burn_prepare(false);
+}
+void burn_text(){auto& j=burner::job;char t[300]="";append(t,sizeof t,j.doing());const auto s=j.state;
+ if(s==burn::State::Write||s==burn::State::Track||s==burn::State::Check){append(t,sizeof t,"\n");number_line(t,sizeof t,"",j.percent(),"% done");}
+ else append(t,sizeof t,"\nThis part can take some minutes.");
+ append(t,sizeof t,"\nDo not turn the laptop off.");if(!jfs::same(t,message)){copystr(message,t,sizeof message);dirty=true;}}
+void burn_go(bool practice){burner::start(practice);show_dialog("Burn to disc","");file_dialog=FileDialog::Burning;burn_text();}
+void burn_tick(){                                                  // from the desktop loop
+ if(!burner::busy())return;
+ if(file_dialog!=FileDialog::Burning||!windows[1].open){show_dialog("Burn to disc","");file_dialog=FileDialog::Burning;burn_text();}      // it stays in sight until it is over
+ if(burner::work()){burn_text();return;}
+ char t[700];burner::result(t,sizeof t);auto& j=burner::job;
+ if(j.practice&&j.state==burn::State::Done){append(t,sizeof t,"\nBurn it for real now?");burn_say(t,FileDialog::Burn);return;}
+ show_dialog("Burn to disc",t);file_dialog=FileDialog::Details;dirty=true;
+}
 void fm_result(const char* title,unsigned done,unsigned all,const char* what,const char* name,const char* why){
  char body[900]="";number_line(body,sizeof body,"",done," of ");number_line(body,sizeof body,"",all,"");append(body,sizeof body,what);
  append(body,sizeof body,"\nThe first problem was with:\n");append(body,sizeof body,name);append(body,sizeof body,"\n");append(body,sizeof body,why?why:"It could not be done.");
@@ -442,6 +477,7 @@ void choose_file_action(int action){
  if(action==FA_COPY||action==FA_MOVE){fm_clip(action==FA_MOVE);return;}
  if(action==FA_COPYPATH){fm_copy_paths();return;}
  if(action==FA_DELETE){fm_delete_ask();return;}
+ if(action==FA_BURN){burn_ask();return;}
  item_path(operation_source,sizeof operation_source,item.name);
  operation_directory=item.directory;
  operation_length=0;
@@ -490,7 +526,9 @@ void paint_file_dialog(Window& w){
   button(w.x+w.w-190,buttons,84,"Restore");button(w.x+w.w-96,buttons,84,"Close");return;
  }
  if(file_dialog==FileDialog::Delete&&fm_can_keep()){button(w.x+w.w-280,buttons,76,"Cancel");button(w.x+w.w-194,buttons,96,"Forever");button(w.x+w.w-88,buttons,76,"Delete");return;}
- if(file_dialog==FileDialog::Formatting)return;
+ if(file_dialog==FileDialog::Formatting||file_dialog==FileDialog::Burning)return;
+ if(file_dialog==FileDialog::BurnKind){button(w.x+w.w-316,buttons,84,"Cancel");button(w.x+w.w-222,buttons,108,"File disc");button(w.x+w.w-104,buttons,94,"Music CD");return;}
+ if(file_dialog==FileDialog::Burn){button(w.x+w.w-292,buttons,84,"Cancel");if(!burner::job.erase_first&&!burner::job.practice)button(w.x+w.w-198,buttons,94,"Practice");button(w.x+w.w-94,buttons,84,"Burn");return;}
  if(file_dialog==FileDialog::DriveNote){button(w.x+w.w-196,buttons,102,"Format...");button(w.x+w.w-84,buttons,72,"Close");return;}
  if(file_dialog==FileDialog::Format){button(w.x+w.w-188,buttons,84,"Cancel");button(w.x+w.w-94,buttons,84,"Format");return;}
  if(file_dialog==FileDialog::Details)button(w.x+w.w-84,buttons,72,"Close");
@@ -502,22 +540,24 @@ void paint_file_dialog(Window& w){
 void file_dialog_click(){
  auto& w=windows[1];
  int y=w.y+w.h-38;
- if(file_dialog==FileDialog::Formatting)return;                      // it is over when it is over
- if(hit(w.x+w.w-36,w.y,36,30)){close_file_dialog();return;}   // the title bar's close button
+ if(file_dialog==FileDialog::Formatting||file_dialog==FileDialog::Burning)return;                      // it is over when it is over
+ if(hit(w.x+w.w-36,w.y,36,30)){if(file_dialog==FileDialog::Burn)burn_quit();close_file_dialog();return;}   // the title bar's close button
  if(file_dialog==FileDialog::Undelete){
   if(hit(w.x+w.w-190,y,84,30)){fm_undelete_do();return;}
   if(hit(w.x+w.w-96,y,84,30)){close_file_dialog();return;}
   const int i=(pointer_y-w.y-100)/24;if(pointer_y>=w.y+100&&i<undel_n&&pointer_y<y&&hit(w.x+12,w.y+100,w.w-24,undel_n*24))undel_sel=i;return;}
  if(file_dialog==FileDialog::Delete&&fm_can_keep()){
   if(hit(w.x+w.w-280,y,76,30))close_file_dialog();else if(hit(w.x+w.w-194,y,96,30))fm_delete_run(true);else if(hit(w.x+w.w-88,y,76,30))fm_delete_run(false);return;}
+ if(file_dialog==FileDialog::BurnKind){if(hit(w.x+w.w-316,y,84,30))close_file_dialog();else if(hit(w.x+w.w-222,y,108,30))burn_prepare(false);else if(hit(w.x+w.w-104,y,94,30))burn_prepare(true);return;}
+ if(file_dialog==FileDialog::Burn){if(hit(w.x+w.w-292,y,84,30)){burn_quit();close_file_dialog();}else if(!burner::job.erase_first&&!burner::job.practice&&hit(w.x+w.w-198,y,94,30))burn_go(true);else if(hit(w.x+w.w-94,y,84,30))burn_go(false);return;}
  if(file_dialog==FileDialog::DriveNote){if(hit(w.x+w.w-196,y,102,30))format_ask();else if(hit(w.x+w.w-84,y,72,30))close_file_dialog();return;}
  if(file_dialog==FileDialog::Format){if(hit(w.x+w.w-188,y,84,30))close_file_dialog();else if(hit(w.x+w.w-94,y,84,30))format_go();return;}
  if(file_dialog!=FileDialog::Details&&hit(w.x+w.w-170,y,76,30)){close_file_dialog();return;}
  if(hit(w.x+w.w-84,y,72,30))perform_file_operation();
 }
 void file_dialog_key(char c){
- if(file_dialog==FileDialog::Formatting)return;
- if(c==27){close_file_dialog();return;}
+ if(file_dialog==FileDialog::Formatting||file_dialog==FileDialog::Burning)return;
+ if(c==27){if(file_dialog==FileDialog::Burn)burn_quit();close_file_dialog();return;}
  // Delete requires the labeled button or Y; Return never confirms removal.
  if(file_dialog==FileDialog::Delete){
   if(c=='y'||c=='Y'){perform_file_operation();return;}
@@ -525,7 +565,7 @@ void file_dialog_key(char c){
   if((c=='f'||c=='F')&&fm_can_keep()){fm_delete_run(true);return;}
  }
  if(file_dialog==FileDialog::Undelete&&(c==1||c==2)){undel_sel=c==1?(undel_sel?undel_sel-1:0):(undel_sel+1<undel_n?undel_sel+1:undel_sel);dirty=true;return;}
- if(c=='\n'&&file_dialog==FileDialog::Format)return;                // only the button formats, never Return
+ if(c=='\n'&&(file_dialog==FileDialog::Format||file_dialog==FileDialog::BurnKind||file_dialog==FileDialog::Burn))return;                // only the button formats, never Return
  if(c=='\n'&&file_dialog==FileDialog::DriveNote){close_file_dialog();return;}
  if(c=='\n'&&file_dialog!=FileDialog::Delete){perform_file_operation();return;}
  if(file_dialog_input()){

@@ -1,6 +1,6 @@
 // The disc drive (0.84.2) as drive D:, read only. include/disc.hpp knows discs; this file has the wires (a SATA port in AHCI mode, or an old IDE port),
 // looks now and then whether a disc went in or out, and makes D: a drive for the rest of MOKI (kernel/zhooks.inc). Included by main.cpp after drives.inc.
-// The disc drive has a SATA port of its own: nothing here touches the port of the laptop's own drive, and no command here can write.
+// The disc drive has a SATA port of its own: nothing here touches the port of the laptop's own drive. Data goes to the disc drive only through packet_out, for burning (kernel/burner.inc, 0.85.0).
 namespace optical{
 disc::Drive drive;
 enum Wire{Nothing,Sata,Ide};Wire wire=Nothing;
@@ -9,16 +9,16 @@ bool ready=false,looked=false,busy=false;uint64_t next_ms=0;unsigned tries=0;
 uint64_t now_ms(){return perf::ticks()/(tsc_per_ms?tsc_per_ms:1000000);}
 // ---- SATA ----
 // One command with its own waiting: an error leaves the port stopped, and it is started again here.
-bool sata_send(uint8_t ata_cmd,const uint8_t* cdb,unsigned len,unsigned ms,uint8_t& err){
+bool sata_send(uint8_t ata_cmd,const uint8_t* cdb,unsigned len,unsigned ms,uint8_t& err,bool send=false){                // send: the data goes to the drive (only kernel/burner.inc does that)
  using namespace ahcix;
  const uint32_t pb=port.pb;err=0xff;
  if(len>32768||(rd(port.base,pb+0x28)&15)!=3)return false;
  uint32_t* h=reinterpret_cast<uint32_t*>(vptr(port.clb));const unsigned parts=(len+4095)/4096;
- h[0]=5u|(cdb?1u<<5:0u)|(parts<<16);h[1]=0;h[2]=uint32_t(port.ct);h[3]=uint32_t(port.ct>>32);
+ h[0]=5u|(cdb?1u<<5:0u)|(send?1u<<6:0u)|(parts<<16);h[1]=0;h[2]=uint32_t(port.ct);h[3]=uint32_t(port.ct>>32);
  uint8_t* t=vptr(port.ct);for(unsigned i=0;i<0x80;++i)t[i]=0;
  t[0]=0x27;t[1]=0x80;t[2]=ata_cmd;
  // "by itself" (DMA) only for round sizes: many disc drives stumble over it otherwise (Linux does the same)
- if(cdb){t[3]=len&&!(len&15)?uint8_t(1|(dmadir?4:0)):uint8_t(0);t[5]=uint8_t(len);t[6]=uint8_t(len>>8);for(unsigned i=0;i<12;++i)t[0x40+i]=cdb[i];}
+ if(cdb){t[3]=len&&!(len&15)?uint8_t(1|(dmadir&&!send?4:0)):uint8_t(0);t[5]=uint8_t(len);t[6]=uint8_t(len>>8);for(unsigned i=0;i<12;++i)t[0x40+i]=cdb[i];}
  uint32_t* p=reinterpret_cast<uint32_t*>(t+0x80);
  for(unsigned i=0;i<parts;++i){const unsigned n=len-i*4096<4096?len-i*4096:4096;p[i*4]=uint32_t(mem[i]);p[i*4+1]=uint32_t(mem[i]>>32);p[i*4+2]=0;p[i*4+3]=((n+1)&~1u)-1;}
  usbx::fence();
@@ -96,12 +96,19 @@ bool wire_send(const uint8_t* cdb,uint8_t* to,unsigned len,unsigned ms,uint8_t& 
  for(unsigned i=0;i<len;i+=4096)__builtin_memcpy(to+i,ahcix::vptr(mem[i/4096]),len-i<4096?len-i:4096);
  return true;
 }
-bool packet(void*,const uint8_t* cdb,uint8_t* to,unsigned len,unsigned ms,disc::Sense& s){
- uint8_t err;if(wire_send(cdb,to,len,ms,err))return true;
+bool explain(uint8_t err,disc::Sense& s){                                              // asks the drive why it said no
  s.key=err==0xff?0xff:uint8_t(err>>4);
  if(err==0xff)return false;
  const uint8_t c[12]={3,0,0,0,18,0};uint8_t b[18]={};if(wire_send(c,b,18,3000,err)&&(b[0]&0x70)==0x70){s.key=b[2]&15;s.asc=b[12];s.ascq=b[13];}
  return false;
+}
+bool packet(void*,const uint8_t* cdb,uint8_t* to,unsigned len,unsigned ms,disc::Sense& s){
+ uint8_t err;return wire_send(cdb,to,len,ms,err)||explain(err,s);
+}
+bool packet_out(void*,const uint8_t* cdb,const uint8_t* from,unsigned len,unsigned ms,disc::Sense& s){
+ if(wire!=Sata||len>32768){s.key=5;s.asc=0x20;return false;}
+ for(unsigned i=0;i<len;i+=4096)__builtin_memcpy(ahcix::vptr(mem[i/4096]),from+i,len-i<4096?len-i:4096);
+ usbx::fence();uint8_t err;return sata_send(0xA0,cdb,len,ms,err,true)||explain(err,s);
 }
 // ---- a disc comes and goes ----
 unsigned news=0;                                                                       // for the desktop: 1 show its files, 2 it is gone, 4 say `note`, 8 show its songs
@@ -112,8 +119,12 @@ void gone(){
  if(ready){news=(news&~9u)|2u;log("DISC: taken out\n");}
  ready=looked=false;tries=0;drive.forget();
 }
+void forget_disc(bool quiet){looked=quiet;ready=false;next_ms=now_ms()+1500;}          // after burning: look at the disc anew, or (quiet) leave it until it was out
+}
+namespace burner{bool busy();void command(int,char**);}
+namespace optical{
 void tick(){
- if(busy)return;
+ if(busy||burner::busy())return;
  const uint64_t t=now_ms();
  if(!next_ms){next_ms=t+3000;return;}                                                 // not while MOKI is starting
  if(t<next_ms)return;
@@ -126,7 +137,7 @@ void tick(){
     ready=true;log("DISC: ");log(drive.label);log(drive.songs?" (music)":"");log("\n");
     news=(news&~2u)|(drive.songs?8u:1u);
     if(drive.movie)tell("This is a movie disc. Its files are on D:, but MOKI cannot play movies yet.");
-   }else if(drive.kind==disc::Kind::Blank)tell("The disc is empty, or MOKI could not find anything on it.");
+   }else if(drive.kind==disc::Kind::Blank)tell("This disc is blank. To put something on it, mark songs or files in Files, right-click them and choose Burn to disc.");
    else tell("A disc went in, but MOKI does not know how it is written, so it cannot be read.");
   }
  }else if(drive.no_disc()){if(looked)gone();tries=0;}
@@ -135,7 +146,7 @@ void tick(){
  else next_ms=t+500;                                                                  // it is getting up to speed
  busy=false;
 }
-bool eject(){if(wire==Nothing)return false;gone();news&=~2u;news|=2u;const bool ok=drive.tray(true);next_ms=now_ms()+1500;return ok;}
+bool eject(){if(wire==Nothing||burner::busy())return false;gone();news&=~2u;news|=2u;const bool ok=drive.tray(true);next_ms=now_ms()+1500;return ok;}
 // ---- D: for the rest of MOKI: the same calls that Z: answers ----
 struct Open{disc::Entry e;uint64_t at=0;bool on=false;};Open piece;
 const char* const only_read="D: is a disc. It can be read, not changed.";
@@ -153,6 +164,7 @@ const char* rend(){piece.on=false;return nullptr;}
 // ---- the Console ----
 bool on_d(const char* p){return p[0]&&p[1]==':'&&jfs::fold(p[0])=='D';}
 bool command(int argc,char** a){
+ if(jfs::same(a[0],"BURN")){burner::command(argc,a);return true;}
  if(jfs::same(a[0],"EJECT")&&argc==2&&jfs::same(a[1],"D:")){say(wire==Nothing?"THERE IS NO DISC DRIVE.\n":eject()?"THE DRAWER IS OPEN.\n":"THE DRIVE DID NOT OPEN.\n");return true;}
  if(argc<2||!on_d(a[1]))return false;
  const bool dir=jfs::same(a[0],"DIR"),copy=jfs::same(a[0],"COPY"),type=jfs::same(a[0],"TYPE");

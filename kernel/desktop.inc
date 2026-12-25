@@ -78,7 +78,10 @@ void label(int x,int y,const char* s,uint32_t rgb=0xe9eef2,int limit=10000,int r
  for(int yy=0;yy<20;++yy)for(int xx=0;xx<10;++xx)if(console_font[code][yy]&(512>>xx))box(x+xx,y+yy,1,1,rgb);}
 }
 void multiline(int x,int y,const char* s,int right,int bottom,int skip=0){
- int visible_y=y;y-=skip*24;int start=x;for(;*s&&y+20<=bottom;++s){if(*s=='\n'){x=start;y+=24;continue;}if(x+10>right){x=start;y+=24;}if(y+20>bottom)break;char b[2]={*s,0};if(y>=visible_y)label(x,y,b);x+=10;}
+ int visible_y=y;y-=skip*24;int start=x;for(;*s&&y+20<=bottom;++s){if(*s=='\n'){x=start;y+=24;continue;}
+  if(*s!=' '&&x>start&&s[-1]==' '){int n=0;while(s[n]&&s[n]!=' '&&s[n]!='\n')++n;if(x+n*10>right&&start+n*10<=right){x=start;y+=24;}}      // 0.85.0: a line ends between words
+  if(*s==' '&&x+10>right)continue;
+  if(x+10>right){x=start;y+=24;}if(y+20>bottom)break;char b[2]={*s,0};if(y>=visible_y)label(x,y,b);x+=10;}
 }
 void decimal(uint64_t v,char* out){char b[24];unsigned n=0;do{b[n++]=char('0'+v%10);v/=10;}while(v);unsigned i=0;while(n)out[i++]=b[--n];out[i]=0;}
 void copystr(char* d,const char*s,unsigned cap){unsigned i=0;while(s[i]&&i+1<cap){d[i]=s[i];++i;}d[i]=0;}
@@ -138,7 +141,7 @@ int window_at_pointer(){
 }
 void fit(Window&w){if(w.w>width-20)w.w=width-20;if(w.h>height-panel-20)w.h=height-panel-20;
  if(w.x+w.w>width)w.x=width-w.w;if(w.x<0)w.x=0;if(w.y<0)w.y=0;if(w.y>height-panel-w.h)w.y=height-panel-w.h;}
-void show_dialog(const char*title,const char*body){dialog_title=title;copystr(message,body,sizeof message);dialog_scroll=0;windows[1].open=true;auto&w=windows[1];if(!w.max){unsigned lines=1,col=0,wrap=unsigned((w.w-28)/10);for(const char*p=body;*p;++p){if(*p=='\n'){++lines;col=0;}else if(++col>=wrap){++lines;col=0;}}w.h=int(lines)*24+70;if(w.h<190)w.h=190;fit(w);}focus_window(1);log("GUI: dialog ");log(title);log("\n");}
+void show_dialog(const char*title,const char*body){dialog_title=title;copystr(message,body,sizeof message);dialog_scroll=0;windows[1].open=true;auto&w=windows[1];if(!w.max){unsigned lines=1,col=0,wrap=unsigned((w.w-28)/10);for(const char*p=body;*p;++p){if(*p=='\n'){++lines;col=0;continue;}if(*p!=' '&&col&&p[-1]==' '){unsigned n=0;while(p[n]&&p[n]!=' '&&p[n]!='\n')++n;if(col+n>wrap&&n<=wrap){++lines;col=0;}}if(*p==' '&&col>=wrap)continue;if(col>=wrap){++lines;col=0;}++col;}w.h=int(lines)*24+70;if(w.h<190)w.h=190;fit(w);}focus_window(1);log("GUI: dialog ");log(title);log("\n");}
 void button(int,int,int,const char*,bool=false);
 void wc_start();
 void web_launch();
@@ -217,6 +220,7 @@ void restore_pointer();
 #include "start_menu.inc"
 // 0.47.0: Restart and Shut Down from the start menu: the same saving as the console commands.
 void desktop_power(bool restart){
+ if(burner::busy())return;                                             // its window says so
  const char* why=power_prepare();
  if(why){show_dialog(restart?"Restart":"Shut Down",why);return;}
  if(restart)power_reboot();else power_off();
@@ -255,7 +259,7 @@ void disc_tick(){                                                    // 0.84.2: 
  if(news&4){news&=~4u;show_dialog("Disc",optical::note);dirty=true;}
 }
 void drive_tick(){
- format_tick();disc_tick();
+ format_tick();burn_tick();disc_tick();
  if(!drive_news)return;
  if(drive_news&2){                                                  // gone: Files does not stay in it
   drive_news&=~2u;cancel_address();if(file_menu)file_menu=false;

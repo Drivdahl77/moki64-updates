@@ -36,7 +36,7 @@ extern bool history_dirty;
 const char* power_prepare(){history_save();if(history_dirty&&filesystem.mounted)return "The command history could not be saved. Nothing was changed.";if(data_present()&&!data_flush())return "The disk could not be flushed. Nothing was changed.";return nullptr;}
 void exchange_init();
 bool exchange_prompt_active();
-bool exchange_command(int,char**);namespace optical{bool command(int,char**);}
+bool exchange_command(int,char**);namespace optical{bool command(int,char**);}namespace burner{bool busy();}
 uint64_t joefs_clock();
 void storage_init(){
  exchange_init();
@@ -96,6 +96,7 @@ const HelpItem help_items[]={
  {"ATTRIB","File attributes","ATTRIB +R a.txt"},
  {"SPARE","Spare system copies","SPARE FIX"},
  {"RETENTION","Future delete days","RETENTION 10"},
+ {"BURN","Write a music CD or a disc with files","BURN MUSIC FOLDER"},
  {"FORMAT","Format blank disk","FORMAT YES"},
  {"PERF","Toggle serial timing","PERF"},
  {"MORE","Page output: | MORE","DIR /S | MORE"},
@@ -320,6 +321,7 @@ namespace gui{bool edit_launch(const char* path);}
 void timer_command();
 // 0.78.0: what REBOOT does, for UPDATE ALL too.
 void save_and_restart(){
+ if(burner::busy()){say("A DISC IS BEING BURNED. WAIT UNTIL IT IS DONE.\n");return;}
  history_save();if(history_dirty&&filesystem.mounted){say("HISTORY FLUSH FAILED. SYSTEM LEFT RUNNING.\n");return;}
  if(data_present()&&!data_flush()){say("FLUSH FAILED. SYSTEM LEFT RUNNING.\n");return;}
  say("DISK FLUSHED. RESTARTING.\n");power_reboot();say("COULD NOT RESTART. HOLD THE POWER BUTTON FOR 5 SECONDS.\n");
@@ -343,7 +345,7 @@ bool storage_command(int argc,char** a){
  for(int i=1;i<argc;++i)if(!((jfs::same(cmd,"WRITE")||jfs::same(cmd,"APPEND"))&&i==2)&&a[i][0]&&a[i][1]==':'&&jfs::fold(a[i][0])=='A'){say("A: IS NOT AVAILABLE. USE C: OR B:.\n");return true;}
  a[0]=const_cast<char*>(cmd);if(optical::command(argc,a))return true;if(pattern_command(argc,a))return true;if(exchange_command(argc,a))return true;
  if(jfs::same(cmd,"HELP")){if(argc>2)say("USE HELP [COMMAND].\n");else filesystem_help(argc==2?a[1]:nullptr);return true;}
- if(jfs::same(cmd,"SHUTDOWN")||jfs::same(cmd,"REBOOT")){const bool reboot=jfs::same(cmd,"REBOOT");if(argc!=1){say(reboot?"USE REBOOT.\n":"USE SHUTDOWN.\n");return true;}history_save();if(history_dirty&&filesystem.mounted){say("HISTORY FLUSH FAILED. SYSTEM LEFT RUNNING.\n");return true;}if(data_present()&&!data_flush()){say("FLUSH FAILED. SYSTEM LEFT RUNNING.\n");return true;}
+ if(jfs::same(cmd,"SHUTDOWN")||jfs::same(cmd,"REBOOT")){const bool reboot=jfs::same(cmd,"REBOOT");if(argc==1&&burner::busy()){say("A DISC IS BEING BURNED. WAIT UNTIL IT IS DONE.\n");return true;}if(argc!=1){say(reboot?"USE REBOOT.\n":"USE SHUTDOWN.\n");return true;}history_save();if(history_dirty&&filesystem.mounted){say("HISTORY FLUSH FAILED. SYSTEM LEFT RUNNING.\n");return true;}if(data_present()&&!data_flush()){say("FLUSH FAILED. SYSTEM LEFT RUNNING.\n");return true;}
   if(reboot){say("DISK FLUSHED. RESTARTING.\n");power_reboot();say("COULD NOT RESTART. HOLD THE POWER BUTTON FOR 5 SECONDS.\n");return true;}
   say("DISK FLUSHED. POWERING OFF.\n");power_off();say("COULD NOT POWER OFF. IT IS SAFE TO HOLD THE POWER BUTTON FOR 5 SECONDS.\n");return true;}
  if(jfs::same(cmd,"FORMAT")&&argc>=2&&jfs::same(a[1],"B:"))return false;                                              // the thumb drive: net_commands.inc
