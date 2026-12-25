@@ -390,8 +390,9 @@ unsigned kbd_leds_try(uint8_t mask,unsigned* seen=nullptr){
  return 0;
 }
 void kbd_set_leds(uint8_t mask){(void)kbd_leds_try(mask);}
+bool key_alone=false;void touchpad_tick();                                 // 0.89.0: while a file is being written: only the keyboard and the pointer, no disks and no network
 char key(){
- net_tick();
+ if(!key_alone)net_tick();
  static bool leds_ready=false;
  if(!leds_ready){leds_ready=true;kbd_set_leds(0);}
  static bool left=false,right=false,extended=false,caps=false,caps_down=false;

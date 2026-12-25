@@ -15,6 +15,9 @@ struct Link:smb::Transport{
  uint64_t now100ns() override{return (clock_now()+11644473600ull)*10000000ull;}
  void random(uint8_t* o,unsigned n) override{for(unsigned i=0;i<n;++i){seed=seed*1664525u+1013904223u+uint32_t(perf::ticks())+sys_now();o[i]=uint8_t(seed>>13);}}
 };
+// 0.89.0: while the desktop copies files, waiting for the Dell must not freeze the pointer, and Esc must not cut the connection: the copying looks at `esc` itself.
+void (*while_waiting)()=nullptr;bool esc=false;
+bool idle(){if(!while_waiting)return net_cancel_key();if(key()==27)esc=true;while_waiting();return false;}
 Link link;uint8_t ring[ring_size];
 uint8_t work[70000];
 smb::Client cl;
@@ -39,15 +42,15 @@ bool Link::send(const uint8_t* d,unsigned n){
  while(o<n){
   if(!pcb||failed||closed)return false;
   unsigned room=tcp_sndbuf(pcb);
-  if(!room){tcp_output(pcb);if(net::wait([&]{return !pcb||failed||tcp_sndbuf(pcb)>=2*TCP_MSS;},8000,net_cancel_key)!=net::W_DONE)return false;continue;}   // 0.66.6: push what is queued first; wait for real room, not one byte
+  if(!room){tcp_output(pcb);if(net::wait([&]{return !pcb||failed||tcp_sndbuf(pcb)>=2*TCP_MSS;},8000,idle)!=net::W_DONE)return false;continue;}   // 0.66.6: push what is queued first; wait for real room, not one byte
   unsigned k=n-o;if(k>room)k=room;if(k>0xffff)k=0xffff;
-  if(tcp_write(pcb,d+o,uint16_t(k),TCP_WRITE_FLAG_COPY)!=ERR_OK){if(net::wait([&]{return false;},50,net_cancel_key)==net::W_CANCEL)return false;continue;}
+  if(tcp_write(pcb,d+o,uint16_t(k),TCP_WRITE_FLAG_COPY)!=ERR_OK){if(net::wait([&]{return false;},50,idle)==net::W_CANCEL)return false;continue;}
   o+=k;tcp_output(pcb);   // 0.66.6: send right away, not when a timer happens to fire
  }
  return true;
 }
 int Link::recv(uint8_t* out,unsigned cap,unsigned ms){
- auto need=[&](unsigned n){return net::wait([&]{return count>=n||failed||closed;},ms,net_cancel_key)==net::W_DONE&&count>=n;};
+ auto need=[&](unsigned n){return net::wait([&]{return count>=n||failed||closed;},ms,idle)==net::W_DONE&&count>=n;};
  if(!need(4))return -1;
  uint8_t h[4];for(unsigned i=0;i<4;++i)h[i]=ring[(head+i)%ring_size];
  const unsigned n=(unsigned(h[1])<<16)|(unsigned(h[2])<<8)|h[3];
@@ -65,7 +68,7 @@ void why(const char* what){
  else if(s==smb::ST_BAD_SHARE)say("NO SUCH SHARE ON THAT COMPUTER");
  else if(s==smb::ST_ACCESS_DENIED)say("ACCESS DENIED");
  else if(s==smb::ST_NOT_FOUND||s==smb::ST_PATH_NOT_FOUND)say("NOT FOUND");
- else if(s==smb::ST_EXISTS)say("ALREADY EXISTS");
+ else if(s==smb::ST_EXISTS)say("ALREADY EXISTS");else if(s==smb::ST_NO_ROOM)say("THE DISK THERE IS FULL");else if(s==smb::ST_BAD_NAME)say("THAT NAME IS NOT ALLOWED OR TOO LONG");
  else if(s==0xffffffffu)say("NO ANSWER OR AN UNEXPECTED ANSWER FROM THE SERVER");
  else say("SERVER ANSWER");
  say(", CODE ");hex32(s);say(")\n");
@@ -221,6 +224,27 @@ void put(const char* local,const char* remote){
  }else join(leaf_of(local),p,sizeof p);
  upload(local,p);
 }
+// 0.89.0: COPY and MOVE between two places on Z:. The Dell does the work itself when it can.
+void within(const char* a,const char* b,bool move){
+ char from[256],to[256];join(a,from,sizeof from);join(b,to,sizeof to);if(!from[0]){say("NAME A FILE.\n");return;}
+ const unsigned bl=unsigned(jfs::length(b));
+ if((bl&&(b[bl-1]=='\\'||b[bl-1]=='/'||b[bl-1]==':'))||remote_is_folder(to)){
+  unsigned n=unsigned(jfs::length(to));if(n+jfs::length(leaf_of(from))>250){say("THAT NAME IS TOO LONG.\n");return;}
+  if(n)to[n++]='\\';copy(to+n,leaf_of(from),unsigned(sizeof to-n));}
+ if(jfs::same(from,to)){say("THAT IS THE SAME PLACE.\n");return;}
+ if(move){if(!cl.rename(from,to))why("COULD NOT MOVE IT");else say("OK.\n");return;}
+ smb::FileId s,d;uint64_t size=0,at=0;
+ if(!cl.create(from,0x00120089u,1,0x40,0,s,&size)){why("COULD NOT OPEN THE FILE");return;}
+ if(!cl.create(to,0x0012019Fu,2,0x40,0x80,d)){why("COULD NOT CREATE THE COPY");cl.close(s);return;}
+ uint8_t key24[24];bool there=cl.copy_key(s,key24),ok=true,stop=false;
+ while(at<size&&ok&&!stop){
+  if(there){const int64_t k=cl.copy_chunks(key24,d,at,size-at);if(k>0)at+=uint64_t(k);else if(cl.status==0xffffffffu||cl.status==smb::ST_NO_ROOM)ok=false;else there=false;}
+  else{const int r=cl.read(s,at,fetch_buffer,size-at>65536?65536u:unsigned(size-at));ok=r>0;for(int w=0;ok&&w<r;){const int k=cl.write(d,at+unsigned(w),fetch_buffer+w,unsigned(r-w));ok=k>0;w+=k;}if(ok)at+=unsigned(r);}
+  if(ok&&net_cancel_key())stop=true;}
+ if(!ok)why("THE COPY BROKE OFF");
+ if(cl.status!=0xffffffffu||stop){cl.close(s);cl.close(d);if(!ok||stop)cl.remove(to,false);}
+ if(stop)say("STOPPED. NO COPY WAS KEPT.\n");else if(ok){number(size);say(there?" BYTES COPIED (THE DELL DID IT ITSELF).\n":" BYTES COPIED.\n");}
+}
 void type(const char* remote){
  if(!need_up())return;
  char p[256];join(remote,p,sizeof p);
@@ -245,8 +269,8 @@ void help(){
  say("SMB - FILES ON THE DELL (OR ANY SAMBA / WINDOWS SHARE). SMB 2.0.2 AND 2.1, NTLMv2 LOGIN.\n");
  say("  SMB MOUNT Z: HOST SHARE [USER]  LOG IN; THE SHARE BECOMES DRIVE Z: (SMB CONNECT IS THE SAME)\n");
  say("  SMB SAVE KEEPS THE LOGIN (SCRAMBLED, NO PASSWORD); THEN SMB MOUNT ALONE LOGS IN. SMB FORGET ERASES IT.\n");
- say("  PASSWORD IS TYPED AS STARS, NEVER KEPT. THEN: DIR Z:  Z:  TYPE Z:F  COPY Z:F C:  COPY C:F Z:\n");
- say("  DELETE Z:F  MD Z:FOLDER  RD Z:FOLDER  CD Z:FOLDER  (CD .. WORKS). REN AND MOVE ON Z: ARE NOT THERE YET.\n");
+ say("  PASSWORD IS TYPED AS STARS, NEVER KEPT. THEN: DIR Z:  Z:  TYPE Z:F  COPY Z:F C:  COPY C:F Z:  COPY Z:F Z:G\n");
+ say("  DELETE Z:F  MD Z:FOLDER  RD Z:FOLDER  CD Z:FOLDER  (CD .. WORKS).  REN Z:F NEWNAME  MOVE Z:F Z:FOLDER\n");
  say("  SMB DIR [PATH]    SMB CD PATH    SMB TYPE FILE (FIRST 4 KB)    SMB UNMOUNT\n");
  say("  SMB GET REMOTE [LOCAL]   COPY A FILE FROM THE SERVER TO C:\n");
  say("  SMB PUT LOCAL [REMOTE]   COPY A FILE FROM C: TO THE SERVER\n");
@@ -321,6 +345,9 @@ const char* z_fail(const char* what){   // a plain sentence for a dialog; a dead
  if(st==smb::ST_ACCESS_DENIED)put("access denied");
  else if(st==smb::ST_NOT_FOUND||st==smb::ST_PATH_NOT_FOUND)put("not found");
  else if(st==smb::ST_EXISTS)put("already exists");
+ else if(st==smb::ST_NO_ROOM)put("the Dell's disk is full");
+ else if(st==smb::ST_BAD_NAME)put("the name is not allowed there, or too long");
+ else if(st==smb::ST_IN_USE)put("another program is using it");
  else if(st==0xffffffffu){put("the Dell did not answer; Z: is disconnected");drop();z_active=false;}
  else{put("code 0x");for(int sh=28;sh>=0;sh-=4){const unsigned v=(st>>sh)&15;if(n+1<sizeof z_text)z_text[n++]=char(v<10?'0'+v:'A'+v-10);}}
  put(").");z_text[n]=0;return z_text;
@@ -418,6 +445,21 @@ const char* z_rchunk(uint8_t* buf,uint32_t cap,uint32_t& got){
 const char* z_rend(){if(zr_open){cl.close(zr_id);zr_open=false;}return nullptr;}
 const char* z_remove(const char* path,bool folder){char p[256];if(!z_remote(path,p)||!p[0])return "Z: IS NOT CONNECTED.";return cl.remove(p,folder)?nullptr:z_fail("Could not delete that on Z:");}
 const char* z_make_dir(const char* path){char p[256];if(!z_remote(path,p)||!p[0])return "Z: IS NOT CONNECTED.";return cl.make_folder(p)?nullptr:z_fail("Could not make that folder on Z:");}
+// 0.89.0: a new name or another folder on Z:, for a file or a whole folder. The Dell does it itself: nothing crosses the network.
+const char* z_rename(const char* from,const char* to){
+ char p[256],q[256];if(jfs::length(from)>240||jfs::length(to)>240)return "The name with its folders is too long for Z:.";
+ if(!z_remote(from,p)||!p[0]||!z_remote(to,q)||!q[0])return "Z: is not connected.";
+ return cl.rename(p,q)?nullptr:z_fail("Z: could not do that");}
+// A file on Z: copied to another place on Z:, a piece at a time. The Dell copies; if it cannot, the bytes come here and go back.
+struct ZFile{
+ smb::FileId id{};bool on=false;uint8_t key[24]{};
+ void close(){if(on&&up)cl.close(id);on=false;}
+ const char* make(const char* path){                                       // a new file: never over one that is there
+  char p[256];if(jfs::length(path)>240)return "The name with its folders is too long for Z:.";
+  if(!z_remote(path,p)||!p[0])return "Z: is not connected.";
+  if(!cl.create(p,0x0012019Fu,2,0x40,0x80,id))return z_fail("Could not create that file on Z:");
+  on=true;return nullptr;}
+};
 void install_hooks(){zhooks.mounted=&z_mounted_now;zhooks.kind=&z_kind;zhooks.list=&z_list;zhooks.read_all=&z_read_all;zhooks.write_all=&z_write_all;zhooks.remove=&z_remove;zhooks.make_dir=&z_make_dir;zhooks.rbegin=&z_rbegin;zhooks.rchunk=&z_rchunk;zhooks.rend=&z_rend;zhooks.size=&z_size;zhooks.wbegin=&z_wbegin;zhooks.wchunk=&z_wchunk;zhooks.wend=&z_wend;}
 }
 void smb_sync_prompt(){smbk::install_hooks();z_drive_current=smbk::z_active&&smbk::up;if(z_drive_current)smbk::copy(z_drive_cwd,smbk::cwd,sizeof z_drive_cwd);}
@@ -510,8 +552,8 @@ bool zdrive_run(int argc,char** a){
   if(argc!=3){say("USE COMMAND SOURCE DESTINATION.\n");return true;}
   const bool from_z=on_z(a[1]),to_z=on_z(a[2]);
   if(!from_z&&!to_z)return false;
-  if(from_z&&to_z){say("COPY BETWEEN TWO PLACES ON Z: IS NOT THERE YET. COPY TO C: FIRST.\n");return true;}
-  if(move){say("MOVE WITH Z: IS NOT THERE YET. USE COPY, THEN DELETE.\n");return true;}
+  if(from_z&&to_z){smbk::within(a[1],a[2],move);return true;}
+  if(move){say("MOVE BETWEEN Z: AND ANOTHER DRIVE: USE FILES (CUT AND PASTE), OR COPY, THEN DELETE.\n");return true;}
   if(drive_of(from_z?a[2]:a[1])&&drive_of(from_z?a[2]:a[1])!='C'){say("Z: CAN COPY TO AND FROM C: ONLY.\n");return true;}
   if(from_z){const char* dst=a[2];if(drive_of(dst)=='C')dst+=2;smbk::get(a[1],dst);return true;}
   const char* src=a[1];smbk::put(src,a[2]);return true;
@@ -521,7 +563,16 @@ bool zdrive_run(int argc,char** a){
   if(!on_z(a[1]))return false;
   if(md)smbk::md(a[1]);else smbk::del(a[1],rd);return true;
  }
- // REN, WRITE, APPEND, TOUCH
+ if(ren){                                                                    // 0.89.0
+  if(argc!=3){say("USE REN Z:FILE NEWNAME.\n");return true;}
+  if(!on_z(a[1]))return false;
+  for(const char* q=a[2];*q;++q)if(*q=='\\'||*q=='/'||*q==':'){say("REN GIVES A NEW NAME IN THE SAME FOLDER. MOVE PUTS IT IN ANOTHER ONE.\n");return true;}
+  char from[256],to[256];smbk::join(a[1],from,sizeof from);unsigned cut=0;for(unsigned i=0;from[i];++i)if(from[i]=='\\')cut=i+1;
+  smbk::copy(to,from,sizeof to);to[cut]=0;if(cut+jfs::length(a[2])>250){say("THAT NAME IS TOO LONG.\n");return true;}smbk::copy(to+cut,a[2],unsigned(sizeof to-cut));
+  if(!from[0]||!smbk::cl.rename(from,to))smbk::why("COULD NOT RENAME IT");else say("OK.\n");
+  return true;
+ }
+ // WRITE, APPEND, TOUCH
  for(int i=1;i<argc;++i)if(on_z(a[i])){say(c);say(" DOES NOT WORK ON Z: YET.\n");return true;}
  return false;
 }

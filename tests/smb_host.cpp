@@ -52,6 +52,20 @@ int main(int argc,char** argv){(void)argc;
  CHECK(cl.make_folder("sub"));CHECK(cl.make_folder("sub/inner"));
  names.clear();CHECK(cl.list("sub",[&](const smb::DirEntry& d){names.push_back(d.name);return true;}));std::printf("SUB %zu %s\n",names.size(),names.empty()?"":names[0].c_str());
  CHECK(cl.remove("sub/inner",true));CHECK(cl.remove("sub",true));
+ // 0.89.0: new names, other folders, and copies the server makes itself
+ CHECK(cl.make_folder("a"));CHECK(cl.make_folder("b"));
+ {auto make=[&](const char* n,size_t k){smb::FileId f;CHECK(cl.create(n,0x00120116u,5,0x40,0x80,f));for(size_t o=0;o<k;){int w=cl.write(f,o,(const uint8_t*)payload.data()+o%1000,unsigned(k-o>65536?65536:k-o));CHECK(w>0);if(w<=0)break;o+=size_t(w);}CHECK(cl.close(f));};
+  make("a/one.wav",3500001);make("a/two.wav",10);
+  CHECK(!cl.rename("a/one.wav","a/two.wav")&&cl.status==smb::ST_EXISTS);
+  CHECK(!cl.rename("a/none.wav","a/x.wav")&&cl.status==smb::ST_NOT_FOUND);
+  CHECK(cl.rename("a/two.wav","b/\xc3\xa9 two.wav"));CHECK(cl.rename("a/one.wav","a/One.wav"));CHECK(cl.rename("a/One.wav","a/1"));
+  std::string longest(400,'n');CHECK(!cl.rename("a/1",longest.c_str())&&cl.status==smb::ST_BAD_NAME);CHECK(!cl.create(longest.c_str(),0x00120089u,1,0x40,0,id)&&cl.status==smb::ST_BAD_NAME);
+  smb::FileId x,y;uint64_t n=0,at=0;uint8_t key24[24];CHECK(cl.create("a/1",0x00120089u,1,0x40,0,x,&n)&&n==3500001);CHECK(cl.create("b/copy",0x0012019Fu,2,0x40,0x80,y));
+  if(argc>4){CHECK(!cl.copy_key(x,key24));CHECK(cl.status!=0xffffffffu);CHECK(cl.read(x,0,blk,10)==10);}   // a server that cannot: the connection lives on
+  else{CHECK(cl.copy_key(x,key24));while(at<n){int64_t k=cl.copy_chunks(key24,y,at,n-at);CHECK(k>0);if(k<=0)break;at+=uint64_t(k);}}
+  CHECK(cl.close(x));CHECK(cl.close(y));CHECK(!cl.create("b/copy",0x0012019Fu,2,0x40,0x80,y)&&cl.status==smb::ST_EXISTS);
+  if(argc<=4){std::string p1,p2;for(auto f:{"a/1","b/copy"}){auto& p=p1.empty()?p1:p2;CHECK(cl.create(f,0x00120089u,1,0x40,0,x,&n)&&n==3500001);for(;;){int k=cl.read(x,p.size(),blk,65536);if(k<=0)break;p.append((char*)blk,size_t(k));}cl.close(x);}CHECK(p1==p2&&p1.size()==3500001);}
+  CHECK(cl.rename("a","b/inside"));CHECK(cl.remove("b/inside/1",false));CHECK(cl.remove("b/inside",true));CHECK(cl.remove("b/copy",false));CHECK(cl.remove("b/\xc3\xa9 two.wav",false));CHECK(cl.remove("b",true));}
  CHECK(cl.remove("hello.txt",false));
  CHECK(cl.tree_disconnect());CHECK(cl.logoff());close(t.fd);
  std::printf(bad?"SMB host test FAILED\n":"SMB host test finished\n");return bad;

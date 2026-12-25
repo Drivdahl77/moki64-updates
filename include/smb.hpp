@@ -9,8 +9,8 @@
 #pragma GCC diagnostic ignored "-Wmisleading-indentation"
 namespace smb{
 constexpr uint32_t ST_OK=0,ST_PENDING=0x103,ST_MORE=0xC0000016u,ST_NO_MORE_FILES=0x80000006u,ST_END_OF_FILE=0xC0000011u,ST_BUFFER_OVERFLOW=0x80000005u,
- ST_LOGON_FAILURE=0xC000006Du,ST_ACCESS_DENIED=0xC0000022u,ST_NOT_FOUND=0xC0000034u,ST_PATH_NOT_FOUND=0xC000003Au,ST_BAD_SHARE=0xC00000CCu,ST_EXISTS=0xC0000035u;
-enum Cmd:uint16_t{NEGOTIATE=0,SESSION_SETUP=1,LOGOFF=2,TREE_CONNECT=3,TREE_DISCONNECT=4,CREATE=5,CLOSE=6,READ=8,WRITE=9,QUERY_DIRECTORY=14};
+ ST_LOGON_FAILURE=0xC000006Du,ST_ACCESS_DENIED=0xC0000022u,ST_NOT_FOUND=0xC0000034u,ST_PATH_NOT_FOUND=0xC000003Au,ST_BAD_SHARE=0xC00000CCu,ST_EXISTS=0xC0000035u,ST_BAD_NAME=0xC0000033u,ST_NO_ROOM=0xC000007Fu,ST_IN_USE=0xC0000043u;
+enum Cmd:uint16_t{NEGOTIATE=0,SESSION_SETUP=1,LOGOFF=2,TREE_CONNECT=3,TREE_DISCONNECT=4,CREATE=5,CLOSE=6,READ=8,WRITE=9,IOCTL=11,QUERY_DIRECTORY=14,SET_INFO=17};
 // ---- little byte helpers ---------------------------------------------------------------------------------------
 inline void p16(uint8_t* p,uint16_t v){p[0]=uint8_t(v);p[1]=uint8_t(v>>8);}
 inline void p32(uint8_t* p,uint32_t v){for(unsigned i=0;i<4;++i)p[i]=uint8_t(v>>(8*i));}
@@ -222,7 +222,7 @@ struct Client{
   unsigned o=begin(CREATE);uint8_t* b=buf+o;for(unsigned i=0;i<56;++i)b[i]=0;
   p16(b,57);p32(b+4,2);p32(b+24,access);p32(b+28,attrs);p32(b+32,7);p32(b+36,disposition);p32(b+40,options);p16(b+44,uint16_t(H+56));
   char p[300];unsigned n=0;for(const char* q=path;*q&&n<290;++q)p[n++]=*q=='/'?'\\':*q;p[n]=0;
-  const unsigned pl=to_utf16(p,b+56,520);p16(b+46,uint16_t(pl));
+  const unsigned pl=to_utf16(p,b+56,520);p16(b+46,uint16_t(pl));if(path[n]||(n&&!pl)){status=ST_BAD_NAME;return false;}   // 0.89.0: never a name cut short (it could be another file)
   unsigned pad=0;if(!pl){b[56]=0;pad=1;}                                   // an empty name still needs one byte of buffer
   unsigned bo,bl;if(!transact(o+56+pl+pad,CREATE,bo,bl))return false;
   if(status!=ST_OK||bl<88)return false;
@@ -283,6 +283,41 @@ struct Client{
  bool remove(const char* path,bool folder){   // delete on close
   FileId id;if(!create(path,0x00010000u|0x00100080u,1,(folder?1u:0x40u)|0x1000u,0,id))return false;return close(id);
  }
+ // 0.89.0: a new name, or another folder of the same share, for a file or a whole folder: nothing is copied. Never writes over something that is there.
+ bool rename(const char* from,const char* to){
+  FileId id;if(!create(from,0x00110080u,1,0,0,id))return false;       // may be deleted (what a rename asks for) + read attributes + synchronize
+  unsigned o=begin(SET_INFO);uint8_t* b=buf+o;for(unsigned i=0;i<32+24;++i)b[i]=0;
+  p16(b,33);b[2]=1;b[3]=10;p16(b+8,uint16_t(H+32));for(unsigned i=0;i<16;++i)b[16+i]=id.b[i];
+  char p[300];unsigned n=0;for(const char* q=to;*q&&n<290;++q)p[n++]=*q=='/'?'\\':*q;p[n]=0;
+  const unsigned nl=to_utf16(p,b+32+20,520);
+  if(!nl||to[n]){close(id);status=ST_BAD_NAME;return false;}
+  p32(b+32+16,nl);unsigned len=20+nl;while(len<24)b[32+len++]=0;p32(b+4,len);
+  unsigned bo,bl;const bool sent=transact(o+32+len,SET_INFO,bo,bl);const uint32_t st=status;
+  if(!sent)return false;
+  close(id);if(status==0xffffffffu)return false;
+  status=st;return st==ST_OK;}
+ // 0.89.0: the server copies between two of its own files (FSCTL_SRV_COPYCHUNK), so nothing crosses the network. First the key of the open source.
+ bool ioctl(const FileId& id,uint32_t code,const uint8_t* in,unsigned n,unsigned max_out,unsigned& off,unsigned& len){
+  unsigned o=begin(IOCTL);uint8_t* b=buf+o;for(unsigned i=0;i<56;++i)b[i]=0;
+  p16(b,57);p32(b+4,code);for(unsigned i=0;i<16;++i)b[8+i]=id.b[i];p32(b+24,n?H+56:0);p32(b+28,n);p32(b+44,max_out);p32(b+48,1);
+  for(unsigned i=0;i<n;++i)b[56+i]=in[i];
+  unsigned pad=0;if(!n){b[56]=0;pad=1;}
+  unsigned bo,bl;if(!transact(o+56+n+pad,IOCTL,bo,bl))return false;
+  if(status!=ST_OK||bl<48)return false;
+  off=g32(buf+bo+32);len=g32(buf+bo+36);
+  if(off<H||off>bo+bl||len>bo+bl-off){status=ST_BAD_SHARE;return false;}
+  return true;}
+ bool copy_key(const FileId& from,uint8_t key24[24]){
+  unsigned off,len;if(!ioctl(from,0x00140078u,nullptr,0,32,off,len)||len<24)return false;
+  for(unsigned i=0;i<24;++i)key24[i]=buf[off+i];return true;}
+ // Up to 8 MB in pieces of 1 MB (what every server allows). Returns the bytes copied, -1 when it did not work (status says why). `to` must be open for reading and writing.
+ int64_t copy_chunks(const uint8_t key24[24],const FileId& to,uint64_t at,uint64_t bytes){
+  uint8_t in[32+8*24];for(auto& x:in)x=0;for(unsigned i=0;i<24;++i)in[i]=key24[i];
+  if(bytes>8u<<20)bytes=8u<<20;
+  unsigned n=0;for(uint64_t d=0;d<bytes;++n){const uint32_t k=bytes-d<(1u<<20)?uint32_t(bytes-d):1u<<20;p64(in+32+n*24,at+d);p64(in+32+n*24+8,at+d);p32(in+32+n*24+16,k);d+=k;}
+  p32(in+24,n);
+  unsigned off,len;if(!ioctl(to,0x001440F2u,in,32+n*24,12,off,len)||len<12)return -1;
+  const uint32_t done=g32(buf+off+8);return done==bytes?int64_t(done):-1;}
  bool make_folder(const char* path){FileId id;if(!create(path,0x00100080u|0x2u,2,1,0x10,id))return false;return close(id);}
 };
 }

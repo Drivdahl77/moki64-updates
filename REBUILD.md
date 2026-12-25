@@ -91,6 +91,8 @@ from the 0.66.90 source and rebuilds what is missing, then goes further.
 - [x] 0.88.0: mastering several songs (include/song_master.hpp with the chain of apps/studio/master.hpp, which now also runs at 44100; kernel/masterer.inc; master_ask and friends in kernel/file_manager.inc; tests/song_master.cpp compares with Studio itself: at most 2 of 32768 off). NOT tried: on the laptop.
       kernel/zhooks.inc sends D: and Z: each to their own calls). Tested: tests/disc.cpp, tests/optical.cpp (strict pretend SATA port), Bochs with a disc on IDE (CD=file in run-usb.sh).
       NOT tried: Joe's real drive (SATA port 1), a real music CD, a pressed DVD. Not supported: discs that only have UDF. Movies: would need a video player; no breaking of copy protection.
+- [x] 0.89.0: copying in the background (kernel/copier.inc: read its first lines; it replaced fm_transfer and fm_paste's loop), rename and server-side copy in include/smb.hpp (SET_INFO, FSCTL_SRV_COPYCHUNK), 16/24/32 bits in include/song_master.hpp (burn::Song::fine gives 24 bits). Tested: tests/smb_test.py, tests/song_master.cpp (beside Studio's Mix down), and in Bochs (AMD-strict) with tests/smb_server.py as the Dell and a USB stick: every pair of drives compared byte by byte, Cancel, disk full, connection cut, a server without copy support. tools/bochs/run-usb.sh wants XP=', port1=disk, options1="speed:super, path:FILE"'. NOT tried: a real Samba, the laptop.
+      A build from this branch with VERSION 0.88.1 gives the published 0.88.1 but for file paths, so the published kernels have no Wi-Fi/Bluetooth firmware for the built-in Realtek card (the USB card does not need it).
 - [ ] Ideas: FAT16 and exFAT drives.
 
 ## Reusing finished programs

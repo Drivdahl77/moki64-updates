@@ -1,9 +1,9 @@
 // Mastering several songs from Files (0.88.0): include/song_master.hpp knows how; this file reads each song (any drive, .wav or .mp3) and saves a new one,
-// "NAME master.wav", beside it (in the person's MUSIC folder when the song is on a disc). The songs themselves are never changed. The box with the choices is in
+// "NAME master.wav" ("NAME master 24-bit.wav"), beside it (in the person's MUSIC folder when the song is on a disc). The songs themselves are never changed. The box with the choices is in
 // file_manager.inc (master_ask and friends), the Console's MASTER is at the end. Included by main.cpp after mp3maker.inc.
 namespace masterer{
 struct Job{char path[512];};Job job[mp3maker::most];unsigned jobs=0,now=0,done=0,quiet_ones=0;bool running=false,open=false;
-int style=1,loud=3;                                                     // Gentle polish, -14 LUFS: like Studio. The choice is remembered until MOKI stops
+int style=1,loud=3,bits=16;                                                     // Gentle polish, -14 LUFS: like Studio. The choice is remembered until MOKI stops
 album::Master master;burn::Song song;burn::Files files;hdax::Src from;bool from_open=false;uint8_t* room=nullptr;uint64_t room_n=0;
 uint8_t* near=nullptr;uint64_t near_n=0,near_got=0;bool fetching=false;mp3maker::Saver saver;                // 0.88.1: a song from another drive is brought into memory first: it is gone through up to six times
 char target[600]={},trouble[500]={},trouble_with[512]={},folder[512]={};
@@ -18,19 +18,19 @@ void stop(){let_go();running=false;}
 void problem(const char* why){if(!trouble[0]){burner::put(trouble,sizeof trouble,why);burner::put(trouble_with,sizeof trouble_with,mp3maker::leaf(job[now].path));}let_go();++now;}
 bool ready_one();
 bool begin_one(){
- if(const char* e=mp3maker::place(job[now].path," master",".wav",target,sizeof target,folder,sizeof folder)){problem(e);return false;}
+ if(const char* e=mp3maker::place(job[now].path,bits==24?" master 24-bit":bits==32?" master 32-bit":" master",".wav",target,sizeof target,folder,sizeof folder)){problem(e);return false;}
  uint64_t n=0;files={f_open,f_read,f_close};
  if(!f_open(job[now].path,n)){char t[200]="It ";burner::put(t,sizeof t,hdax::mp3_why?hdax::mp3_why:"could not be opened");burner::put(t,sizeof t,".");problem(t);return false;}
  if(job[now].path[0]!='C'&&job[now].path[0]!='c'&&from.size&&from.size<=0x7fffffff&&(near=gui::st_stage_alloc(from.size))){near_n=from.size;near_got=0;fetching=true;return true;}
  return ready_one();}
 bool ready_one(){
- song.want=44100;const char* e=song.open(files,from.size);
+ song.want=44100;song.fine=true;const char* e=song.open(files,from.size);
  if(!e&&song.rate==48000){song.want=48000;e=song.open(files,from.size);}
  if(e){char t[200]="It ";burner::put(t,sizeof t,e);burner::put(t,sizeof t,".");problem(t);return false;}
- room_n=album::Master::bytes(song);
+ room_n=album::Master::bytes(song,unsigned(bits));
  if(room_n<=0x7fffffffull&&!(room=gui::st_stage_alloc(room_n))&&near){drop_near();room=gui::st_stage_alloc(room_n);}      // no room for both: read it from where it is, slower
  if(!room){problem("There is not enough free memory for a song this long. Close Moki Studio and other programs and try again.");return false;}
- master.begin(song,room,style,loud);open=true;return true;}
+ master.begin(song,room,style,loud,unsigned(bits));open=true;return true;}
 void fetch(){
  const uint64_t k=near_n-near_got<131072?near_n-near_got:131072;
  if(hdax::src_read(from,near_got,near+near_got,unsigned(k))!=int(k)){problem("It could not be read all the way.");return;}
@@ -70,15 +70,17 @@ void result(char* o,unsigned cap){
 }
 void choice(char* o,unsigned cap){
  o[0]=0;burner::put(o,cap,uint64_t(jobs));burner::put(o,cap,jobs==1?" song. ":" songs, all done the same way. ");burner::put(o,cap,"\nStyle: ");burner::put(o,cap,studio::mfx::presets()[style].name);
- burner::put(o,cap,"\n");burner::put(o,cap,studio::mfx::presets()[style].about);burner::put(o,cap,"\nLoudness: ");burner::put(o,cap,studio::mfx::target_names[loud]);}
-void command(int argc,char** a){                                          // MASTER SONG.WAV or FOLDER [1-7]
- int n=0;if(argc==3&&a[2][0]>='1'&&a[2][0]<='7'&&!a[2][1])n=a[2][0]-'0';
- if(argc<2||argc>3||(argc==3&&!n)){say("MASTER SONG.WAV [STYLE] OR MASTER FOLDER [STYLE] - MAKES A MASTERED COPY, AS LOUD AS STREAMING (-14 LUFS)\n");for(int i=0;i<studio::mfx::preset_count;++i){char t[8]={' ',char('1'+i),' ',0};say(t);say(studio::mfx::presets()[i].name);say("\n");}say("EASIER: SELECT SONGS IN FILES, RIGHT-CLICK, MASTER.\n");return;}
+ burner::put(o,cap,"\n");burner::put(o,cap,studio::mfx::presets()[style].about);burner::put(o,cap,"\nLoudness: ");burner::put(o,cap,studio::mfx::target_names[loud]);
+ burner::put(o,cap,"\nBits: ");burner::put(o,cap,bits==24?"24, finer than a CD (half as big again)":bits==32?"32, for programs that want it (twice as big)":"16, like a CD");}
+void command(int argc,char** a){                                          // MASTER SONG.WAV or FOLDER [1-7] [16|24|32]
+ int n=0,b=0;bool wrong=argc<2||argc>4;
+ for(int i=2;i<argc&&!wrong;++i){if(!b&&jfs::same(a[i],"16"))b=16;else if(!b&&jfs::same(a[i],"24"))b=24;else if(!b&&jfs::same(a[i],"32"))b=32;else if(!n&&a[i][0]>='1'&&a[i][0]<='7'&&!a[i][1])n=a[i][0]-'0';else wrong=true;}
+ if(wrong){say("MASTER SONG.WAV [STYLE] [BITS] OR MASTER FOLDER [STYLE] [BITS] - MAKES A MASTERED COPY, AS LOUD AS STREAMING (-14 LUFS). BITS: 16, 24 OR 32\n");for(int i=0;i<studio::mfx::preset_count;++i){char t[8]={' ',char('1'+i),' ',0};say(t);say(studio::mfx::presets()[i].name);say("\n");}say("EASIER: SELECT SONGS IN FILES, RIGHT-CLICK, MASTER.\n");return;}
  if(running||mp3maker::running||burner::busy()){say("MOKI IS STILL BUSY WITH OTHER SONGS.\n");return;}
  clear();if(!mp3maker::gather(a[1],[](const char* p){return add(p);}))return;
  if(!jobs){say("THERE IS NO SONG THERE.\n");return;}
- const int s0=style,l0=loud;style=n?n-1:1;loud=3;
+ const int s0=style,l0=loud,b0=bits;style=n?n-1:1;loud=3;bits=b?b:16;
  start();unsigned told=~0u;while(work()){if(told!=now&&open){told=now;say(mp3maker::leaf(job[now].path));say("\n");}const char c=key();if(c==27){stop();say("STOPPED.\n");break;}}
- style=s0;loud=l0;char r[1200];result(r,sizeof r);say(r);say("\n");
+ style=s0;loud=l0;bits=b0;char r[1200];result(r,sizeof r);say(r);say("\n");
 }
 }

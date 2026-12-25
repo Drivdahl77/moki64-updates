@@ -1,3 +1,9 @@
+## 0.89.0 - MovingTruck
+
+Copying shows how far it is: a box with a bar, the percentage, the MB, the time left and Cancel, and the pointer keeps moving. Until now Paste stood still until everything was done. A copy from one folder on the Dell to another is made by the Dell itself, so the songs no longer cross the network twice; if the Dell cannot do that, it goes over the network like before. A new name on the Dell is only a new name: before, the whole file was fetched, sent back and the old one deleted. Moving inside one drive is also only a new name, for folders too (on C: a folder could not be moved into another folder). Nothing is ever written over; when a copy is stopped or fails, the half file is taken away again, and a move deletes the original only after its copy is complete. In the Console REN, MOVE and COPY work between places on Z:.
+
+Mastering from Files: the button Bits chooses 16, 24 or 32 bits for the new songs (Console: MASTER FOLDER 2 24). Songs of 24 and 32 bits are now mastered with all their bits, also when the new song has 16; before, they were cut to 16 first. The 32-bit file holds the same sound as the 24-bit one, like Mix down in Moki Studio.
+
 ## 0.88.1 - LonesomeTown
 
 0.88.0 called every song empty when making an MP3 or burning a music CD (the kernel runs no start-up code for its variables, and one new value was not zero). Fixed, and the tests now begin the way the kernel does. Songs on the Dell or a thumb drive are brought into memory before they are mastered, and new songs go to the Dell in pieces, so the screen does not stand still.

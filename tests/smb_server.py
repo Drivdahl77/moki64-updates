@@ -19,9 +19,10 @@ def md4(data):
 STATUS_OK=0;MORE=0xC0000016;LOGON_FAIL=0xC000006D;NOT_FOUND=0xC0000034;NO_MORE=0x80000006;EOF=0xC0000011;DENIED=0xC0000022;EXISTS=0xC0000035;BADSHARE=0xC00000CC
 def ft(t):return int((t+11644473600)*10000000)
 class Server:
-    def __init__(self,root,user,password,share="files",require_sign=False,port=0,host="127.0.0.1"):
+    def __init__(self,root,user,password,share="files",require_sign=False,port=0,host="127.0.0.1",chunks=True,delay=0,cut_after=0,full_after=0):
         self.root,self.user,self.password,self.share,self.require_sign=root,user,password,share,require_sign
         self.sock=socket.socket();self.sock.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1);self.sock.bind((host,port));self.sock.listen(4)
+        self.chunks,self.delay,self.cut_after,self.full_after=chunks,delay,cut_after,full_after;self.moved=self.copied=0   # 0.89.0: what a server may refuse, and bad luck
         self.port=self.sock.getsockname()[1];self.log=[];self.errors=[]
     def serve(self):
         threading.Thread(target=self._accept,daemon=True).start()
@@ -45,7 +46,9 @@ class Server:
                 if not h:return
                 n=(h[1]<<16)|(h[2]<<8)|h[3];m=self._recvall(c,n)
                 if m is None:return
+                if self.delay and struct.unpack_from('<H',m,12)[0] in (8,9,11):time.sleep(self.delay)
                 r=self.handle(m,st)
+                if self.cut_after and self.moved+self.copied>=self.cut_after:self.cut_after=0;return
                 c.sendall(b'\0'+bytes([(len(r)>>16)&255,(len(r)>>8)&255,len(r)&255])+r)
         except Exception as e:
             self.errors.append(repr(e))
@@ -106,7 +109,7 @@ class Server:
             access,attrs,share,disp,opts,no,nl=struct.unpack_from('<IIIIIHH',body,24)
             name=m[no:no+nl].decode('utf-16le').replace('\\','/');full=os.path.normpath(os.path.join(self.root,name))
             if not full.startswith(os.path.normpath(self.root)):return self.hdr(m,DENIED,cmd)+struct.pack('<HH',9,0)
-            isdir=bool(opts&1);delete=bool(opts&0x1000)
+            isdir=bool(opts&1) or (not opts&0x40 and os.path.isdir(full));delete=bool(opts&0x1000)
             if disp==1 and not os.path.exists(full):return self.hdr(m,NOT_FOUND,cmd)+struct.pack('<HH',9,0)
             if disp==2 and os.path.exists(full):return self.hdr(m,EXISTS,cmd)+struct.pack('<HH',9,0)
             if isdir:
@@ -116,12 +119,12 @@ class Server:
                 if disp in (2,3,5,4) :
                     if disp==5 or disp==4 or not os.path.exists(full):open(full,'wb').close()
                 elif not os.path.isfile(full):return self.hdr(m,NOT_FOUND,cmd)+struct.pack('<HH',9,0)
-            fid=st['next'];st['next']+=1;st['files'][fid]=(full,isdir,delete)
+            fid=st['next'];st['next']+=1;st['files'][fid]=(full,isdir,delete,access)
             sz=0 if isdir else os.path.getsize(full);t=ft(os.path.getmtime(full))
             fidb=struct.pack('<QQ',fid,fid)
             return self.hdr(m,0,cmd)+struct.pack('<HBBIQQQQQQII16sII',89,0,0,1,t,t,t,t,sz,sz,0x10 if isdir else 0x20,0,fidb,0,0)
         def getfile():
-            fid=struct.unpack_from('<Q',body,16 if cmd in (8,9) else (8 if cmd==14 else 8))[0]
+            fid=struct.unpack_from('<Q',body,16 if cmd in (8,9,17) else (8 if cmd==14 else 8))[0]
             return fid,st['files'].get(fid)
         if cmd==14:
             fid,f=getfile()
@@ -148,12 +151,13 @@ class Server:
             ln,off=struct.unpack_from('<IQ',body,4);fid,f=getfile()
             if not f:return self.hdr(m,0xC0000008,cmd)+struct.pack('<HH',9,0)
             with open(f[0],'rb') as fh:
-                fh.seek(off);data=fh.read(ln)
+                fh.seek(off);data=fh.read(ln);self.moved+=len(data)
             if not data:return self.hdr(m,EOF,cmd)+struct.pack('<HH',9,0)
             return self.hdr(m,0,cmd)+struct.pack('<HBBIII',17,80,0,len(data),0,0)+data
         if cmd==9:
             do,ln,off=struct.unpack_from('<HIQ',body,2);fid,f=getfile()
-            data=m[do:do+ln]
+            data=m[do:do+ln];self.moved+=ln
+            if self.full_after and off+ln>self.full_after:return self.hdr(m,0xC000007F,cmd)+struct.pack('<HH',9,0)
             with open(f[0],'r+b') as fh:
                 fh.seek(off);fh.write(data)
             return self.hdr(m,0,cmd)+struct.pack('<HHIIHH',17,0,len(data),0,0,0)
@@ -165,6 +169,46 @@ class Server:
                 except OSError:pass
             st['files'].pop(fid,None)
             return self.hdr(m,0,cmd)+struct.pack('<HHI',60,0,0)+b'\0'*52
+        bad=lambda st_:self.hdr(m,st_,cmd)+struct.pack('<HH',9,0)
+        if cmd==17:                                                      # a new name (FileRenameInformation), as strict as Samba
+            fid,f=getfile();size,typ,cls,ln,off=struct.unpack_from('<HBBIH',body,0)
+            if not f:return bad(0xC0000008)
+            if size!=33 or typ!=1 or cls!=10 or off!=96 or ln<24:self.errors.append("strange rename");return bad(0xC000000D)
+            if not f[3]&0x10000:return bad(DENIED)
+            replace=m[off];nl=struct.unpack_from('<I',m,off+16)[0];name=m[off+20:off+20+nl].decode('utf-16le')
+            if name.startswith('\\') or not name or 20+nl>max(ln,24):self.errors.append("strange name %r"%name);return bad(0xC0000033)
+            to=os.path.normpath(os.path.join(self.root,name.replace('\\','/')))
+            if not os.path.isdir(os.path.dirname(to)):return bad(0xC000003A)
+            low=[x for x in os.listdir(os.path.dirname(to)) if x.lower()==os.path.basename(to).lower()]
+            if low and os.path.join(os.path.dirname(to),low[0])!=f[0] and not replace:return bad(EXISTS)
+            os.rename(f[0],to);st['files'][fid]=(to,)+f[1:]
+            return self.hdr(m,0,cmd)+struct.pack('<H',2)
+        if cmd==11:                                                      # the server copies
+            size,_,code=struct.unpack_from('<HHI',body,0);fid,f=getfile();io,ic,_,_,_,mo,fl=struct.unpack_from('<IIIIIII',body,24)
+            if not f:return bad(0xC0000008)
+            if size!=57 or fl!=1:self.errors.append("strange ioctl")
+            if not self.chunks:return bad(0xC0000010)
+            def ok(out):return self.hdr(m,0,cmd)+struct.pack('<HHIQQIIIIII',49,0,code,fid,fid,112,0,112,len(out),0,0)+out
+            if code==0x140078:
+                if mo<32:return bad(0xC000000D)
+                return ok(struct.pack('<QQQ',fid,77,0)+b'\0'*8)
+            if code==0x1440F2:
+                key,n77,_=struct.unpack_from('<QQQ',m,io);cnt=struct.unpack_from('<I',m,io+24)[0];src=st['files'].get(key)
+                if n77!=77 or not src:return bad(NOT_FOUND)
+                if not f[3]&1 or not f[3]&2 or not src[3]&1:return bad(DENIED)
+                if ic!=32+24*cnt or cnt>16:self.errors.append("strange chunks");return bad(0xC000000D)
+                total=0
+                for i in range(cnt):
+                    so,to,l=struct.unpack_from('<QQI',m,io+32+24*i)
+                    if l>1<<20 or not l:return bad(0xC000000D)
+                    with open(src[0],'rb') as a:a.seek(so);data=a.read(l)
+                    if len(data)!=l:return bad(0xC000000D)
+                    if self.full_after and to+l>self.full_after:return bad(0xC000007F)
+                    with open(f[0],'r+b') as b:b.seek(to);b.write(data)
+                    total+=l
+                self.copied+=total
+                return ok(struct.pack('<III',cnt,0,total))
+            return bad(0xC0000010)
         if cmd in (2,4):
             return self.hdr(m,0,cmd)+struct.pack('<HH',4,0)
         self.errors.append("unknown command %d"%cmd);return self.hdr(m,0xC00000BB,cmd)+struct.pack('<HH',9,0)

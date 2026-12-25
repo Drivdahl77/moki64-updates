@@ -37,7 +37,7 @@ void paint_file_icon(int x,int y,const Item& item){
  }
 }
 
-enum class FileDialog { None, Details, Rename,NewFolder, Copy, Delete, Move, Undelete, DriveNote, Format, Formatting, BurnKind, Burn, Burning, Mp3Making, Master, Mastering };
+enum class FileDialog { None, Details, Rename,NewFolder, Copy, Delete, Move, Undelete, DriveNote, Format, Formatting, BurnKind, Burn, Burning, Mp3Making, Master, Mastering, Copying };
 FileDialog file_dialog=FileDialog::None;
 bool file_menu=false,menu_on_item=false;
 int file_menu_x=0,file_menu_y=0,file_menu_choice=0;
@@ -248,7 +248,6 @@ void close_file_dialog(){
  focus_window(0);
 }
 // ---- 0.62.2: copy and move between folders and drives (C:, B:, Z:) ---------------------------------------
-// The whole file is read into memory, then written to the other place. Folders are not copied.
 uint8_t* st_stage_alloc(uint64_t bytes);void st_stage_free(uint8_t* v,uint64_t bytes);
 bool fm_has_drive(const char* p){return p&&p[0]&&p[1]==':';}
 bool fm_exists(const char* p){
@@ -269,47 +268,7 @@ bool fm_size(const char* p,uint64_t& size){
  return found;
 }
 #include "fm_tree.inc"
-const char* fm_transfer(const char* src,const char* dst_in,bool move){
- char dst[1280];
- // a drive-less name with a backslash belongs to the drive being looked at
- if(fm_has_drive(dst_in))copystr(dst,dst_in,sizeof dst);else{dst[0]=path[0];dst[1]=':';dst[2]=0;append(dst,sizeof dst,dst_in);}
- const char* base=src;for(const char* q=src;*q;++q)if(*q=='\\')base=q+1;
- const unsigned dl=unsigned(jfs::length(dst));
- if(dl&&dst[dl-1]=='\\'){append(dst,sizeof dst,base);}
- else if(any_folder(dst)){append(dst,sizeof dst,"\\");append(dst,sizeof dst,base);}
- if(jfs::same(src,dst))return "That is the same place.";
- uint64_t size=0;
- if(fm_is_dir(src))return fm_folder_transfer(src,dst,move);
- if(!fm_size(src,size))return "That is not there.";
- if(fm_exists(dst))return "A file with that name is already there.";
- const bool sb=is_b_path(src),db=is_b_path(dst);
- if(!sb&&!db&&filesystem.mounted){   // inside C: the file system does it itself
-  if(move){if(!filesystem.rename(src,dst,false,false))return filesystem.error;return nullptr;}
-  if(!filesystem.copy_file(src,dst))return filesystem.error;return nullptr;
- }
- if(size>0x7fffffffull)return "That file is too big to copy here.";
- uint8_t* buf=st_stage_alloc(size?size:1);
- if(!buf)return "There is not enough free memory to copy this file.";
- const char* err=nullptr;
- if(sb){uint64_t got=0;err=b_read_all(src,buf,size,got);if(!err&&got!=size)err="The file could not be read all the way.";}
- else{
-  const int id=filesystem.resolve(src);
-  for(uint64_t at=0;at<size&&!err;){const unsigned n=unsigned(size-at<(1u<<20)?size-at:(1u<<20));
-   if(!filesystem.read_at(unsigned(id),at,buf+at,n))err=filesystem.error;at+=n;}
- }
- if(!err){
-  if(db)err=b_write_all(dst,buf,uint32_t(size));
-  else if(!filesystem.store_text(dst,buf,size_t(size)))err=filesystem.error;
- }
- st_stage_free(buf,size?size:1);
- if(err)return err;
- if(move){
-  if(sb){if(is_z_path(src)){const char* e=hooks(src).remove?hooks(src).remove(src,false):hook_off(src);if(e)return e;}
-         else if(!exchange.remove(src))return exchange.error;}
-  else{const uint64_t now=clock_now();if(!(filesystem.cleanup(now)&&filesystem.protected_delete(src,now)))return filesystem.error;}
- }
- return nullptr;
-}
+#include "copier.inc"
 // The full names of the marked items (or of the selected one).
 void fm_collect(){
  fm_pick_n=0;bool any=false;for(uint64_t w:fm_marks)any=any||w;
@@ -397,20 +356,19 @@ void fm_clip(bool cut){
  dirty=true;
 }
 void fm_paste(){
- if(!fm_clip_n)return;
- unsigned done=0;const char* first=nullptr;char first_name[512]="";char into[1280];copystr(into,path,sizeof into);if(into[0]&&into[jfs::length(into)-1]!='\\')append(into,sizeof into,"\\");
+ if(!fm_clip_n||fc.on)return;
+ char into[1280];copystr(into,path,sizeof into);if(into[0]&&into[jfs::length(into)-1]!='\\')append(into,sizeof into,"\\");
+ fc_begin(fm_clip_cut);
  for(unsigned i=0;i<fm_clip_n;++i){
   const char* src=fm_clip_path[i];const char* base=src;for(const char* q=src;*q;++q)if(*q=='\\')base=q+1;
   char dst[1280];copystr(dst,into,sizeof dst);append(dst,sizeof dst,base);
   if(!fm_clip_cut&&fm_exists(dst))for(unsigned k=2;k<100;++k){       // a copy beside the original: NAME (2).TXT
-   char stem[200];copystr(stem,base,sizeof stem);char ext[60]="";
+   char stem[256];copystr(stem,base,sizeof stem);char ext[60]="";
    if(!fm_is_dir(src)){int dot=-1;for(int j=0;stem[j];++j)if(stem[j]=='.')dot=j;if(dot>0){copystr(ext,stem+dot,sizeof ext);stem[dot]=0;}}
    copystr(dst,into,sizeof dst);append(dst,sizeof dst,stem);number_line(dst,sizeof dst," (",k,")");append(dst,sizeof dst,ext);if(!fm_exists(dst))break;}
-  const char* e=fm_transfer(src,dst,fm_clip_cut);
-  if(!e)++done;else if(!first){first=e;copystr(first_name,src,sizeof first_name);}
+  if(const char* e=fc_add(src,dst)){fc_problem(e,src);auto& t=fc_top[fc.tops++];t.done=false;t.failed=true;t.first=t.end=0;copystr(t.src,src,sizeof t.src);t.dst[0]=0;}
  }
- const unsigned all=fm_clip_n;const bool cut=fm_clip_cut;if(cut&&done){fm_clip_n=0;fm_clip_cut=false;}
- refresh();if(first)fm_result("Paste",done,all,cut?" were moved.":" were copied.",first_name,first);
+ fc_start(true);
 }
 void fm_delete_ask(){
  fm_collect();if(!fm_pick_n)return;
@@ -460,6 +418,14 @@ void fm_copy_paths(){
 }
 bool fm_pathlike(const char* n){for(;*n;++n)if(*n==':'||*n=='\\')return true;return false;}
 
+// Rename, Copy and Move of one thing with a full name typed for it, and everything on Z:. True: the copier has taken it over.
+bool fm_other_place(const char* to,FileDialog action,const char*& failure){
+ const bool move=action==FileDialog::Rename||action==FileDialog::Move;char dst[1280];
+ failure=fm_place(operation_source,to,dst,sizeof dst);if(failure)return false;
+ if(move&&fc_same_drive(operation_source,dst)){failure=fm_rename(operation_source,dst);return false;}
+ fc_begin(move);failure=fc_add(operation_source,dst);if(failure)return false;
+ close_file_dialog();fc_start(false);return true;
+}
 void perform_file_operation(){
  auto action=file_dialog;
  if(action==FileDialog::Details){close_file_dialog();return;}
@@ -471,9 +437,9 @@ void perform_file_operation(){
  if(drive_z){
   if(action==FileDialog::Delete){failure=hooks(operation_source).remove?hooks(operation_source).remove(operation_source,operation_directory):hook_off(operation_source);ok=!failure;}
   else{char dest[1280];if(fm_pathlike(operation_name))copystr(dest,operation_name,sizeof dest);else item_path(dest,sizeof dest,operation_name);
-   failure=fm_transfer(operation_source,dest,action==FileDialog::Rename||action==FileDialog::Move);ok=!failure;}
+   if(fm_other_place(dest,action,failure))return;ok=!failure;}
  }else if(fm_pathlike(operation_name)&&action!=FileDialog::Delete){
-  failure=fm_transfer(operation_source,operation_name,action==FileDialog::Rename||action==FileDialog::Move);ok=!failure;
+  if(fm_other_place(operation_name,action,failure))return;ok=!failure;
  }else if(drive_b){
   if(action==FileDialog::Delete)ok=exchange.remove(operation_source);
   else{
@@ -563,7 +529,8 @@ void paint_file_dialog(Window& w){
  }
  if(file_dialog==FileDialog::Delete&&fm_can_keep()){button(w.x+w.w-280,buttons,76,"Cancel");button(w.x+w.w-194,buttons,96,"Forever");button(w.x+w.w-88,buttons,76,"Delete");return;}
  if(file_dialog==FileDialog::Formatting||file_dialog==FileDialog::Burning)return;
- if(file_dialog==FileDialog::Master){button(w.x+w.w-392,buttons,84,"Cancel");button(w.x+w.w-298,buttons,84,"Style");button(w.x+w.w-204,buttons,100,"Loudness");button(w.x+w.w-94,buttons,84,"Start");return;}
+ if(file_dialog==FileDialog::Copying){if(fc.step)fc_paint(w);button(w.x+w.w-94,buttons,84,"Cancel");return;}
+ if(file_dialog==FileDialog::Master){button(w.x+w.w-476,buttons,84,"Cancel");button(w.x+w.w-382,buttons,84,"Style");button(w.x+w.w-288,buttons,100,"Loudness");button(w.x+w.w-178,buttons,74,"Bits");button(w.x+w.w-94,buttons,84,"Start");return;}
  if(file_dialog==FileDialog::Mp3Making||file_dialog==FileDialog::Mastering){button(w.x+w.w-94,buttons,84,"Stop");return;}
  if(file_dialog==FileDialog::BurnKind){button(w.x+w.w-316,buttons,84,"Cancel");button(w.x+w.w-222,buttons,108,"File disc");button(w.x+w.w-104,buttons,94,"Music CD");return;}
  if(file_dialog==FileDialog::Burn){button(w.x+w.w-292,buttons,84,"Cancel");if(!burner::job.erase_first&&!burner::job.practice)button(w.x+w.w-198,buttons,94,"Practice");button(w.x+w.w-94,buttons,84,"Burn");return;}
@@ -579,11 +546,13 @@ void file_dialog_click(){
  auto& w=windows[1];
  int y=w.y+w.h-38;
  if(file_dialog==FileDialog::Formatting||file_dialog==FileDialog::Burning)return;                      // it is over when it is over
+ if(file_dialog==FileDialog::Copying){if(hit(w.x+w.w-36,w.y,36,30)||hit(w.x+w.w-94,y,84,30))fc.esc=true;return;}
  if(file_dialog==FileDialog::Mastering){if(hit(w.x+w.w-36,w.y,36,30)||hit(w.x+w.w-94,y,84,30))master_stop();return;}
  if(file_dialog==FileDialog::Master){using namespace masterer;
-  if(hit(w.x+w.w-36,w.y,36,30)||hit(w.x+w.w-392,y,84,30))close_file_dialog();
-  else if(hit(w.x+w.w-298,y,84,30)){style=(style+1)%studio::mfx::preset_count;master_choice();}
-  else if(hit(w.x+w.w-204,y,100,30)){loud=(loud+1)%7;master_choice();}
+  if(hit(w.x+w.w-36,w.y,36,30)||hit(w.x+w.w-476,y,84,30))close_file_dialog();
+  else if(hit(w.x+w.w-178,y,74,30)){bits=bits==16?24:bits==24?32:16;master_choice();}
+  else if(hit(w.x+w.w-382,y,84,30)){style=(style+1)%studio::mfx::preset_count;master_choice();}
+  else if(hit(w.x+w.w-288,y,100,30)){loud=(loud+1)%7;master_choice();}
   else if(hit(w.x+w.w-94,y,84,30))master_go();
   return;}
  if(file_dialog==FileDialog::Mp3Making){if(hit(w.x+w.w-36,w.y,36,30)||hit(w.x+w.w-94,y,84,30))mp3_stop();return;}
@@ -603,6 +572,7 @@ void file_dialog_click(){
 }
 void file_dialog_key(char c){
  if(file_dialog==FileDialog::Mp3Making){if(c==27)mp3_stop();return;}
+ if(file_dialog==FileDialog::Copying){if(c==27)fc.esc=true;return;}
  if(file_dialog==FileDialog::Mastering){if(c==27)master_stop();return;}
  if(file_dialog==FileDialog::Master&&c=='\n')return;
  if(file_dialog==FileDialog::Formatting||file_dialog==FileDialog::Burning)return;

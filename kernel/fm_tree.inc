@@ -1,6 +1,5 @@
 // 0.63.6: copy, move and delete whole folders on C:, B: and Z: (included by file_manager.inc).
 // ---- 0.63.6: whole folders (copy, move) on C:, B: and Z: -----------------------------------------------
-const char* fm_transfer(const char* src,const char* dst_in,bool move);
 bool fm_is_dir(const char* p){
  if(is_b_path(p))return b_kind(p)==2;
  if(!filesystem.mounted)return false;const int id=filesystem.resolve(p);return id>=0&&filesystem.entries()[id].kind==2;
@@ -36,24 +35,4 @@ const char* fm_delete_tree(const char* src,unsigned depth,bool forever=false){
  if(is_b_path(src))return exchange.remove(src)?nullptr:exchange.error;
  return filesystem.remove(src,true)?nullptr:filesystem.error;
 }
-const char* fm_copy_tree(const char* src,const char* dst,unsigned depth){
- if(depth>=fm_tree_depth)return "Folders are nested too deeply.";
- const char* e=fm_make_dir(dst);if(e)return e;
- unsigned n=0;fm_each(src,[&](const char* name,bool d){if(n<fm_tree_names&&jfs::length(name)<95){copystr(fm_names[depth][n],name,96);fm_isdir[depth][n]=d;++n;}});
- for(unsigned i=0;i<n;++i){
-  char from[1280],to[1280];fm_join(from,sizeof from,src,fm_names[depth][i]);fm_join(to,sizeof to,dst,fm_names[depth][i]);
-  e=fm_isdir[depth][i]?fm_copy_tree(from,to,depth+1):fm_transfer(from,to,false);
-  if(e)return e;
- }
- return nullptr;
-}
-const char* fm_folder_transfer(const char* src,const char* dst,bool move){
- const unsigned sl=unsigned(jfs::length(src));
- {bool inside=true;for(unsigned i=0;i<sl;++i){char a=src[i],b=dst[i];if(a>='a'&&a<='z')a-=32;if(b>='a'&&b<='z')b-=32;if(a!=b){inside=false;break;}}
-  if(inside&&(dst[sl]==0||dst[sl]=='\\'))return "A folder cannot go inside itself.";}
- if(fm_exists(dst))return "Something with that name is already there.";
- if(move&&!is_b_path(src)&&!is_b_path(dst)&&filesystem.mounted)return filesystem.rename(src,dst,false,true)?nullptr:filesystem.error;
- const char* e=fm_copy_tree(src,dst,0);if(e)return e;
- if(move)return fm_delete_tree(src,0);
- return nullptr;
-}
+// 0.89.0: copying and moving are in copier.inc.

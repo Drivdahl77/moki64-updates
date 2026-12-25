@@ -16,6 +16,7 @@ struct Song{
  unsigned want=0;                                                       // 0.88.0: mastering keeps a song of 48000 a second as it is. 0 means 44100: the kernel runs no constructors,
  unsigned goal()const{return want?want:44100;}                           // so what a global starts with must be zeros (0.88.0 had 44100 here, got 0, and called every song empty)
  unsigned rate=0,channels=0,bits=0,frame=0;bool flt=false;uint64_t data=0,frames=0,out=0;
+ bool fine=false;                                                       // 0.89.0: mastering takes everything the file has: 24 bits (a float song also what is over full scale)
  uint8_t buf[24576];uint64_t buf_at=0;unsigned buf_n=0;bool bad=false;const Files* f=nullptr;
  static uint32_t l32(const uint8_t*p){return disc::Drive::le32(p);}static unsigned l16(const uint8_t*p){return p[0]|(unsigned(p[1])<<8);}
  const char* open(const Files& from,uint64_t size){
@@ -45,6 +46,15 @@ struct Song{
   if(bits==8)return (int(p[0])-128)*256;
   return int16_t(l16(p+bits/8-2));
  }
+ static constexpr int fine_most=1<<27;                                  // 16 times full scale, the room of the mastering chain
+ int one24(const uint8_t* p)const{                                     // one value as 24 bits
+  if(flt){const uint32_t v=l32(p);const int e=int((v>>23)&255)-127;const int64_t m=(v&0x7fffff)|0x800000;int64_t y=0;
+   if(e>=4)y=e==128&&(v&0x7fffff)?0:fine_most;else if(e>=0)y=m<<e;else if(e>=-24)y=(m+(int64_t(1)<<(-e-1)))>>-e;
+   return v>>31?-int(y):int(y);}
+  if(bits==8)return (int(p[0])-128)*65536;
+  if(bits==16)return int(int16_t(l16(p)))*256;
+  return int32_t(uint32_t(p[bits/8-1])<<24|uint32_t(p[bits/8-2])<<16|uint32_t(p[bits/8-3])<<8)>>8;
+ }
  void at(int64_t i,int& l,int& r){                                     // the i-th moment of the song
   if(i<0)i=0;
   if(uint64_t(i)>=frames)i=int64_t(frames)-1;
@@ -52,13 +62,18 @@ struct Song{
    buf_at=uint64_t(i)>8?uint64_t(i)-8:0;uint64_t n=sizeof buf/frame;if(n>frames-buf_at)n=frames-buf_at;buf_n=unsigned(n);
    if(!f->read(data+buf_at*frame,buf,buf_n*frame)){bad=true;for(auto& x:buf)x=0;}
   }
-  const uint8_t* p=buf+(uint64_t(i)-buf_at)*frame;l=one(p);r=channels>1?one(p+bits/8):l;
+  const uint8_t* p=buf+(uint64_t(i)-buf_at)*frame;if(fine){l=one24(p);r=channels>1?one24(p+bits/8):l;return;}l=one(p);r=channels>1?one(p+bits/8):l;
  }
- static int clamp(int64_t v){return v>32767?32767:v<-32768?-32768:int(v);}
+ int clamp(int64_t v)const{if(fine)return v>fine_most?fine_most:v<-fine_most?-fine_most:int(v);return v>32767?32767:v<-32768?-32768:int(v);}
  // n moments of finished sound from `from` on; silence after the end
  void make(uint64_t from,unsigned n,uint8_t* to){
   for(unsigned k=0;k<n;++k,to+=4){
-   int l=0,r=0;const uint64_t o=from+k;
+   int l=0,r=0;moment(from+k,l,r);
+   to[0]=uint8_t(l);to[1]=uint8_t(l>>8);to[2]=uint8_t(r);to[3]=uint8_t(r>>8);
+  }
+ }
+ void make24(uint64_t from,unsigned n,int32_t* to){for(unsigned k=0;k<n;++k,to+=2){int l=0,r=0;moment(from+k,l,r);to[0]=l;to[1]=r;}}   // with `fine` on
+ void moment(uint64_t o,int& l,int& r){
    if(o<out){
     if(rate==goal())at(int64_t(o),l,r);
     else{
@@ -74,8 +89,6 @@ struct Song{
      }
     }
    }
-   to[0]=uint8_t(l);to[1]=uint8_t(l>>8);to[2]=uint8_t(r);to[3]=uint8_t(r>>8);
-  }
  }
 };
 
