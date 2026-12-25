@@ -21,6 +21,7 @@
 #include <shlwapi.h>
 #include <winnetwk.h>
 #include <winioctl.h>
+#include <winver.h>
 #include <ntddscsi.h>
 #include <initguid.h>
 #include <devpropdef.h>
@@ -33,7 +34,7 @@
 #include "mp3.hpp"
 #include "mp3_make.hpp"
 #include "song_master.hpp"
-#define NAV_VERSION L"1.2"
+#define NAV_VERSION L"1.2.1"
 
 // ---- text and lists ----------------------------------------------------------------------------------------------
 [[noreturn]] static void no_memory(){MessageBoxW(nullptr,L"There is not enough free memory.",L"Moki Navigator",MB_ICONERROR);ExitProcess(1);}
@@ -288,10 +289,10 @@ struct Node{Ws path,label;int depth;bool open,asking;};static Vec<Node> tree;sta
 static int sort_by=0;static bool sort_down=false;static unsigned clip_n=0;static bool clip_cut=false;
 static int hover_button=-1,pressed=-1;static bool closing=false;static int wheel_left=0;
 static Ws type_ahead;static uint64_t type_at=0;
-enum Dlg{D_NONE,D_NOTE,D_RENAME,D_FOLDER,D_DELETE,D_MASTER,D_WORK,D_BURNKIND,D_BURN};static Dlg dlg=D_NONE;static Ws dlg_title,dlg_text;static Vec<Ws> picks;static Ws rename_from;
+enum Dlg{D_NONE,D_NOTE,D_RENAME,D_FOLDER,D_DELETE,D_MASTER,D_WORK,D_BURNKIND,D_BURN,D_EJECT};static Dlg dlg=D_NONE;static Ws dlg_title,dlg_text;static Vec<Ws> picks;static Ws rename_from;
 static int m_style=1,m_loud=3,m_bits=16;
 struct Btn{RECT r;Ws text;int id;bool on;};static Vec<Btn> btns;static uint64_t shown_at=0;
-enum Id{B_BACK=1,B_FORWARD,B_UP,B_HOME,B_REFRESH,B_NEW,B_NET,B_CLOSE,B_OK,B_CANCEL,B_DELETE,B_STYLE,B_LOUD,B_BITS,B_START,B_SORT_NAME,B_SORT_SIZE,B_SORT_TIME,B_MUSIC,B_FILES,B_PRACTICE,B_BURN,B_DRIVE,B_EJECT};
+enum Id{B_BACK=1,B_FORWARD,B_UP,B_HOME,B_REFRESH,B_NEW,B_NET,B_CLOSE,B_OK,B_CANCEL,B_DELETE,B_STYLE,B_LOUD,B_BITS,B_START,B_SORT_NAME,B_SORT_SIZE,B_SORT_TIME,B_MUSIC,B_FILES,B_PRACTICE,B_BURN,B_DRIVE,B_EJECT,B_AGAIN,B_ANYWAY};
 static void redraw(){InvalidateRect(window,nullptr,FALSE);}
 static int rows(){const int r=(win_h-S(ROWS_Y+FOOTER))/S(ROW_H);return r<1?1:r;}
 static void clamp(){const int a=int(items.n)-rows();if(top>a)top=a;if(top<0)top=0;const int b=int(tree.n)-rows();if(tree_top>b)tree_top=b;if(tree_top<0)tree_top=0;}
@@ -411,7 +412,7 @@ static Ws count_text(unsigned done,size_t all,const wchar_t* what){return Ws().n
 static void burn_worked(Work* w);
 static void worked(){
  KillTimer(window,1);Work* w=work;work=nullptr;if(closing){free_work(w);DestroyWindow(window);return;}
- if(w->kind==EJECT){const Ws t(w->trouble.empty()?w->result:w->trouble);free_work(w);build_tree();if(t.empty())close_dlg();else note(L"Eject",t);return;}
+ if(w->kind==EJECT){const bool bad=!w->trouble.empty()&&!eject_force&&w->trouble.p[0]==L'D'&&drive_kind(Ws().add(&eject_letter,1).add(L":\\"))!=DRIVE_CDROM;const Ws t(w->trouble.empty()?w->result:w->trouble);free_work(w);build_tree();if(t.empty())close_dlg();else open_dlg(bad?D_EJECT:D_NOTE,L"Eject",t);return;}
  if(w->kind==BURN_LOOK||w->kind==BURN){burn_worked(w);return;}
  const wchar_t* title=dlg_title.c();Ws t,last;for(auto& x:w->top)if(x.done&&(w->kind==COPY||w->kind==MOVE))last=leaf(x.dst.c());
  if(w->kind==COPY||w->kind==MOVE){
@@ -437,8 +438,8 @@ static void master_box(){
  const auto& p=studio::mfx::presets()[m_style];Ws t;t.num(n).add(n==1?L" song.":L" songs, all done the same way.").add(L"\nStyle: ").ascii(p.name).add(L"\n").ascii(p.about).add(L"\nLoudness: ").ascii(studio::mfx::target_names[m_loud]);
  t.add(L"\nBits: ").add(m_bits==24?L"24, finer than a CD (half as big again)":m_bits==32?L"32, for programs that want it (twice as big)":L"16, like a CD");open_dlg(D_MASTER,L"Master",t);}
 // ---- Eject -------------------------------------------------------------------------------------------------------------------
-static void eject(wchar_t c){
- if(dlg!=D_NONE||work)return;c=wchar_t(c&~32);wchar_t me[MAX_PATH*2]={0},sys[MAX_PATH];GetModuleFileNameW(nullptr,me,MAX_PATH*2);
+static void eject(wchar_t c,bool force=false){
+ if(work||(dlg!=D_NONE&&dlg!=D_EJECT))return;eject_force=force;c=wchar_t(c&~32);wchar_t me[MAX_PATH*2]={0},sys[MAX_PATH];GetModuleFileNameW(nullptr,me,MAX_PATH*2);
  if(me[1]==L':'&&(me[0]&~32)==c){note(L"Eject",L"Moki Navigator itself was started from this drive, so it cannot let go of it.\nClose Moki Navigator, copy it to this computer (the Desktop, for example), and start it from there.");return;}
  if(GetSystemDirectoryW(sys,MAX_PATH))SetCurrentDirectoryW(sys);              // it may have been started in a folder of that drive
  if(path.n>1&&path.p[1]==L':'&&(path.p[0]&~32)==c)navigate(home());           // do not stay on it
@@ -486,8 +487,10 @@ static void named(){                                                       // OK
 static void rename_box(){if(selected<0)return;rename_from=items[size_t(selected)].name;ask_name(D_RENAME,L"Rename",Ws(L"Enter a new name for it in this folder.\nNow: ").add(rename_from),rename_from.c());}
 static void open_selected(){
  if(selected<0)return;const Entry& e=items[size_t(selected)];const Ws p=join(path,e.name.c());if(e.dir){navigate(p);return;}
- const INT_PTR r=reinterpret_cast<INT_PTR>(ShellExecuteW(window,nullptr,p.c(),nullptr,path.c(),SW_SHOWNORMAL));
- if(r==SE_ERR_NOASSOC)ShellExecuteW(window,L"openas",p.c(),nullptr,path.c(),SW_SHOWNORMAL);else if(r<=32&&GetLastError()!=ERROR_CANCELLED)note(L"Open",why(DWORD(r)));}
+ // a program keeps the folder it is started in open for as long as it runs: only programs get it, not the player of a song
+ const wchar_t* e_=ext_of(e.name.c());const Ws in_(same(e_,L".exe")||same(e_,L".bat")||same(e_,L".cmd")?path:home());
+ const INT_PTR r=reinterpret_cast<INT_PTR>(ShellExecuteW(window,nullptr,p.c(),nullptr,in_.c(),SW_SHOWNORMAL));
+ if(r==SE_ERR_NOASSOC)ShellExecuteW(window,L"openas",p.c(),nullptr,in_.c(),SW_SHOWNORMAL);else if(r<=32&&GetLastError()!=ERROR_CANCELLED)note(L"Open",why(DWORD(r)));}
 static void properties(){SHELLEXECUTEINFOW s;memset(&s,0,sizeof s);s.cbSize=sizeof s;s.fMask=SEE_MASK_INVOKEIDLIST;s.hwnd=window;s.lpVerb=L"properties";const Ws p=selected>=0?join(path,items[size_t(selected)].name.c()):path;s.lpFile=p.c();s.nShow=SW_SHOW;ShellExecuteExW(&s);}
 
 // ---- drawing -----------------------------------------------------------------------------------------------------------
@@ -524,7 +527,7 @@ static void work_text(Ws& t,unsigned& pc){
  const uint64_t gone=GetTickCount64()-w.started;
  if(gone>2000&&d>total/100&&d<total){const uint64_t s=gone*((total-d)/1000+1)/(d/1000+1)/1000;if(s<10)t.add(L"A few seconds left");else if(s<55)t.add(L"About ").num((s+5)/10*10).add(L" seconds left");else if(s<90)t.add(L"About a minute left");else t.add(L"About ").num((s+30)/60).add(L" minutes left");}}
 static bool only_songs(){for(auto& e:items)if(e.marked&&(e.dir||!is_song(e.name.c())))return false;return true;}
-static RECT dlg_rect(){const int w=S(600)<win_w-S(10)?S(600):win_w-S(10),h=dlg==D_NOTE||dlg==D_DELETE||dlg==D_BURN?S(262):S(236);int x=(win_w-w)/2,y=(win_h-h)/2-S(20);if(x<0)x=0;if(y<0)y=0;return {x,y,x+w,y+h};}
+static RECT dlg_rect(){const int w=S(600)<win_w-S(10)?S(600):win_w-S(10),h=dlg==D_NOTE||dlg==D_EJECT||dlg==D_DELETE||dlg==D_BURN?S(262):S(236);int x=(win_w-w)/2,y=(win_h-h)/2-S(20);if(x<0)x=0;if(y<0)y=0;return {x,y,x+w,y+h};}
 static void paint_dlg(){
  const RECT r=dlg_rect();const int x=r.left,y=r.top,w=r.right-r.left,b=r.bottom-S(38),e=r.right;
  box(x-S(1),y-S(1),w+S(2),r.bottom-y+S(2),0x0e171e);box(x,y,w,r.bottom-y,0x24303b);box(x,y,w,S(30),0x3f7f9d);SelectObject(dc,bold);text(x+S(12),y+S(4),dlg_title.c(),0xffffff,e-S(12));SelectObject(dc,font);
@@ -536,6 +539,7 @@ static void paint_dlg(){
  if(name)box(x+S(14),b-S(32),w-S(28),S(26),0x15232d);
  switch(dlg){
   case D_NOTE:button(e-S(96),b,S(84),L"Close",B_CLOSE);break;
+  case D_EJECT:button(e-S(350),b,S(84),L"Cancel",B_CLOSE);button(e-S(256),b,S(100),L"Try again",B_AGAIN);button(e-S(146),b,S(134),L"Eject anyway",B_ANYWAY);break;
   case D_RENAME:case D_FOLDER:button(e-S(190),b,S(84),L"Cancel",B_CLOSE);button(e-S(96),b,S(84),L"OK",B_OK);break;
   case D_DELETE:button(e-S(190),b,S(84),L"Cancel",B_CLOSE);button(e-S(96),b,S(84),L"Delete",B_DELETE);break;
   case D_MASTER:button(e-S(476),b,S(84),L"Cancel",B_CLOSE);button(e-S(382),b,S(84),L"Style",B_STYLE);button(e-S(288),b,S(100),L"Loudness",B_LOUD);button(e-S(178),b,S(74),L"Bits",B_BITS);button(e-S(94),b,S(84),L"Start",B_START);break;
@@ -576,6 +580,7 @@ static void press(int id){
   case B_NEW:ask_name(D_FOLDER,L"New Folder",L"The name of the new folder:",L"New Folder");break;
   case B_NET:WNetConnectionDialog(window,RESOURCETYPE_DISK);build_tree();redraw();break;
   case B_EJECT:eject_menu(S(638),S(38));break;
+  case B_AGAIN:eject(eject_letter);break;case B_ANYWAY:eject(eject_letter,true);break;
   case B_CLOSE:close_dlg();break;case B_OK:named();break;case B_DELETE:delete_now();break;
   case B_MUSIC:burn_start(true);break;case B_FILES:burn_start(false);break;case B_DRIVE:burn_drive=next_disc(burn_drive);burn_kind();break;case B_PRACTICE:burn_go(true);break;case B_BURN:burn_go(false);break;
   case B_CANCEL:if(work&&work->kind!=BURN){work->cancel=1;work->stop=TRUE;redraw();}break;
