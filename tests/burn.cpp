@@ -30,10 +30,15 @@ int main(int c,char**v){
   const unsigned bits[]={8,16,24,32,32,16},ch[]={2,2,2,2,2,1};const bool fl=k==4;store.clear();store["S"]=wav(rate,ch[k],bits[k],fl,rate*2);static burn::Song s;memset((void*)&s,0,sizeof s);uint64_t n;f_open("S",n);
   burn::Files f{f_open,f_read,f_close};const char*e=s.open(f,n);++checks;if(e||s.out!=88200){printf("FAILED song %u %d: %s\n",rate,k,e?e:"length");return 1;}
   B o(88200*4);for(unsigned a=0;a<88200;a+=588*13)s.make(a,a+588*13>88200?88200-a:588*13,&o[a*4]);f_close();
-  double worst=0;for(unsigned i=100;i<88000;++i)for(int q=0;q<2;++q){const double want=16383.5*sin(6.283185307179586*440*(q&&ch[k]>1?2:1)*i/44100),got=int16_t(o[i*4+unsigned(q)*2]|o[i*4+unsigned(q)*2+1]<<8);if(fabs(want-got)>worst)worst=fabs(want-got);}
-  // the average of high rates sits a little beside the exact moment, 8 bits are coarse
-  const double allow=k==0?(rate<=11025?700:rate>50000?1900:450):rate<=8000?520:rate<=11025?180:rate>50000?1800:30;++checks;if(worst>allow){printf("FAILED sound: %u Hz kind %d off by %.0f\n",rate,k,worst);return 1;}
+  double worst=0;for(unsigned i=200;i<88000-200;++i)for(int q=0;q<2;++q){const double want=16383.5*sin(6.283185307179586*440*(q&&ch[k]>1?2:1)*i/44100),got=int16_t(o[i*4+unsigned(q)*2]|o[i*4+unsigned(q)*2+1]<<8);if(fabs(want-got)>worst)worst=fabs(want-got);}
+  const double allow=k==0?600:4;++checks;if(worst>allow){printf("FAILED sound: %u Hz kind %d off by %.0f\n",rate,k,worst);return 1;}
  }
+ // ---- treble goes through unchanged, and what a CD cannot hold does not fold back (0.89.1) ----
+ for(unsigned rate:{48000u,88200u,96000u,192000u})for(const double hz:{1000.0,10000.0,16000.0,19500.0,25000.0,30000.0,40000.0}){
+  if(hz>rate*.499)continue;B w=wav(rate,2,24,false,rate);for(unsigned i=0;i<rate;++i){const int v=int(lrint(6000000*sin(6.283185307179586*hz*i/rate)));for(int q=0;q<2;++q)for(int z=0;z<3;++z)w[w.size()-size_t(rate-i)*6+size_t(q)*3+size_t(z)]=uint8_t(v>>(8*z));}
+  store.clear();store["S"]=w;static burn::Song s;memset((void*)&s,0,sizeof s);s.fine=true;uint64_t n;f_open("S",n);burn::Files f{f_open,f_read,f_close};CHECK(!s.open(f,n)&&s.out==44100);
+  std::vector<int32_t> o(88200);s.make24(0,44100,o.data());f_close();double worst=0;for(unsigned i=500;i<43600;++i){const double e=fabs(o[2*i]-(hz<20000?6000000*sin(6.283185307179586*hz*i/44100):0));if(e>worst)worst=e;}
+  ++checks;const double db=20*log10(worst/6000000+1e-12);if(c>3)printf("%u Hz file, tone %.0f: error %.1f dB\n",rate,hz,db);if(db>-80){printf("FAILED treble: %u Hz, tone %.0f: %.1f dB\n",rate,hz,db);return 1;}}
  {store.clear();store["S"]=B(100,1);Burner b;fresh(b,true);CHECK(j.add_song("S")&&j.add_song("nothing")&&!j.tracks);}
  // ---- music CDs ----
  for(int k=0;k<8;++k){

@@ -11,6 +11,17 @@ inline unsigned length(const char* s){unsigned n=0;while(s[n])++n;return n;}
 struct Files{                                                         // where the songs and files come from: one is open at a time
  bool (*open)(const char* path,uint64_t& size)=nullptr;bool (*read)(uint64_t at,uint8_t* to,unsigned n)=nullptr;void (*close)()=nullptr;};
 
+// The curve for changing how many moments a second a song has: a sine over its angle, faded out by a Kaiser window. The compiler works it out (the kernel has only whole numbers).
+struct Curve{
+ static constexpr int side=32,fineness=256;                             // so many moments to each side; known at so many places between two
+ int32_t at[side*fineness+2]{};
+ consteval Curve(){
+  constexpr double pi=3.14159265358979323846,beta=9.0;double top=1;{double t=1;for(int k=1;k<40;++k){t*=beta*beta/4/(double(k)*k);top+=t;}}
+  for(int i=0;i<side*fineness;++i){
+   const double u=double(i)/fineness,w=u/side,q=beta*beta/4*(1-w*w);double fade=1,t=1;for(int k=1;k<30;++k){t*=q/(double(k)*k);fade+=t;}
+   double a=double(i%fineness)/fineness;if(a>0.5)a=1-a;a*=pi;double sine=0;t=a;for(int k=1;k<20;k+=2){sine+=t;t*=-a*a/((k+1)*(k+2));}if(i/fineness&1)sine=-sine;
+   const double v=(i?sine/(pi*u):1.0)*fade/top*16777216.0;at[i]=int32_t(v<0?v-0.5:v+0.5);}}};
+inline constexpr Curve curve{};
 // ---- a song, whatever its .wav looks like, as the sound of a music CD: 44100 times a second, two sides, 16 bits ----
 struct Song{
  unsigned want=0;                                                       // 0.88.0: mastering keeps a song of 48000 a second as it is. 0 means 44100: the kernel runs no constructors,
@@ -55,15 +66,26 @@ struct Song{
   if(bits==16)return int(int16_t(l16(p)))*256;
   return int32_t(uint32_t(p[bits/8-1])<<24|uint32_t(p[bits/8-2])<<16|uint32_t(p[bits/8-3])<<8)>>8;
  }
- void at(int64_t i,int& l,int& r){                                     // the i-th moment of the song
+ void at(int64_t i,int& l,int& r,bool deep){                           // the i-th moment of the song; deep: as 24 bits
   if(i<0)i=0;
   if(uint64_t(i)>=frames)i=int64_t(frames)-1;
   if(!buf_n||uint64_t(i)<buf_at||uint64_t(i)>=buf_at+buf_n){
-   buf_at=uint64_t(i)>8?uint64_t(i)-8:0;uint64_t n=sizeof buf/frame;if(n>frames-buf_at)n=frames-buf_at;buf_n=unsigned(n);
+   buf_at=uint64_t(i)>320?uint64_t(i)-320:0;uint64_t n=sizeof buf/frame;if(n>frames-buf_at)n=frames-buf_at;buf_n=unsigned(n);
    if(!f->read(data+buf_at*frame,buf,buf_n*frame)){bad=true;for(auto& x:buf)x=0;}
   }
-  const uint8_t* p=buf+(uint64_t(i)-buf_at)*frame;if(fine){l=one24(p);r=channels>1?one24(p+bits/8):l;return;}l=one(p);r=channels>1?one(p+bits/8):l;
+  const uint8_t* p=buf+(uint64_t(i)-buf_at)*frame;if(deep){l=one24(p);r=channels>1?one24(p+bits/8):l;return;}l=one(p);r=channels>1?one(p+bits/8):l;
  }
+ // Another number of moments a second (0.89.1; before, a curve through four points, which dulled the treble): each moment is worked out from the 64 around it
+ // (more when the file is much finer than a CD). Up to 20000 Hz nothing changes, and what a CD cannot hold is taken out instead of folding back as noise.
+ static constexpr int side=Curve::side,fineness=Curve::fineness;                             // so many moments to each side; the curve is known at so many places between two
+ void change(uint64_t pos,int& l,int& r){                              // pos: the place in the file, in parts of 1/goal()
+  const int32_t* c=curve.at;const unsigned g=goal(),most=rate>g?rate:g;const int64_t i=int64_t(pos/g);const int reach=int((uint64_t(side)*most+g-1)/g);
+  const int64_t step=int64_t((uint64_t(g)<<36)/most);int64_t d=-int64_t(((pos%g)<<36)/most)-step*(reach-1),sl=0,sr=0;                // how far away, in 1/2^36 of one
+  for(int64_t j=i-reach+1;j<=i+reach;++j,d+=step){
+   const uint64_t x=uint64_t(d<0?-d:d);const unsigned k=unsigned(x>>28);if(k>=unsigned(side*fineness))continue;
+   const int64_t h=c[k]+((int64_t(c[k+1]-c[k])*int64_t(x>>12&65535))>>16);int a,b;at(j,a,b,true);sl+=a*h;sr+=b*h;}
+  const auto end=[&](int64_t v){v=(v+(1<<23))>>24;if(rate>g)v=v*int64_t(g)/int64_t(rate);return clamp(fine?v:(v+128)>>8);};
+  l=end(sl);r=end(sr);}
  int clamp(int64_t v)const{if(fine)return v>fine_most?fine_most:v<-fine_most?-fine_most:int(v);return v>32767?32767:v<-32768?-32768:int(v);}
  // n moments of finished sound from `from` on; silence after the end
  void make(uint64_t from,unsigned n,uint8_t* to){
@@ -75,19 +97,8 @@ struct Song{
  void make24(uint64_t from,unsigned n,int32_t* to){for(unsigned k=0;k<n;++k,to+=2){int l=0,r=0;moment(from+k,l,r);to[0]=l;to[1]=r;}}   // with `fine` on
  void moment(uint64_t o,int& l,int& r){
    if(o<out){
-    if(rate==goal())at(int64_t(o),l,r);
-    else{
-     const uint64_t pos=o*rate;const int64_t i=int64_t(pos/goal());const int64_t t=int64_t((pos%goal())*32768/goal());
-     if(rate>50000){                                                   // much finer than a CD: the average of what falls together
-      const int64_t e=int64_t((pos+rate)/goal());int64_t sl=0,sr=0,c=0;for(int64_t j=i;j<e||!c;++j,++c){int a,b;at(j,a,b);sl+=a;sr+=b;}
-      l=int(sl/c);r=int(sr/c);
-     }else{                                                            // a smooth curve through four points
-      int a[4],b[4];for(int j=0;j<4;++j)at(i+j-1,a[j],b[j]);
-      const auto curve=[&](const int* y){const int64_t c1=y[2]-y[0],c2=2ll*y[0]-5ll*y[1]+4ll*y[2]-y[3],c3=3ll*(y[1]-y[2])+y[3]-y[0];
-       int64_t v=((c3*t)>>15)+c2;v=((v*t)>>15)+c1;v=(v*t)>>16;return clamp(y[1]+v);};
-      l=curve(a);r=curve(b);
-     }
-    }
+    if(rate==goal())at(int64_t(o),l,r,fine);
+    else change(o*rate,l,r);
    }
  }
 };

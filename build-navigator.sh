@@ -1,4 +1,5 @@
 #!/bin/sh
+# With clang as the compiler: NAV_FLAGS="-nostdlib++ -fconstexpr-steps=20000000".
 # Moki Navigator for Windows: builds build/windows/MokiNavigator.exe on Linux. Needs mingw-w64 (sudo apt install g++-mingw-w64-x86-64).
 set -eu
 cd "$(dirname "$0")"

@@ -1,4 +1,4 @@
-MOKI NAVIGATOR 1.0 FOR WINDOWS
+MOKI NAVIGATOR 1.1 FOR WINDOWS
 ==============================
 For Windows 10 and 11 (64-bit). One file, nothing to install.
 
@@ -20,3 +20,12 @@ FILES
 SONGS
   Select .wav or .mp3 songs, right-click, Master... and pick the style, the loudness and the bits (16, 24 or 32).
   Select .wav songs, right-click, Make MP3. Your own songs are never changed.
+
+BURNING A CD
+  Select the songs or files, right-click, Burn to disc...
+  Music CD plays in a car or a stereo. The songs go on in the order you see them in the list.
+  File disc keeps them as files, for a computer. Folders can go on it too.
+  Windows may ask whether Moki Navigator may make changes: answer Yes, or it cannot use the burner.
+  Practice goes through everything without writing, so no disc is wasted. Then Burn does it for real.
+  It burns CDs (CD-R and CD-RW), not DVDs. A CD-RW that is already used is erased first, and it tells you so before.
+  While it burns there is no Cancel, because that would spoil the disc.
