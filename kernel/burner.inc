@@ -23,7 +23,7 @@ bool add_one(int parent,const char* name,bool dir,uint64_t size,int root){
  if(job.tree.add(parent,name,dir,size,root)<0){say_trouble("That is too much at once: a disc made here holds at most 3999 files and folders.");return listing_ok=false;}
  return true;}
 bool add_root(const char* p,bool dir){
- auto& t=job.tree;if(t.roots>=burn::max_roots){say_trouble("That is too much at once. Mark at most 64 things, or put them in a folder and burn the folder.");return false;}
+ auto& t=job.tree;if(t.roots>=burn::max_roots){say_trouble("That is too much at once. Select at most 64 things, or put them in a folder and burn the folder.");return false;}
  uint64_t n=0;if(!dir){if(is_b_path(p)){if(is_z_path(p))n=hook_up(p)&&hooks(p).size?hooks(p).size(p):0;else{fat32::Entry e{};if(!exchange.mounted||!exchange.resolve(p,e)){say_trouble("This is not there any more:\n",p);return false;}n=e.size;}}
   else{const int id=filesystem.resolve(p);if(id<0){say_trouble("This is not there any more:\n",p);return false;}n=filesystem.entries()[id].size;}}
  burn::copy(t.root[t.roots],p,sizeof t.root[0]);listing_ok=true;return add_one(0,leaf(p),dir,n,int(t.roots++));}
@@ -92,7 +92,7 @@ bool work(){
 void command(int argc,char** a){
  int k=1;bool practice=false;if(argc>1&&jfs::same(a[1],"PRACTICE")){practice=true;k=2;}
  const bool erase=argc==2&&jfs::same(a[1],"ERASE"),music=argc==k+2&&jfs::same(a[k],"MUSIC"),files=argc==k+2&&jfs::same(a[k],"FILES");
- if(!erase&&!music&&!files){say("BURN MUSIC FOLDER   - A MUSIC CD FROM THE .WAV AND .MP3 SONGS IN A FOLDER\nBURN FILES FOLDER   - A DISC WITH THE FILES IN A FOLDER\nBURN PRACTICE MUSIC FOLDER (OR FILES) - THE SAME WITHOUT WRITING\nBURN ERASE          - EMPTIES A REWRITABLE CD\nEASIER: MARK THINGS IN FILES, RIGHT-CLICK, BURN TO DISC.\n");return;}
+ if(!erase&&!music&&!files){say("BURN MUSIC FOLDER   - A MUSIC CD FROM THE .WAV AND .MP3 SONGS IN A FOLDER\nBURN FILES FOLDER   - A DISC WITH THE FILES IN A FOLDER\nBURN PRACTICE MUSIC FOLDER (OR FILES) - THE SAME WITHOUT WRITING\nBURN ERASE          - EMPTIES A REWRITABLE CD\nEASIER: SELECT THINGS IN FILES, RIGHT-CLICK, BURN TO DISC.\n");return;}
  if(optical::wire==optical::Nothing){say("THERE IS NO DISC DRIVE.\n");return;}
  if(!take()){say("THE DRIVE IS BUSY.\n");return;}
  const auto over=[&]{let_go();};

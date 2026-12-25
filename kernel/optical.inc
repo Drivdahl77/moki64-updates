@@ -137,7 +137,7 @@ void tick(){
     ready=true;log("DISC: ");log(drive.label);log(drive.songs?" (music)":"");log("\n");
     news=(news&~2u)|(drive.songs?8u:1u);
     if(drive.movie)tell("This is a movie disc. Its files are on D:, but MOKI cannot play movies yet.");
-   }else if(drive.kind==disc::Kind::Blank)tell("This disc is blank. To put something on it, mark songs or files in Files, right-click them and choose Burn to disc.");
+   }else if(drive.kind==disc::Kind::Blank)tell("This disc is blank. To put something on it, select songs or files in Files (hold Ctrl and click), right-click them and choose Burn to disc.");
    else tell("A disc went in, but MOKI does not know how it is written, so it cannot be read.");
   }
  }else if(drive.no_disc()){if(looked)gone();tries=0;}
