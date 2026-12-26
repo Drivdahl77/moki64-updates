@@ -108,6 +108,8 @@ from the 0.66.90 source and rebuilds what is missing, then goes further.
       ALC257 (copy it to hw/audio, add it to meson.build, -device intel-hda -device moki-alc257): both microphones, takes and an overdub correct to the last sample, Flight's engine beside Studio. NOT tried: the laptop.
       If the jack is silent there: a headset (4 rings) may need Realtek's own switch for it, which is not done. If only silence comes in: Joe's photo of HDA MIC says which step.
 - [x] 2026-12-25: 0.91.0 put on `main` after Joe said yes. If it fails: put the 0.90.0 latest.txt (commit 5c0370f) back.
+- [x] 2026-12-25: 0.91.0 runs on Joe's laptop (previous version there: 0.90.0). HDA MIC hears the built-in microphone, and he used GROW FILES: his drive C has the BIG file list now.
+      So NEVER put 0.89.1 or older back on `main`: it cannot open his drive. 0.90.0 (commit 5c0370f) is the oldest that can. Not heard yet: a recording in Studio, the jack.
 - [ ] Ideas: FAT16 and exFAT drives.
 
 ## Reusing finished programs
