@@ -1,3 +1,4 @@
+#include "no_battery.hpp"
 // Host GUI test for Ruth (0.27.0). Compiles the real kernel/ruth.inc (with tuey.inc for Wordsmith
 // and calc.inc for sums) against a software framebuffer and a real JoeFS disk in memory, talks to
 // her, and checks what she does. Screenshots (PPM) go to argv[1].

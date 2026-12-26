@@ -1,3 +1,4 @@
+#include "no_battery.hpp"
 // Host GUI test for the Control Panel and the start menu (0.18.0). It compiles the real
 // kernel/settings.inc and kernel/start_menu.inc (with tuey.inc and book.inc) against a
 // software framebuffer and a RAM-disk JoeFS, then drives it with the same key

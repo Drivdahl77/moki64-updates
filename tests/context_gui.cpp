@@ -1,3 +1,4 @@
+#include "no_battery.hpp"
 // Host GUI test for the desktop clipboard and right-click menus (0.19.0). It compiles the real
 // kernel/clipboard.inc, context_menu.inc and context_actions.inc with TUEY 64, Bookkeeper and
 // the Control Panel against a
