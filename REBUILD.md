@@ -107,6 +107,7 @@ from the 0.66.90 source and rebuilds what is missing, then goes further.
       like the AC'97 input Studio knows). Joe's chip is a Realtek ALC257 (10EC:0257) behind 1022:15E3: built-in microphone 18 -> 36 -> converter 7, jack 25 -> 35 -> converter 8. Tested in QEMU 9.2 with tools/qemu/moki-alc257.c, a pretend
       ALC257 (copy it to hw/audio, add it to meson.build, -device intel-hda -device moki-alc257): both microphones, takes and an overdub correct to the last sample, Flight's engine beside Studio. NOT tried: the laptop.
       If the jack is silent there: a headset (4 rings) may need Realtek's own switch for it, which is not done. If only silence comes in: Joe's photo of HDA MIC says which step.
+- [x] 2026-12-25: 0.91.0 put on `main` after Joe said yes. If it fails: put the 0.90.0 latest.txt (commit 5c0370f) back.
 - [ ] Ideas: FAT16 and exFAT drives.
 
 ## Reusing finished programs
