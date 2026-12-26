@@ -4,8 +4,8 @@
 // range falls back to its default, so an old, damaged or hand-edited file is harmless.
 extern "C" const uint8_t settings_icon_48[],settings_icon_16[];
 
-struct Settings{uint8_t zone,background,pointer_speed,double_click;bool h24,show_date,rtc_local,reverse_wheel;uint8_t saver,saver_look;};   // saver_look: 0 waves, 1 stars, 2 clock, 3 logo   // saver: minutes of quiet before the screensaver starts; 0 = never
-constexpr Settings default_settings{clk::default_zone,0,2,0,false,true,false,false,5,0};
+struct Settings{uint8_t zone,background,pointer_speed,double_click;bool h24,show_date,rtc_local,reverse_wheel;uint8_t saver,saver_look,bright;};   // saver_look: 0 waves, 1 stars, 2 clock, 3 logo   // saver: minutes of quiet before the screensaver starts; 0 = never
+constexpr Settings default_settings{clk::default_zone,0,2,0,false,true,false,false,5,0,0};                        // bright: the screen, 5 to 100; 0 = never chosen, left as the laptop started
 Settings settings=default_settings;
 struct Swatch{const char* name;uint32_t rgb;};
 constexpr Swatch backgrounds[]={{"White",0xffffff},{"Mist",0xe9eef2},{"Sky",0xdcebf7},{"Sage",0xe1eedf},
@@ -30,6 +30,7 @@ void settings_apply(){
  double_click_limit_ms=click_ms[settings.double_click<3?settings.double_click:0];
  pointer_speed_halves=settings.pointer_speed>=1&&settings.pointer_speed<=4?settings.pointer_speed:2;
  pointer_reverse_wheel=settings.reverse_wheel;
+ if(settings.bright&&settings.bright!=power_watch::bright())power_watch::bright_set(settings.bright);
 }
 // UTC seconds now (0 if the PC's clock cannot be read).
 int64_t utc_now(){const uint64_t raw=clock_now();if(!raw)return 0;return settings.rtc_local?clk::from_local(clock_zone(),int64_t(raw)):int64_t(raw);}
@@ -50,15 +51,16 @@ bool settings_save(){
  auto line=[&](const char* key,unsigned v){tu_cat(t,sizeof t,key);tu_cat(t,sizeof t,"=");tu_cat_num(t,sizeof t,v);tu_cat(t,sizeof t,"\n");};
  tu_cat(t,sizeof t,"# MOKI 64 settings, written by the Control Panel\n");
  line("ZONE",settings.zone);line("H24",settings.h24);line("DATE",settings.show_date);line("RTCLOCAL",settings.rtc_local);
- line("BACKGROUND",settings.background);line("POINTER",settings.pointer_speed);line("DOUBLECLICK",settings.double_click);line("WHEEL",settings.reverse_wheel);line("SAVER",settings.saver);line("SAVERLOOK",settings.saver_look);
+ line("BACKGROUND",settings.background);line("POINTER",settings.pointer_speed);line("DOUBLECLICK",settings.double_click);line("WHEEL",settings.reverse_wheel);line("SAVER",settings.saver);line("SAVERLOOK",settings.saver_look);if(settings.bright)line("BRIGHT",settings.bright);
  if(!filesystem.store_text(settings_file,t,jfs::length(t))){
   copystr(settings_problem,"Settings were not saved: ",sizeof settings_problem);
   tu_cat(settings_problem,sizeof settings_problem,filesystem.error?filesystem.error:"the disk refused.");return false;
  }
  log("SETTINGS: saved\n");return true;
 }
+bool settings_read=false;
 void settings_load(){
- settings=default_settings;
+ settings=default_settings;settings_read=true;
  if(filesystem.mounted){
   const int id=filesystem.resolve(settings_file);
   if(id>=0&&filesystem.entries()[id].kind==1&&filesystem.entries()[id].size<4096){
@@ -81,6 +83,7 @@ void settings_load(){
        else if(jfs::same(p,"WHEEL")&&v<2)settings.reverse_wheel=v;
        else if(jfs::same(p,"SAVER")&&v<=240)settings.saver=uint8_t(v);
        else if(jfs::same(p,"SAVERLOOK")&&v<4)settings.saver_look=uint8_t(v);
+       else if(jfs::same(p,"BRIGHT")&&v>=batt::dimmest&&v<=100)settings.bright=uint8_t(v);
       }
      }
      p=more?e+1:e;

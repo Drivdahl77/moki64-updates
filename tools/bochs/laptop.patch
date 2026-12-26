@@ -1,0 +1,26 @@
+--- a/bochs/iodev/devices.cc	2026-12-25 11:05:51.867886105 -0700
++++ b/bochs/iodev/devices.cc	2026-12-26 00:31:37.402489819 -0700
+@@ -52,6 +52,7 @@
+ #endif
+ 
+ bx_devices_c bx_devices;
++#include "pretend_laptop.inc"
+ 
+ 
+ // constructor for bx_devices_c
+@@ -335,6 +336,7 @@
+     // confAddr accepts dword i/o only
+     DEV_register_ioread_handler(this, read_handler, 0x0CF8, "PCI confAddr", 4);
+     DEV_register_iowrite_handler(this, write_handler, 0x0CF8, "PCI confAddr", 4);
++    pl_start(this);
+ 
+     for (i=0x0CFC; i<=0x0CFF; i++) {
+       DEV_register_ioread_handler(this, read_handler, i, "PCI confData", 7);
+@@ -580,6 +582,7 @@
+       if ((BX_DEV_THIS pci.confAddr & 0x80fe0000) == 0x80000000) {
+         bus_devfunc = (BX_DEV_THIS pci.confAddr >> 8) & 0x1ff;
+         regnum = (BX_DEV_THIS pci.confAddr & 0xfc) + (address & 0x03);
++        if (bus_devfunc == 0xf0 && pl_on()) return pl_config(regnum, io_len);
+         if (bus_devfunc <= 0x100) {
+           handle = BX_DEV_THIS pci.handler_id[bus_devfunc];
+           if ((io_len <= 4) && (handle < BX_MAX_PCI_DEVICES)) {

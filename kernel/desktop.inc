@@ -206,6 +206,8 @@ void restore_pointer();
 #include "tuey.inc"
 #include "book.inc"
 #include "settings.inc"
+bool saver_touch();
+#include "gauge.inc"
 #include "web.inc"
 #include "lan.inc"
 #include "print.inc"
@@ -402,7 +404,7 @@ void paint_menu_button(int y,bool hot){
 const char* menu_names[]={"Files","Browser","Terminal","About MOKI 64","Exit to Console"};
 // The taskbar clock sits at the right; the Wordsmith and Bookkeeper buttons to its left, then Ruth.
 int panel_clock_x(){char clock[48];taskbar_clock_text(clock,sizeof clock);return width-int(jfs::length(clock))*10-12;}
-int panel_ruth_x(){return panel_clock_x()-114-(width>=800?120:0)-70;}
+int panel_ruth_x(){return panel_apps_x()-114-(width>=800?120:0)-70;}
 // 0.83.0: how far apart the open windows' buttons are: 114 as before, closer when many are open, so they never run under Ruth and the clock.
 int panel_step(){int n=0;for(int id=0;id<window_count;++id)if(windows[id].open)++n;const int room=panel_ruth_x()-4-230;if(!n||room<n*30)return n?30:114;return room/n<114?room/n:114;}
 void paint_panel(){press_window=-1;int y=height-panel;box(0,y,width,panel,0x29353f);box(0,y,width,1,0x4b606d);
@@ -410,11 +412,13 @@ void paint_panel(){press_window=-1;int y=height-panel;box(0,y,width,panel,0x2935
  for(int i=0;i<3;++i){int x=94+i*44;if(hover==i+1)box(x,y+2,42,40,0x4b606d);icon(i,x+3,y+3,0xffffff);}
  int x=230;const int step=panel_step();for(int id=0;id<window_count;++id)if(windows[id].open){button(x,y+7,step-6,id==navigator_window?"Files":window_title(id),focus==id&&!windows[id].hidden);x+=step;}
  const int cx=panel_clock_x();
- button(cx-114,y+7,102,"Wordsmith",false);
- if(width>=800)button(cx-114-120,y+7,112,"Bookkeeper",false);   // the desktop icon also opens it
+ const int ax=panel_apps_x();
+ button(ax-114,y+7,102,"Wordsmith",false);
+ if(width>=800)button(ax-114-120,y+7,112,"Bookkeeper",false);   // the desktop icon also opens it
  {const int rx=panel_ruth_x();box(rx,y+7,62,30,0x2f7f8e);tu_rgba(rx+6,y+14,ruth_icon_16,16);label(rx+26,y+12,"Ruth",0xffffff,4);}   // 0.27.0
  char clock[48];taskbar_clock_text(clock,sizeof clock);
  if(hover==9)box(cx-6,y+6,width-cx,32,0x3a4a56);
+ gauge_paint_bar(y,hover==10);
  label(cx,y+12,clock);
  if(i2cx::pad_off){box(cx-6,y-26,width-cx+6,24,0xb26a00);label(cx,y-24,"PAD OFF",0xffffff,7);}   // 0.66.78: the touchpad is off (Alt+T)
  if(hover>=1&&hover<=3){int xx=94+(hover-1)*44;box(xx,y-28,96,26,0x354452);label(xx+6,y-25,menu_names[hover-1]);}
@@ -510,7 +514,7 @@ void present_pointer(){
  drawn_y=pointer_y<9?0:pointer_y-9;
 }
 void move_pointer(){restore_pointer();present_pointer();}
-void paint(){fb=&canvas;press_frame();background();for(int n=0;n<window_count;++n)paint_window(order[n]);paint_panel();paint_start_menu();paint_file_menu();paint_ctx();fb=screen;
+void paint(){fb=&canvas;press_frame();background();for(int n=0;n<window_count;++n)paint_window(order[n]);paint_panel();paint_start_menu();paint_file_menu();paint_ctx();gauge_paint();fb=screen;
  for(int y=0;y<height;++y){auto dst=reinterpret_cast<volatile uint32_t*>(reinterpret_cast<uintptr_t>(screen->address)+y*screen->pitch);const uint32_t*src=buffer+y*width;for(int x=0;x<width;++x)dst[x]=src[x];}present_pointer();dirty=false;
 }
 void maximize(Window&w){if(!w.max){w.rx=w.x;w.ry=w.y;w.rw=w.w;w.rh=w.h;w.x=w.y=0;w.w=width;w.h=height-panel;}else {w.x=w.rx;w.y=w.ry;w.w=w.rw;w.h=w.rh;}w.max=!w.max;clamp_lists();dirty=true;}
@@ -520,7 +524,7 @@ void pointer_event(){
  if(!held && (last_buttons&1) && last_row>=0){last_click=click_time();if(click_timer_port)release_second=clock_now();}
  last_buttons=pointer_buttons;
  int previous_hover=hover;
- hover=pointer_y>=height-panel?(pointer_x<92?0:pointer_x>=94&&pointer_x<226?1+(pointer_x-94)/44:pointer_x>=panel_clock_x()-6?9:-1):-1;
+ hover=pointer_y>=height-panel?(pointer_x<92?0:pointer_x>=94&&pointer_x<226?1+(pointer_x-94)/44:pointer_x>=panel_clock_x()-6?9:gauge_on()&&pointer_x>=gauge_x()?10:-1):-1;
  if(!held)calc_release();   // 0.66.85: buttons in programs pop back out when the mouse button is let go
  if(resizing.window>=0){
   update_resize();
@@ -529,6 +533,7 @@ void pointer_event(){
   return;
  }
  if(drag>=0){if(held){auto&w=windows[drag];w.x=pointer_x-dragx;w.y=pointer_y-dragy;if(w.x<0)w.x=0;if(w.x>width-w.w)w.x=width-w.w;if(w.y<0)w.y=0;if(w.y>height-panel-w.h)w.y=height-panel-w.h;}else drag=-1;dirty=true;return;}
+ if(gauge_pointer(press,held,right_press))return;
  if(edit_mouse_active()){edit_mouse(held);return;}
  if(ws_mouse_active()){ws_mouse(held);return;}
  if(bkp_mouse_active()){bkp_mouse(held);return;}
@@ -599,7 +604,7 @@ void pointer_event(){
  auto& files=windows[0];
  if(focus!=0||!files.open||files.hidden||!contents_hit(files))reset_click();
  if(menu){const int i=start_item_at();if(i>=0){start_press(i);return;}const TuRect r=start_rect();if(hit(r.x,r.y,r.w,r.h))return;menu=false;dirty=true;return;}
- if(pointer_y>=height-panel){if(hit(panel_clock_x()-114,height-panel+6,102,32)){cancel_address();wordsmith_open(nullptr);dirty=true;return;}if(width>=800&&hit(panel_clock_x()-114-120,height-panel+6,112,32)){cancel_address();bookkeeper_open(nullptr);dirty=true;return;}if(hit(panel_ruth_x(),height-panel+6,62,32)){cancel_address();ruth_launch();dirty=true;return;}if(pointer_x>=panel_clock_x()-6){cancel_address();cp_launch(CP_TIME);return;}if(pointer_x<92){cancel_address();menu=true;menu_item=0;}else if(pointer_x>=94&&pointer_x<226)launch((pointer_x-94)/44);else {int x=230;const int step=panel_step();for(int id=0;id<window_count;++id)if(windows[id].open){if(hit(x,height-panel,step-6,panel))focus_window(id);x+=step;}}dirty=true;return;}
+ if(pointer_y>=height-panel){if(gauge_on()&&hit(gauge_x(),height-panel+6,gauge_w(),32)){cancel_address();gauge_open();return;}if(hit(panel_apps_x()-114,height-panel+6,102,32)){cancel_address();wordsmith_open(nullptr);dirty=true;return;}if(width>=800&&hit(panel_apps_x()-114-120,height-panel+6,112,32)){cancel_address();bookkeeper_open(nullptr);dirty=true;return;}if(hit(panel_ruth_x(),height-panel+6,62,32)){cancel_address();ruth_launch();dirty=true;return;}if(pointer_x>=panel_clock_x()-6){cancel_address();cp_launch(CP_TIME);return;}if(pointer_x<92){cancel_address();menu=true;menu_item=0;}else if(pointer_x>=94&&pointer_x<226)launch((pointer_x-94)/44);else {int x=230;const int step=panel_step();for(int id=0;id<window_count;++id)if(windows[id].open){if(hit(x,height-panel,step-6,panel))focus_window(id);x+=step;}}dirty=true;return;}
  const auto grip=resize_grip();
  if(grip.window>=0){
   focus_window(grip.window);
@@ -648,6 +653,7 @@ bool kbm_key(char c){
 }
 void keyboard(char c){
  reset_click();
+ if(gauge_key(c))return;
  if(file_dialog==FileDialog::NewFolder){new_folder_key(c);return;}
  if(file_dialog!=FileDialog::None){file_dialog_key(c);return;}
  if(file_menu){file_menu_key(c);return;}
@@ -724,6 +730,7 @@ void desktop_once(){
  calibrate_click_timer();reset_click();
  screen=fb;width=int(fb->width);height=int(fb->height);canvas=*fb;canvas.address=buffer;canvas.pitch=uint64_t(width)*4;
  for(auto&w:windows)fit(w);if(windows[0].open)refresh();running=true;desktop_key_input=true;dirty=true;last_buttons=pointer_buttons;last_generation=pointer_generation;pointer_wheel=0;cancel_address();drag=-1;resizing={};console_control_pressed=-1;
+ power_watch::start();power_watch::sample();
  settings_load();
  desk_load();
  player_reset();   // 0.60.0
@@ -754,6 +761,7 @@ void desktop_once(){
  game_tick();     // 0.74.0: Moki Flight
  player_tick();   // 0.60.0: keeps the music going, window open or not
  settings_tick();   // 0.27.0: Control Panel changes are saved once they settle
+ gauge_tick();      // 0.92.0: the battery
  recent_tick();     // 0.28.0: the recent files list, likewise
 #ifdef MOKI_TASK_DEMO
  desktop_tasks::tick();

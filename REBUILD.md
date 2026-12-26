@@ -110,6 +110,10 @@ from the 0.66.90 source and rebuilds what is missing, then goes further.
 - [x] 2026-12-25: 0.91.0 put on `main` after Joe said yes. If it fails: put the 0.90.0 latest.txt (commit 5c0370f) back.
 - [x] 2026-12-25: 0.91.0 runs on Joe's laptop (previous version there: 0.90.0). HDA MIC hears the built-in microphone, and he used GROW FILES: his drive C has the BIG file list now.
       So NEVER put 0.89.1 or older back on `main`: it cannot open his drive. 0.90.0 (commit 5c0370f) is the oldest that can. Not heard yet: a recording in Studio, the jack.
+- [x] 0.92.0: battery gauge and screen brightness (include/battery.hpp, kernel/battery.inc, kernel/gauge.inc). From Joe's tools/laptop-look.sh report of 2026-12-26 (Lenovo 81LX, IdeaPad L340-15API, BIOS ARCN37WW):
+      the battery's numbers are plain memory at FF000400 (ERAX in the DSDT; the names B1RC, B1FC... are looked up there), the brightness is BL_PWM_CNTL (17520 in BAR5 of 1002:15D8), as in Linux' dce_panel_cntl.c.
+      Tested in Bochs (AMD-strict) with tools/bochs/pretend_laptop.inc (put it into iodev/ and apply laptop.patch; MOKI_LAPTOP=folder). NOT tried: the laptop. Not sure there: the brightness keys. MOKI does not switch
+      the laptop to ACPI mode, so the firmware may keep the keys to itself; the line FOR CLAUDE of BATTERY says (KEYS counts what the helper chip told us, ACPI 0 or 1).
 - [ ] Ideas: FAT16 and exFAT drives.
 
 ## Reusing finished programs

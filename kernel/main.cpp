@@ -10,6 +10,7 @@
 #include "fat32_format.hpp"
 #include "disc.hpp"
 #include "burn.hpp"
+#include "battery.hpp"
 #include "mp3.hpp"
 #include "mp3_make.hpp"
 #include "pattern.hpp"
@@ -442,6 +443,11 @@ void console_size(unsigned& c,unsigned& r){if(wc_capture){gui::wc_size(c,r);retu
 #include "timer.inc"
 #include "cores.inc"
 #include "power.inc"
+void gui_bright_keep(unsigned percent);
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wmisleading-indentation"
+#include "battery.inc"
+#pragma GCC diagnostic pop
 #pragma GCC diagnostic pop
 struct TimingScope {const char* label;uint64_t start,r,w,f,p,t,rc,wc,fc;bool on;
  TimingScope(const char* name):label(name),start(perf::enabled?perf::ticks():0),r(perf::reads),w(perf::writes),f(perf::flushes),p(perf::polls),t(perf::timeouts),rc(perf::read_cycles),wc(perf::write_cycles),fc(perf::flush_cycles),on(perf::enabled){}
@@ -559,6 +565,8 @@ void edit_redraw(const char*line,unsigned n,unsigned pos,unsigned old,unsigned f
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wmisleading-indentation"
 #include "desktop.inc"
+// BRIGHT in the Console: remembered like the slider. Without the desktop the settings are read first, so that nothing else in them changes.
+void gui_bright_keep(unsigned p){if(!gui::settings_read)gui::settings_load();gui::settings.bright=uint8_t(p);gui::settings_changed();if(!gui::running)gui::settings_flush();}
 void hda_mic_level(int db){gui::mic_level(db);}
 #include "login.inc"
 #include "services.inc"

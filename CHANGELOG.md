@@ -1,3 +1,11 @@
+## 0.92.0 - TankFull
+
+- A battery gauge in the taskbar, beside the clock: how full, green with a lightning mark while plugged in, yellow under 20 and red under 10 percent. Click it: how long the battery lasts or how long until it is full, how much it still holds compared to new, and a slider for the brightness of the screen. MOKI remembers the brightness.
+- At 10 and at 5 percent it says by itself that the battery is almost empty.
+- The laptop's keys for brighter and darker work if the laptop passes them on.
+- In the Console: BATTERY, and BRIGHT 60 (from 5 to 100).
+- A computer without a battery that MOKI can read looks as before.
+
 ## 0.91.0 - FirstTake
 
 - Moki Studio records on the laptop: from the built-in microphone, or from one in the headphone jack. The Input button switches between Mic and Jack. The tuner hears them too.
