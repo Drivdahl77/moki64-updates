@@ -114,6 +114,7 @@ from the 0.66.90 source and rebuilds what is missing, then goes further.
       the battery's numbers are plain memory at FF000400 (ERAX in the DSDT; the names B1RC, B1FC... are looked up there), the brightness is BL_PWM_CNTL (17520 in BAR5 of 1002:15D8), as in Linux' dce_panel_cntl.c.
       Tested in Bochs (AMD-strict) with tools/bochs/pretend_laptop.inc (put it into iodev/ and apply laptop.patch; MOKI_LAPTOP=folder). NOT tried: the laptop. Not sure there: the brightness keys. MOKI does not switch
       the laptop to ACPI mode, so the firmware may keep the keys to itself; the line FOR CLAUDE of BATTERY says (KEYS counts what the helper chip told us, ACPI 0 or 1).
+- [x] 2026-12-26: 0.92.0 put on `main` after Joe said yes. If it fails: put the 0.91.0 latest.txt (commit 9313c6b) back.
 - [ ] Ideas: FAT16 and exFAT drives.
 
 ## Reusing finished programs
