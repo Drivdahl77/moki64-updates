@@ -15,7 +15,7 @@ constexpr unsigned MOD_CTRL=1,MOD_SHIFT=4;
 extern char host_path[1024];
 #endif
 constexpr int SIDEBAR=176,ROWS_Y=128,FOOTER=32,ROW_H=24;
-constexpr int HISTORY=32,TREE_MAX=256,EXPAND_MAX=24,ITEM_MAX=256,PATH_MAX=1024;
+constexpr int HISTORY=32,TREE_MAX=256,EXPAND_MAX=24,ITEM_MAX=2048,PATH_MAX=1024;
 
 struct Entry{char name[128];unsigned dir,pad;u64 size;};
 struct ULabel{int x,y;unsigned color;int limit,right;char text[256];};
@@ -49,7 +49,7 @@ static char title[1100]="Moki Navigator";
 static Entry items[ITEM_MAX];
 static Entry fetch[ITEM_MAX];
 // 0.76.0: several items at once. Ctrl+click adds or removes one, Shift+click takes everything in between, Ctrl+A all. The kernel gets the marks as bits.
-static bool marked[ITEM_MAX];static int anchor=-1;static bool key_shift=false;static u64 mark_bits[4];
+static bool marked[ITEM_MAX];static int anchor=-1;static bool key_shift=false;static u64 mark_bits[ITEM_MAX/64];
 static int mark_count(){int n=0;for(unsigned i=0;i<count;++i)n+=marked[i];return n;}
 struct TreeRow{char location[PATH_MAX];unsigned depth;bool expanded;};
 static TreeRow tree[TREE_MAX];
@@ -63,7 +63,7 @@ static void why_error(const char* fallback){char t[160];t[0]=0;sys3(SYS_FS_ERRTE
 static void send_title(){sys3(SYS_TITLE,(u64)title,slen(title),0);}
 static void send_selection(){
  for(auto& w:mark_bits)w=0;for(unsigned i=0;i<count;++i)if(marked[i])mark_bits[i/64]|=1ul<<(i%64);
- sys3(SYS_FM_SELECT,u64(selected+1),(u64)mark_bits,0);
+ sys3(SYS_FM_SELECT,u64(selected+1),(u64)mark_bits,ITEM_MAX/64);
 }
 static void clear_marks(){for(auto& b:marked)b=false;}
 static void select_item(int i){clear_marks();selected=anchor=i;if(i>=0)marked[i]=true;send_selection();}

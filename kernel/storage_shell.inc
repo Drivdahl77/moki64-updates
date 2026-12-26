@@ -5,7 +5,8 @@ void display_name(const char* p){const char* hex="0123456789ABCDEF";while(*p){un
 uint8_t rtc_register(uint8_t index){out(0x70,index);return in(0x71);}
 uint64_t clock_now(){
  uint8_t a[7],b[7];const uint8_t regs[]={0,2,4,7,8,9,11};bool stable=false;
- for(unsigned attempt=0;attempt<10;++attempt){if(rtc_register(10)&128)continue;for(unsigned i=0;i<7;++i)a[i]=rtc_register(regs[i]);if(rtc_register(10)&128)continue;for(unsigned i=0;i<7;++i)b[i]=rtc_register(regs[i]);stable=true;for(unsigned i=0;i<7;++i)if(a[i]!=b[i])stable=false;if(stable)break;}
+ for(unsigned attempt=0;attempt<10;++attempt){for(unsigned wait=0;wait<20000&&(rtc_register(10)&128);++wait)asm volatile("pause");   // 0.90.0: the clock is busy for up to 2 ms every second; ten quick looks could all fall in it
+  if(rtc_register(10)&128)continue;for(unsigned i=0;i<7;++i)a[i]=rtc_register(regs[i]);if(rtc_register(10)&128)continue;for(unsigned i=0;i<7;++i)b[i]=rtc_register(regs[i]);stable=true;for(unsigned i=0;i<7;++i)if(a[i]!=b[i])stable=false;if(stable)break;}
  if(!stable)return 0;bool pm=a[2]&128;a[2]&=127;for(unsigned i=0;i<6;++i)if(!(a[6]&4)){if((a[i]&15)>9||(a[i]>>4)>9)return 0;a[i]=(a[i]>>4)*10+(a[i]&15);}
  if(!(a[6]&2)){if(a[2]<1||a[2]>12)return 0;a[2]=a[2]%12+(pm?12:0);}
  unsigned year=2000+a[5],month=a[4],day=a[3];if(year<2020||year>2099||month<1||month>12||a[0]>59||a[1]>59||a[2]>23)return 0;
@@ -91,7 +92,7 @@ const HelpItem help_items[]={
  {"DRIVE","List volumes","DRIVE"},
  {"SHUTDOWN","Save and power off","SHUTDOWN"},
  {"REBOOT","Save and restart","REBOOT"},
- {"APP","Run a program outside the kernel","APP TEST 0"},{"CORES","Show or test the processor cores","CORES"},{"TASKS","Show or stop running programs","TASKS"},{"TICKS","Show the timer tick counter","TICKS"},{"EDIT","Edit a text file in a window","EDIT NOTES.TXT"},{"FREE","Disk space details","FREE"},{"GROW","Use the whole MOKI64 partition","GROW"},
+ {"APP","Run a program outside the kernel","APP TEST 0"},{"CORES","Show or test the processor cores","CORES"},{"TASKS","Show or stop running programs","TASKS"},{"TICKS","Show the timer tick counter","TICKS"},{"EDIT","Edit a text file in a window","EDIT NOTES.TXT"},{"FREE","Disk space details","FREE"},{"GROW","Longer drive, or room for more files","GROW FILES"},
  {"CHECKDISK","Check disk; /F fixes","CHECKDISK /F"},
  {"ATTRIB","File attributes","ATTRIB +R a.txt"},
  {"SPARE","Spare system copies","SPARE FIX"},
@@ -165,6 +166,7 @@ void filesystem_help(const char* topic){
  else if(jfs::same(topic,"WRITE")||jfs::same(topic,"APPEND"))say("WRITE FILE \"TEXT\" REPLACES CONTENTS AFTER CONFIRMING AN OVERWRITE.\nAPPEND FILE \"TEXT\" ADDS TEXT. NO NEWLINE IS ADDED.\nWRITE [FILE] FILENAME \"TEXT\": BOTH FORMS ACCEPTED.\nEMPTY QUOTES SAVE ZERO BYTES; DOUBLE A QUOTE INSIDE QUOTED TEXT.\nUNMATCHED QUOTES REJECTED. WHOLE COMMAND LIMIT: 1023 CHARACTERS.\n");
  else if(jfs::same(topic,"TRUNCATE"))say("TRUNCATE FILE BYTES - SET LENGTH; GROWTH ADDS ZERO BYTES.\nSHRINKING REQUIRES YES CONFIRMATION.\n");
  else if(jfs::same(topic,"FORMAT"))say("FORMAT B: [NAME] - SETS UP THE THUMB DRIVE AS FAT32 AND ERASES EVERYTHING ON IT. IT ASKS FIRST.\nFORMAT YES - (DRIVE C:) ONLY FORMATS A COMPLETELY ZERO-FILLED DISK.\nFOR AN EXISTING DISK, CLOSE QEMU AND USE ./reset-disk.sh.\nRESET MAKES A VERIFIED BACKUP BEFORE CREATING A NEW DISK.\n");
+ else if(jfs::same(topic,"GROW"))say("GROW - DRIVE C USES THE WHOLE MOKI64 PARTITION. NO FILE MOVES.\nGROW FILES - ROOM FOR 8191 FILES AND FOLDERS INSTEAD OF 255, AND 64 DELETED ONES KEPT INSTEAD OF 8.\nMOKI 64 0.89.1 AND OLDER CANNOT OPEN DRIVE C AFTER THAT. GROW FILES BACK UNDOES IT.\n");
  else if(jfs::same(topic,"FREE"))say("FREE - TOTAL, LIVE, UNDELETE-PROTECTED, METADATA, FALLBACK AND AVAILABLE.\nCOPY-ON-WRITE NEEDS A FREE CONTIGUOUS EXTENT FOR A WHOLE FILE.\nON B:, FREE REPORTS FAT32 DATA CAPACITY ONLY.\n");
  else if(jfs::same(topic,"CHECKDISK"))checkdisk_help();
  else if(jfs::same(topic,"ATTRIB")||jfs::same(topic,"ATTR"))attribx::attrib_help();
@@ -207,6 +209,26 @@ bool destination(const char* source,const char* dest,char* buffer,bool rename_on
  int id=fs.resolve(dest);if(id>=0&&fs.entries()[id].kind==2&&!rename_only){if(!fs.path(unsigned(id),buffer,1024))return false;size_t n=jfs::length(buffer),m=jfs::length(fs.entries()[src].name);if(n+m+2>=1024)return fs.fail("PATH TOO LONG.");if(n>3)buffer[n++]='\\';jfs::copy(buffer+n,fs.entries()[src].name,m+1);return true;}
  if(jfs::length(dest)>=1024)return fs.fail("PATH TOO LONG.");jfs::copy(buffer,dest,jfs::length(dest)+1);return true;
 }
+// "12" -> 11 when there can be that many; -1 for anything else.
+int record_number(const char* t,unsigned most){unsigned n=0;for(unsigned i=0;t[i];++i){if(t[i]<'0'||t[i]>'9'||i>3)return -1;n=n*10+unsigned(t[i]-'0');}return n>=1&&n<=most?int(n)-1:-1;}
+// 0.90.0: GROW FILES makes room on drive C for 8191 files and folders (255 before) and 64 deleted ones for UNDELETE (8 before). GROW FILES BACK undoes it.
+void storage_files(jfs::Fs& fs,bool back){
+ if(!fs.mounted||fs.failed){say("DRIVE C IS NOT MOUNTED.\n");return;}
+ const auto a=fs.accounting();
+ say("DRIVE C HAS ");number(a.files+a.directories);say(" FILES AND FOLDERS. IT HAS ROOM FOR ");number(fs.entry_limit()-1);say(".\n");
+ if(back){
+  if(!fs.big){say("NOTHING TO DO: IT HAS THE OLD KIND OF FILE LIST.\n");return;}
+  say("BACK TO THE OLD FILE LIST: ROOM FOR 255 FILES AND FOLDERS, AND 8 DELETED ONES. NO FILE MOVES OR CHANGES.\nMOKI 64 0.89.1 AND OLDER CAN OPEN DRIVE C AGAIN AFTERWARDS.\n");
+  if(!confirm("GO BACK TO THE OLD FILE LIST?")){say("NOT CHANGED.\n");return;}
+ }else{
+  if(fs.big){say("NOTHING TO DO: IT HAS THE BIG FILE LIST ALREADY. GROW FILES BACK GOES BACK TO THE OLD ONE.\n");return;}
+  say("THE BIG FILE LIST HAS ROOM FOR 8191, AND KEEPS 64 DELETED FILES FOR UNDELETE INSTEAD OF 8. NO FILE MOVES OR CHANGES. IT TAKES 3 MB.\n");
+  say("IMPORTANT: MOKI 64 0.89.1 AND OLDER CANNOT OPEN DRIVE C AFTERWARDS. THAT GOES FOR THE PREVIOUS VERSION IN THE START MENU TOO, IF IT IS THAT OLD.\nGROW FILES BACK UNDOES IT AS LONG AS THERE ARE 255 OR FEWER. MAKE A BACKUP FIRST.\n");
+  if(!confirm("MAKE ROOM FOR 8191 FILES AND FOLDERS?")){say("NOT CHANGED.\n");return;}
+ }
+ if(!(back?fs.fewer_files():fs.more_files())){say(fs.error);say("\n");return;}
+ say("DONE. DRIVE C NOW HAS ROOM FOR ");number(fs.entry_limit()-1);say(" FILES AND FOLDERS, AND KEEPS ");number(fs.recovery_limit());say(" DELETED ONES.\n");
+}
 void storage_bytes(const char* label,uint64_t bytes){say(label);number(bytes);say(" BYTES (");number(bytes/1024);say(" KiB)\n");}
 // 0.66.11: GROW makes drive C use the whole MOKI64 partition (up to 20 GiB). Only the two superblocks change: no
 // file moves. After it, an older MOKI 64 (before 0.66.11) will not mount this disk, so keep that in mind.
@@ -244,7 +266,7 @@ void storage_accounting(jfs::Fs& fs){auto a=fs.accounting();
  storage_bytes("AVAILABLE: ",a.available*jfs::block_size);
  storage_bytes("LIVE FILE CONTENTS: ",a.live_bytes);
  storage_bytes("PROTECTED FILE CONTENTS: ",a.protected_bytes);
- say("FILES: ");number(a.files);say("  DIRECTORIES: ");number(a.directories);say("  RECOVERY RECORDS: ");number(a.records);say("\n");
+ say("FILES: ");number(a.files);say("  DIRECTORIES: ");number(a.directories);say("  RECOVERY RECORDS: ");number(a.records);say("\n"); say("ROOM FOR ");number(fs.entry_limit()-1);say(" FILES AND FOLDERS, AND ");number(fs.recovery_limit());say(" DELETED ONES.\n");
  say(a.reconciles()?"ALLOCATION TOTALS RECONCILE.\n":"ALLOCATION TOTAL MISMATCH.\n");
 }
 #include "attrib.inc"
@@ -372,15 +394,15 @@ bool storage_command(int argc,char** a){
    for(unsigned i=0;i<jfs::tomb_capacity;++i){jfs::Tomb t;if(!fs.tomb_info(i,t))continue;if(count++)say("\n");
     say("OLD ");number(i+1);say("  ");say_path_with_bold_filename(t.path);say("  ");number(t.size);say(" BYTES\nDELETED ");timestamp(t.deleted);
     say(fs.tomb_intact(t)?"\nSPACE NOT WRITTEN OVER: CAN TRY TO RECOVER IT\n":"\nSPACE WRITTEN OVER: GONE\n");}
-   say("OLD RECORDS: ");number(count);say(" OF 11\nUNDELETE /OLD ID [NEWPATH] TRIES TO BRING ONE BACK. IT CHECKS THAT THE SPACE IS UNUSED; IT CANNOT CHECK THE CONTENTS.\n");}
-  else if(argc==3||argc==4){int index=-1;if(a[2][0]>='1'&&a[2][0]<='9'&&!a[2][1])index=a[2][0]-'1';else if(a[2][0]=='1'&&a[2][1]>='0'&&a[2][1]<='1'&&!a[2][2])index=10+(a[2][1]-'0')-1;
-   if(index<0)ok=fs.fail("USE UNDELETE /OLD ID [NEWPATH]. ID IS 1 TO 11.");else ok=fs.restore_tomb(unsigned(index),argc==4?a[3]:nullptr);}
+   say("OLD RECORDS: ");number(count);say(" OF ");number(fs.tomb_limit());say("\nUNDELETE /OLD ID [NEWPATH] TRIES TO BRING ONE BACK. IT CHECKS THAT THE SPACE IS UNUSED; IT CANNOT CHECK THE CONTENTS.\n");}
+  else if(argc==3||argc==4){const int index=record_number(a[2],fs.tomb_limit());
+   if(index<0)ok=fs.fail("USE UNDELETE /OLD ID [NEWPATH]. ID IS THE NUMBER IN THE LIST.");else ok=fs.restore_tomb(unsigned(index),argc==4?a[3]:nullptr);}
   else ok=fs.fail("USE UNDELETE /OLD [ID [NEWPATH]].");}
  else if(argc==1){unsigned count=0;for(unsigned i=0;i<jfs::recovery_capacity;++i){if(fs.banks[fs.active].version!=2)break;const auto& r=fs.recovery()[i];if(!r.file.kind)continue;if(count++)say("\n");
  say("ID ");number(i+1);say("  ");say_path_with_bold_filename(r.path);say("  ");number(r.file.size);say(" BYTES\nDELETED ");timestamp(r.deleted);say("\nEXPIRES ");timestamp(r.expires);say("\nREMAINING SECONDS: ");if(!now||now<fs.banks[fs.active].last_clock)say("UNKNOWN - PROTECTED");else number(now<r.expires?r.expires-now:0);say("\n");}
- say("CATALOG: ");number(count);say(" OF 8 RECORDS\n");}
- else if(argc==2||argc==3){int index=-1;if(a[1][0]>='1'&&a[1][0]<='8'&&!a[1][1])index=a[1][0]-'1';else index=fs.recovery_match(a[1]);
- if(index<0){storage_error();char answer[8];if(!recovery_answer("RECOVERY ID (1-8), OR ENTER TO CANCEL: ",answer,sizeof answer)){say("CANCELLED.\n");return true;}if(answer[0]>='1'&&answer[0]<='8'&&!answer[1])index=answer[0]-'1';}
+ say("CATALOG: ");number(count);say(" OF ");number(fs.recovery_limit());say(" RECORDS\n");}
+ else if(argc==2||argc==3){int index=record_number(a[1],fs.recovery_limit());if(index<0)index=fs.recovery_match(a[1]);
+ if(index<0){storage_error();char answer[8];if(!recovery_answer("RECOVERY ID FROM THE LIST, OR ENTER TO CANCEL: ",answer,sizeof answer)){say("CANCELLED.\n");return true;}index=record_number(answer,fs.recovery_limit());}
  if(index<0)ok=fs.fail("INVALID RECOVERY ID.");else {const char* dest=argc==3?a[2]:nullptr;ok=fs.restore(unsigned(index),dest);if(!ok&&fs.mounted&&argc==2){storage_error();char alternative[1024];if(!recovery_answer("NEW FULL PATH (WITHOUT QUOTES), OR ENTER TO CANCEL: ",alternative,sizeof alternative)){say("CANCELLED; ORIGINAL LEFT PROTECTED.\n");return true;}ok=fs.restore(unsigned(index),alternative);}}}
  else ok=fs.fail("USE UNDELETE [NAME | ID [NEWPATH]].");}
  else if(jfs::same(cmd,"DELETE")){
@@ -390,13 +412,15 @@ bool storage_command(int argc,char** a){
  else if(jfs::same(cmd,"DIR")){
  if(argc>2){say("USE DIR [PATH].\n");return true;}if(argc==2&&jfs::same(a[1],"/A")){say("DIR /A IS UNSUPPORTED. DIR LISTS ALL ENTRIES.\n");return true;}int id=fs.resolve(argc==2?a[1]:"");if(id<0)ok=false;
  else if(fs.entries()[id].kind!=2)ok=fs.fail("NOT A DIRECTORY.");
- else {unsigned order[jfs::capacity],n=0,files=0,dirs=0;uint64_t bytes=0;for(unsigned i=1;i<jfs::capacity;++i)if(fs.entries()[i].kind&&fs.entries()[i].parent==unsigned(id))order[n++]=i;
+ else {static unsigned order[jfs::capacity];unsigned n=0,files=0,dirs=0;uint64_t bytes=0;for(unsigned i=1;i<jfs::capacity;++i)if(fs.entries()[i].kind&&fs.entries()[i].parent==unsigned(id))order[n++]=i;
  auto before=[&](unsigned x,unsigned y){const auto& e=fs.entries()[x];const auto& f=fs.entries()[y];if(e.kind!=f.kind)return e.kind>f.kind;unsigned k=0;while(e.name[k]&&jfs::fold(e.name[k])==jfs::fold(f.name[k]))++k;return uint8_t(jfs::fold(e.name[k]))<uint8_t(jfs::fold(f.name[k]));};
  for(unsigned i=1;i<n;++i){unsigned x=order[i],j=i;while(j&&before(x,order[j-1])){order[j]=order[j-1];--j;}order[j]=x;}
  say("DIRECTORY OF ");char p[1024];fs.path(unsigned(id),p,sizeof p);say(p);say("\n");for(unsigned k=0;k<n;++k){const auto& e=fs.entries()[order[k]];if(e.kind==2){say("<DIR>\t\t");++dirs;}else{number(e.size);say(" BYTES\t");++files;bytes+=e.size;}display_name(e.name);say("\n");}
  number(files);say(" FILES, ");number(dirs);say(" DIRECTORIES, ");number(bytes);say(" BYTES\n");}}
  else if(jfs::same(cmd,"FREE")){if(argc!=1){say("USE FREE.\n");return true;}storage_accounting(fs);}
- else if(jfs::same(cmd,"GROW")){if(argc!=1){say("USE GROW.\n");return true;}storage_grow(fs);}
+ else if(jfs::same(cmd,"GROW")){const bool files=argc>=2&&jfs::same(a[1],"FILES"),back=argc==3&&jfs::same(a[2],"BACK");
+ if(argc!=1&&!(files&&(argc==2||back))){say("USE GROW (A LONGER DRIVE), GROW FILES (ROOM FOR MORE FILES) OR GROW FILES BACK.\n");return true;}
+ if(files){storage_files(fs,back);return true;}storage_grow(fs);}
  else if(jfs::same(cmd,"TYPE")){if(argc!=2){say("USE TYPE FILE.\n");return true;}jfs::File f;ok=fs.open(a[1],f);if(ok){uint64_t size=fs.entries()[f.id].size;static char buffer[4097];while(f.position<size){size_t n=size-f.position>4096?4096:size_t(size-f.position);if(!fs.read_file(f,buffer,n)){ok=false;break;}for(unsigned i=0;i<n;++i)if(buffer[i]!='\n'&&(uint8_t(buffer[i])<32||uint8_t(buffer[i])>126))buffer[i]='.';buffer[n]=0;say(buffer);}say("\n");fs.close(f);}}
  else if(jfs::same(cmd,"COPY")||jfs::same(cmd,"MOVE")||jfs::same(cmd,"REN")||jfs::same(cmd,"RENAME")){
  if(argc!=3){say("USE COMMAND SOURCE DESTINATION.\n");return true;}

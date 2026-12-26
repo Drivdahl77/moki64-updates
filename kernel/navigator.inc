@@ -17,7 +17,7 @@ TreeRow tree[tree_capacity];
 char expanded[expansion_capacity][sizeof path]{};
 int tree_count=0;
 bool tree_truncated=false;
-Item pending_items[256];
+Item pending_items[file_items];
 
 int clamp_list(int value,int low,int high){
  if(high<low)high=low;
@@ -114,6 +114,7 @@ unsigned user_roots(char (*out)[80],unsigned max){
  return n;
 }
 void home_target(char* out,unsigned cap){if(user_confined())user_home(out,cap);else copystr(out,"C:\\",cap);}
+constexpr const char* too_many="There are more than 2048 things in this folder, too many for this window. DIR in the Console shows them.";
 const char* read_folder(const char* target,unsigned& size,unsigned& id){
  size=0;
  if(is_z_path(target)){   // 0.52.0: the Dell
@@ -121,12 +122,12 @@ const char* read_folder(const char* target,unsigned& size,unsigned& id){
   bool overflow=false;
   if(hooks(target).kind(target)!=2)return "The path is not a directory.";
   const bool ok=b_list(target,[&](const char* name,bool dir,uint32_t bytes){
-   if(size==256){overflow=true;return false;}
+   if(size==file_items){overflow=true;return false;}
    auto& item=pending_items[size++];
    copystr(item.name,name,sizeof item.name);item.directory=dir;item.size=bytes;item.fat=fat32::Entry{};
    return true;});
   if(!ok)return is_d_path(target)?"The disc could not be read.":"Z: did not answer.";
-  if(overflow)return "Folder has more than 256 entries.";
+  if(overflow)return too_many;
  }else if(target[0]=='B'){
   if(!exchange.mounted)return exchange.error;
   fat32::Entry folder{};
@@ -134,16 +135,16 @@ const char* read_folder(const char* target,unsigned& size,unsigned& id){
   if(!folder.directory)return "The path is not a directory.";
   bool overflow=false;
   bool ok=exchange.list(folder.cluster,[&](const fat32::Entry& entry){
-   if(size==256){overflow=true;return false;}
+   if(size==file_items){overflow=true;return false;}
    auto& item=pending_items[size++];
    copystr(item.name,entry.name,sizeof item.name);
    item.directory=entry.directory;
    item.size=entry.size;
    item.fat=entry;
    return true;
-  },1024);
+  },file_items+1);
   if(!ok)return exchange.error;
-  if(overflow)return "Folder has more than 256 entries.";
+  if(overflow)return too_many;
  }else{
   if(!filesystem.mounted)return filesystem.error;
   int directory=filesystem.resolve(target);
@@ -154,6 +155,7 @@ const char* read_folder(const char* target,unsigned& size,unsigned& id){
   for(unsigned n=1;n<jfs::capacity;++n){
    const auto& entry=filesystem.entries()[n];
    if(!entry.kind||entry.parent!=id||(jfs::attrs(entry)&(jfs::attr_hidden|jfs::attr_system)))continue;
+   if(size==file_items)return too_many;
    auto& item=pending_items[size++];
    copystr(item.name,entry.name,sizeof item.name);
    item.directory=entry.kind==2;
@@ -161,12 +163,12 @@ const char* read_folder(const char* target,unsigned& size,unsigned& id){
    item.id=n;
   }
  }
- for(unsigned n=1;n<size;++n){
-  Item item=pending_items[n];
+ for(unsigned gap=3280;gap;gap/=3)for(unsigned n=gap;n<size;++n){   // Shell's way: 2048 names would take the simple way too long
+  const Item item=pending_items[n];
   unsigned pos=n;
-  while(pos&&compare(item,pending_items[pos-1])<0){
-   pending_items[pos]=pending_items[pos-1];
-   --pos;
+  while(pos>=gap&&compare(item,pending_items[pos-gap])<0){
+   pending_items[pos]=pending_items[pos-gap];
+   pos-=gap;
   }
   pending_items[pos]=item;
  }
@@ -205,8 +207,10 @@ bool expand_tree_row(int index){
   if(id<0){error=filesystem.error;return false;}
   for(unsigned i=1;i<jfs::capacity;++i){
    const auto& entry=filesystem.entries()[i];
-   if(entry.kind==2&&entry.parent==unsigned(id)&&!(jfs::attrs(entry)&(jfs::attr_hidden|jfs::attr_system)))
+   if(entry.kind==2&&entry.parent==unsigned(id)&&!(jfs::attrs(entry)&(jfs::attr_hidden|jfs::attr_system))){
+    if(size==256){tree_truncated=true;break;}
     copystr(children[size++],entry.name,sizeof children[0]);
+   }
   }
  }else{
   fat32::Entry folder{};

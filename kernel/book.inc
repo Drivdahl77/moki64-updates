@@ -43,7 +43,7 @@ struct BkFind{bool open,replace_row,match_case;int focus;tuey::Field find,repl;}
 BkFind bf{};
 constexpr int bk_find_row=34;
 int bk_find_h(){return bf.open?(bf.replace_row?2*bk_find_row+4:bk_find_row+4):0;}
-BkRow bk_rows[256];
+BkRow bk_rows[1024];
 extern int bk_fmt_rows,bk_fmt_cols;   // Copy Format (below)
 uint32_t bk_clip_serial=0;   // the desktop clipboard serial when Bookkeeper last copied
 void bk_open_functions();
@@ -880,7 +880,7 @@ void bk_dlg_rebuild(){
   if(bk.folder[3]){copystr(bk_rows[0].name,"..",sizeof bk_rows[0].name);bk_rows[0].dir=true;bk_rows[0].size=0;bk.rows=1;}
   if(!bk.folder[3]){char dc[3][4];const unsigned dn=drive_choices(bk.folder,dc);for(unsigned d=0;d<dn;++d){copystr(bk_rows[bk.rows].name,dc[d],sizeof bk_rows[0].name);bk_rows[bk.rows].dir=true;bk_rows[bk.rows].size=0;++bk.rows;}}
   const unsigned first=bk.rows;
-  b_list(bk.folder,[&](const char* name,bool dir,uint32_t size){if(bk.rows>=256)return false;if(!dir&&!bk_is_sheet_name(name))return true;auto& row=bk_rows[bk.rows++];copystr(row.name,name,sizeof row.name);row.dir=dir;row.size=size;return true;});
+  b_list(bk.folder,[&](const char* name,bool dir,uint32_t size){if(bk.rows>=1024)return false;if(!dir&&!bk_is_sheet_name(name))return true;auto& row=bk_rows[bk.rows++];copystr(row.name,name,sizeof row.name);row.dir=dir;row.size=size;return true;});
   for(unsigned i=first+1;i<bk.rows;++i){const BkRow key=bk_rows[i];unsigned j=i;while(j>first&&bk_compare(bk_rows[j-1],key)>0){bk_rows[j]=bk_rows[j-1];--j;}bk_rows[j]=key;}
   return;
  }
@@ -889,7 +889,7 @@ void bk_dlg_rebuild(){
  if(bk.folder[3]){copystr(bk_rows[0].name,"..",sizeof bk_rows[0].name);bk_rows[0].dir=true;bk_rows[0].size=0;bk.rows=1;}
   if(!bk.folder[3]){char dc[3][4];const unsigned dn=drive_choices(bk.folder,dc);for(unsigned d=0;d<dn;++d){copystr(bk_rows[bk.rows].name,dc[d],sizeof bk_rows[0].name);bk_rows[bk.rows].dir=true;bk_rows[bk.rows].size=0;++bk.rows;}}
  const unsigned first=bk.rows;
- for(unsigned n=1;n<jfs::capacity&&bk.rows<256;++n){
+ for(unsigned n=1;n<jfs::capacity&&bk.rows<1024;++n){
   const auto& e=filesystem.entries()[n];
   if(!e.kind||e.parent!=unsigned(folder))continue;
   if(e.kind==1&&!bk_is_sheet_name(e.name))continue;              // folders, .BKS and .CSV only

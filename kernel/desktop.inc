@@ -63,7 +63,8 @@ void reset_click(){last_row=-1;last_click=0;}
 const char* dialog_title="About MOKI 64";
 char message[2300]="MOKI 64 " MOKI_VERSION " - Moki Navigator\nNo Windows. No Gates. No Problems.\nNative desktop. Exit to Console opens the full-screen console.";
 struct Item {char name[256];bool directory;uint64_t size;unsigned id;fat32::Entry fat;};
-Item items[256];unsigned count=0;int selected=-1,top=0;bool drive_b=false,drive_z=false;unsigned cdir=0;
+constexpr unsigned file_items=2048;                         // the most a folder in Files can show (256 before 0.90.0)
+Item items[file_items];unsigned count=0;int selected=-1,top=0;bool drive_b=false,drive_z=false;unsigned cdir=0;
 char path[1024]="C:\\";const char* error=nullptr;
 bool hit(int x,int y,int w,int h){return pointer_x>=x&&pointer_y>=y&&pointer_x<x+w&&pointer_y<y+h;}
 void box(int x,int y,int w,int h,uint32_t rgb){

@@ -177,7 +177,7 @@ const char* fc_take_away(unsigned i){
  if(is_b_path(p))return exchange.remove(p)?nullptr:exchange.error;
  if(dir)return filesystem.remove(p,true)?nullptr:filesystem.error;
  const uint64_t now=clock_now();if(filesystem.cleanup(now)&&filesystem.protected_delete(p,now))return nullptr;
- return jfs::same(filesystem.error,"RECOVERY CATALOG FULL. FILE LEFT INTACT.")?"It was copied, but the original was left: only 8 files at a time can be kept for Undelete.":filesystem.error;
+ return jfs::same(filesystem.error,"RECOVERY CATALOG FULL. FILE LEFT INTACT.")?(filesystem.big?"It was copied, but the original was left: only 64 files at a time can be kept for Undelete.":"It was copied, but the original was left: only 8 files at a time can be kept for Undelete."):filesystem.error;
 }
 bool fc_lost(){for(unsigned i=fc.now;i<fc.tops;++i)if(!fc_top[i].done&&((fc_net(fc_top[i].src)||fc_net(fc_top[i].dst))&&!smbk::up))return true;return false;}
 void fc_let_go(){fc_reader_close();if(fc_to.on){fc_to.close();if(smbk::up)smbk::z_remove(fc.dst,false);else fc.left_half=true;}fc_free();if(fc_item)st_stage_free(reinterpret_cast<uint8_t*>(fc_item),uint64_t(fc_most)*sizeof(FcItem));fc_item=nullptr;}

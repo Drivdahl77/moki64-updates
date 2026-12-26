@@ -1,3 +1,11 @@
+## 0.90.0 - ElbowRoom
+
+- Drive C can have 8191 files and folders instead of 255, and Undelete can keep 64 deleted files instead of 8. Type GROW FILES in the Console (admin) to switch the drive over. Nothing changes until then, no file moves, and GROW FILES BACK undoes it while there are 255 or fewer.
+- After GROW FILES, MOKI 64 0.89.1 and older cannot open drive C. They refuse it and leave it alone.
+- Files shows folders of up to 2048 things (256 before), the Open and Save boxes of Wordsmith and Bookkeeper 1024 (256), DIR 8192 (1024), and a * in the Console takes 2048 files at a time (256). Deleting a folder with more than 96 things in it works.
+- FREE says how many files there is room for.
+- Deleting many files at once no longer stops now and then with CLOCK INVALID OR BACKWARDS.
+
 ## 0.89.1 - HighNotes
 
 Songs of 48000 a second (and 88200, 96000 and others) keep all their treble when they are changed to another rate: on a music CD, as an MP3, and when mastering songs that are neither 44100 nor 48000. Before, the treble was dulled (a fifth weaker at 16000 Hz) and a little noise came with it. Songs of 44100 a second were always right and come out exactly as before.

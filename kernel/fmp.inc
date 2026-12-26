@@ -7,7 +7,7 @@
 //   65 fm_where(buf,cap) -> selected item + 1 (0: none); buf gets the folder's full name     66 fm_select(item+1, 0: none)
 //   67 fm_info() -> 1 B: is there, 2 B: can be written, 4 Z: is there, 8 C: is usable
 //   (0.84.2: 32 there is a disc in D:)
-//   66 also takes a second argument: which of the 256 items are marked (4 x 64 bits)
+//   66 also takes a second argument: which of the items are marked (64 bits each), and a third: how many times 64 bits (0: 4, a FILES.APP from before 0.90.0)
 //   68 fm_do(op) op 1: the New Folder box, op 2: open the selected item, 3: delete, 4: copy, 5: cut, 6: paste     69 fm_label(UFmLabel*): text in the Files font
 // If the program cannot be loaded or stops, the built-in Files (kernel/navigator.inc) takes over.
 // Included inside namespace gui by kernel/desktop.inc, after wbp.inc.
@@ -23,7 +23,7 @@ bool fmp_syscall(uint64_t* r){
  if(n==14){char t[260];uint64_t len=r[10]>sizeof t-1?sizeof t-1:r[10];if(!userland::from_user(t,r[9],len)){r[14]=~0ull;return true;}t[len]=0;if(!jfs::same(t,navigator_title)){copystr(navigator_title,t,sizeof navigator_title);dirty=true;}r[14]=0;return true;}
  if(n==13){r[14]=0;return true;}
  if(n==64){
-  const uint64_t fail=~0ull,max=r[11]>256?256:r[11];
+  const uint64_t fail=~0ull,max=r[11]>file_items?file_items:r[11];
   char target[512];
   if(!progfs_path(r[9],target)||!userland::in_program(r[10],max*sizeof(progfs::Entry))||(r[10]&7)){r[14]=fail;return true;}
   char where[1024];copystr(where,target,sizeof where);
@@ -36,6 +36,7 @@ bool fmp_syscall(uint64_t* r){
   }
   const Item* src=mirror?items:pending_items;
   const unsigned c=mirror?count:listed;
+  if(c>max){progfs_set_err(too_many);r[14]=fail;return true;}
   progfs::Entry* out=reinterpret_cast<progfs::Entry*>(r[10]);
   unsigned k=0;
   for(;k<c&&k<max;++k){copystr(out[k].name,src[k].name,sizeof out[k].name);out[k].dir=src[k].directory?1:0;out[k].pad=0;out[k].size=src[k].size;}
@@ -49,7 +50,7 @@ bool fmp_syscall(uint64_t* r){
   char* d=reinterpret_cast<char*>(r[9]);d[0]=0;char roots[8][80];const unsigned c=user_roots(roots,8);uint64_t k=0;
   for(unsigned i=0;i<c;++i){for(const char* q=roots[i];*q&&k+2<cap;++q)d[k++]=*q;d[k++]='\n';}
   d[k]=0;r[14]=k;return true;}
- if(n==66){selected=(r[9]>0&&r[9]<=count)?int(r[9])-1:-1;for(auto& w:fm_marks)w=0;if(r[10]&&!userland::from_user(fm_marks,r[10],sizeof fm_marks)){r[14]=~0ull;return true;}
+ if(n==66){selected=(r[9]>0&&r[9]<=count)?int(r[9])-1:-1;for(auto& w:fm_marks)w=0;const uint64_t words=r[11]?r[11]:4;if(r[10]&&(words>sizeof fm_marks/8||!userland::from_user(fm_marks,r[10],words*8))){r[14]=~0ull;return true;}
   r[14]=0;return true;}
  if(n==67){r[14]=uint64_t(exchange.mounted?1:0)|(exchange.mounted&&exchange.writable?2:0)|(z_mounted()?4:0)|(d_mounted()?32:0)|((filesystem.mounted&&!filesystem.failed)?8:0)|(fm_clip_cut?16:0)|(uint64_t(fm_clip_n)<<8);return true;}
  if(n==68){

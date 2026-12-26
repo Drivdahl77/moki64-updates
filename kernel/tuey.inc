@@ -67,7 +67,7 @@ struct TuState{
  int sel,list_top;unsigned rows;bool focus_list,replace,fresh_field;
 };
 TuState tu{};
-TuRow tu_rows[256];
+TuRow tu_rows[1024];
 
 constexpr int tu_ruler=24,tu_menubar=24,tu_toolbar=34,tu_line=22,tu_pad=12,tu_sbw=16,tu_status=24,tu_item_h=26,tu_drop_w=290;
 #ifdef WS_PROGRAM
@@ -944,7 +944,7 @@ void tu_dlg_rebuild(){
   if(tu.folder[3]){copystr(tu_rows[0].name,"..",sizeof tu_rows[0].name);tu_rows[0].dir=true;tu_rows[0].size=0;tu.rows=1;}
   if(!tu.folder[3]){char dc[3][4];const unsigned dn=drive_choices(tu.folder,dc);for(unsigned d=0;d<dn;++d){copystr(tu_rows[tu.rows].name,dc[d],sizeof tu_rows[0].name);tu_rows[tu.rows].dir=true;tu_rows[tu.rows].size=0;++tu.rows;}}
   const unsigned first=tu.rows;
-  b_list(tu.folder,[&](const char* name,bool dir,uint32_t size){if(tu.rows>=256)return false;auto& row=tu_rows[tu.rows++];copystr(row.name,name,sizeof row.name);row.dir=dir;row.size=size;return true;});
+  b_list(tu.folder,[&](const char* name,bool dir,uint32_t size){if(tu.rows>=1024)return false;auto& row=tu_rows[tu.rows++];copystr(row.name,name,sizeof row.name);row.dir=dir;row.size=size;return true;});
   for(unsigned i=first+1;i<tu.rows;++i){const TuRow key=tu_rows[i];unsigned j=i;while(j>first&&tu_compare(tu_rows[j-1],key)>0){tu_rows[j]=tu_rows[j-1];--j;}tu_rows[j]=key;}
   return;
  }
@@ -957,7 +957,7 @@ void tu_dlg_rebuild(){
  if(tu.folder[3]){copystr(tu_rows[0].name,"..",sizeof tu_rows[0].name);tu_rows[0].dir=true;tu_rows[0].size=0;tu.rows=1;}
   if(!tu.folder[3]){char dc[3][4];const unsigned dn=drive_choices(tu.folder,dc);for(unsigned d=0;d<dn;++d){copystr(tu_rows[tu.rows].name,dc[d],sizeof tu_rows[0].name);tu_rows[tu.rows].dir=true;tu_rows[tu.rows].size=0;++tu.rows;}}
  const unsigned first=tu.rows;
- for(unsigned n=1;n<jfs::capacity&&tu.rows<256;++n){
+ for(unsigned n=1;n<jfs::capacity&&tu.rows<1024;++n){
   const auto& e=filesystem.entries()[n];
   if(!e.kind||e.parent!=unsigned(id))continue;
   auto& row=tu_rows[tu.rows++];

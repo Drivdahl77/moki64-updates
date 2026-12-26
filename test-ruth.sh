@@ -27,6 +27,7 @@ g++ -std=c++20 -O1 -g $san -Wall -Wextra -Werror -Iinclude tests/joefs_tomb.cpp 
 ./build/joefs-dates
 echo "Screenshots (PPM) are in build/ruth-shots/"
 g++ -std=c++20 -O1 -g -fsanitize=address,undefined -Wno-misleading-indentation -Iinclude tests/joefs_grow.cpp -o build/joefs-grow && ./build/joefs-grow
+g++ -std=c++20 -O2 -Wall -Wextra -Wno-misleading-indentation -DOLD_JOEFS='"fixtures/0.89.1/joefs64.hpp"' -Iinclude -Itests tests/joefs_big.cpp -o build/joefs-big && ./build/joefs-big
 g++ -std=c++20 -O1 -g -fsanitize=address,undefined -Wno-misleading-indentation -Iinclude tests/fm_tree.cpp -o build/fm-tree && ./build/fm-tree
 mkdir -p build/userapps && gcc -m64 -ffreestanding -fPIE -fno-stack-protector -mno-red-zone -mno-sse -mno-mmx -O2 -Wall -Wextra -Werror -c apps/user/test.c -o build/userapps/test.o && ld -nostdlib -static -z max-page-size=0x1000 -T apps/user/user.ld build/userapps/test.o -o build/userapps/test.elf && g++ -std=c++20 -O1 -fsanitize=address,undefined -Wall -Wextra -Werror -Iinclude tests/elf_loader.cpp -o build/elf-loader && ./build/elf-loader build/userapps/test.elf
 g++ -std=c++20 -m64 -ffreestanding -fPIE -fno-exceptions -fno-rtti -fno-threadsafe-statics -fno-stack-protector -fno-asynchronous-unwind-tables -mno-red-zone -mno-sse -mno-mmx -O2 -Wall -Wextra -Werror -c apps/user/calc_app.cpp -o build/userapps/calc.o && ld -nostdlib -static -z max-page-size=0x1000 -T apps/user/user.ld build/userapps/calc.o -o build/userapps/calc.elf && ./build/elf-loader build/userapps/calc.elf

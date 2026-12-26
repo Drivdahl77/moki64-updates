@@ -1,7 +1,7 @@
 #define main previous_storage_tests
 #include "storage.cpp"
 #undef main
-static void seal(jfs::Bank& b){b.checksum=0;b.checksum=jfs::crc(&b,sizeof b);}
+static void seal(jfs::SmallBank& b){b.checksum=0;b.checksum=jfs::crc(&b,sizeof b);}
 static void accounting(){auto a=fs.accounting();assert(a.reconciles());assert(a.available==fs.free_blocks());}
 int main(){
  auto memory=std::make_unique<Memory>();auto& m=*memory;assert(fs.format_blank(m.device()));
@@ -18,9 +18,9 @@ int main(){
  unsigned checked=0;
  const char* errors[]={"INVALID PARENT DIRECTORY","DIRECTORY CYCLE","DUPLICATE NAME IN DIRECTORY","FILE LENGTH AND BLOCK COUNT DISAGREE","FILE EXTENT OUT OF DATA RANGE","INVALID RECOVERY FILE","INVALID RECOVERY PATH COMPONENT","RECOVERY PATH AND NAME DISAGREE","INVALID RECOVERY TIMESTAMPS","RECOVERY LENGTH AND BLOCK COUNT DISAGREE","RECOVERY EXTENT OUT OF DATA RANGE","RECOVERY BLOCK ALREADY OWNED","DUPLICATE BLOCK OWNERSHIP","METADATA CRC MISMATCH","INVALID ROOT ENTRY","INVALID RETENTION DAYS"};
  for(unsigned c=0;c<16;++c){m.bytes=protected_disk;assert(fs.mount(m.device()));
- for(unsigned bank=0;bank<2;++bank){auto& b=*(jfs::Bank*)(m.bytes.data()+(2+16*bank)*4096);
+ for(unsigned bank=0;bank<2;++bank){auto& b=*(jfs::SmallBank*)(m.bytes.data()+(2+16*bank)*4096);
  // Use the current protected snapshot for both banks to make diagnostic expectations identical.
- memcpy(&b,&fs.banks[fs.active],sizeof b);auto& r=b.recovery[0];auto& e=b.entries[10];
+ jfs::Fs::pack(fs.banks[fs.active],b);auto& r=b.recovery[0];auto& e=b.entries[10];
  switch(c){
  case 0:b.entries[1].parent=999;break;
  case 1:b.entries[1].parent=1;break;

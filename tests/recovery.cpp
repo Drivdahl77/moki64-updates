@@ -34,13 +34,13 @@ int main(){
  m.boundary=-1;m.bytes=baseline;assert(fs.mount(m.device()));auto e=fs.entries()[fs.resolve("/DOCS/Nested/Long binary file.bin")];assert(fs.purge("/DOCS/Nested/Long binary file.bin"));assert(!fs.recovery()[0].file.kind);
  for(uint64_t i=0;i<e.blocks*4096;++i)assert(m.bytes[e.start*4096+i]==0);
  // Migration: reproduce v1 banks with zero reserved regions, then upgrade through normal delete.
- m.bytes=baseline;for(unsigned bank=0;bank<2;++bank){auto b=(jfs::Bank*)(m.bytes.data()+(2+bank*16)*4096);b->version=1;b->retention=b->last_clock=0;memset(b->recovery,0,sizeof b->recovery);b->checksum=0;b->checksum=jfs::crc(b,sizeof *b);}
+ m.bytes=baseline;for(unsigned bank=0;bank<2;++bank){auto b=(jfs::SmallBank*)(m.bytes.data()+(2+bank*16)*4096);b->version=1;b->retention=b->last_clock=0;memset(b->recovery,0,sizeof b->recovery);b->checksum=0;b->checksum=jfs::crc(b,sizeof *b);}
  for(unsigned block=0;block<2;++block){auto sp=(jfs::Super*)(m.bytes.data()+block*4096);sp->features=0;sp->checksum=0;sp->checksum=jfs::crc(sp,sizeof *sp);}
  assert(fs.mount(m.device()));assert(fs.protected_delete("/DOCS/Nested/Long binary file.bin",now));assert(fs.super.features==1);assert(fs.mount(m.device()));assert(fs.restore(0));assert(contents(fs,"/DOCS/Nested/Long binary file.bin")==payload);
  puts("PASS purge verifies zero fill; Phase 3 v1 metadata upgrades without moving live bytes");
  auto migrated=m.bytes;
  // Genuine old superblocks and banks, then interrupt every upgrade/protection boundary.
- m.bytes=baseline;for(unsigned bank=0;bank<2;++bank){auto b=(jfs::Bank*)(m.bytes.data()+(2+bank*16)*4096);b->version=1;b->retention=b->last_clock=0;memset(b->recovery,0,sizeof b->recovery);b->checksum=0;b->checksum=jfs::crc(b,sizeof *b);auto sp=(jfs::Super*)(m.bytes.data()+bank*4096);sp->features=0;sp->checksum=0;sp->checksum=jfs::crc(sp,sizeof *sp);}
+ m.bytes=baseline;for(unsigned bank=0;bank<2;++bank){auto b=(jfs::SmallBank*)(m.bytes.data()+(2+bank*16)*4096);b->version=1;b->retention=b->last_clock=0;memset(b->recovery,0,sizeof b->recovery);b->checksum=0;b->checksum=jfs::crc(b,sizeof *b);auto sp=(jfs::Super*)(m.bytes.data()+bank*4096);sp->features=0;sp->checksum=0;sp->checksum=jfs::crc(sp,sizeof *sp);}
  auto legacy=m.bytes;unsigned upgrades=0;
  for(unsigned torn=0;torn<2;++torn){m.bytes=legacy;m.calls=0;m.boundary=-1;assert(fs.mount(m.device()));assert(fs.protected_delete("/DOCS/Nested/Long binary file.bin",now));int boundaries=m.calls;
  for(int boundary=0;boundary<boundaries;++boundary){m.bytes=legacy;m.calls=0;m.boundary=boundary;m.torn=torn;assert(fs.mount(m.device()));assert(!fs.protected_delete("/DOCS/Nested/Long binary file.bin",now));m.boundary=-1;assert(remount.mount(m.device()));bool recover=remount.banks[remount.active].version==2&&remount.recovery()[0].file.kind;

@@ -14,7 +14,7 @@
 void console_size(unsigned& columns,unsigned& lines);   // the console, or the Console window
 
 namespace dirx {
-constexpr unsigned max_items=1024,max_pending=512,max_line=2048;
+constexpr unsigned max_items=8192,max_pending=512,max_line=2048;
 constexpr uint8_t at_readonly=0x01,at_hidden=0x02,at_system=0x04,at_dir=0x10,at_archive=0x20;
 struct Item {char name[256];char alias[13];uint64_t size;uint32_t cluster;unsigned id;bool dir,match;uint8_t attr;uint16_t date,time;};
 #include "console_tint.hpp"
@@ -231,7 +231,7 @@ int compare(const Item& x,const Item& y){
 }
 void sort(){
  for(unsigned i=0;i<count;++i)order[i]=i;
- for(unsigned i=1;i<count;++i){const unsigned v=order[i];unsigned j=i;while(j&&compare(items[v],items[order[j-1]])<0){order[j]=order[j-1];--j;}order[j]=v;}
+ for(unsigned gap=3280;gap;gap/=3)for(unsigned i=gap;i<count;++i){const unsigned v=order[i];unsigned j=i;while(j>=gap&&compare(items[v],items[order[j-gap]])<0){order[j]=order[j-gap];j-=gap;}order[j]=v;}
 }
 
 // ---- printing one folder ------------------------------------------------------------------------------
@@ -360,7 +360,7 @@ line_len=0;lines_shown=0;pending_count=0;pending_full=false;
   if(on_b?!read_b(p.cluster,leaf):!read_c(p.id,leaf)){if(!truncated){failed=true;break;}}
   sort();
   print_folder(path);
-  if(truncated&&!stopped){put("LISTING STOPPED AT 1024 ENTRIES IN THIS FOLDER.");end_line();}
+  if(truncated&&!stopped){put("LISTING STOPPED AT 8192 ENTRIES IN THIS FOLDER.");end_line();}
   if(opt.sub)push_subfolders(path);
  }
  if(failed){say(on_b?exchange.error:filesystem.error);say("\n");return true;}

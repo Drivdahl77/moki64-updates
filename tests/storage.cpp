@@ -52,7 +52,7 @@ int main(){
  auto backup=m.bytes;for(unsigned bank=0;bank<2;++bank){m.bytes=backup;m.bytes[(2+16*bank)*4096+10]^=1;assert(remount.mount(m.device()));assert(contents(remount,"/GAMES/renamed.bin")==payload);}
  m.bytes=backup;m.bytes[2*4096+10]^=1;m.bytes[18*4096+10]^=1;assert(!remount.mount(m.device()));m.bytes=backup;
  // Checksum-valid corrupt metadata is also rejected (overlap, cycles, duplicates).
- for(unsigned corruption=0;corruption<4;++corruption){m.bytes=backup;for(unsigned bank=0;bank<2;++bank){auto b=(jfs::Bank*)(m.bytes.data()+(2+bank*16)*4096);if(corruption==0)b->entries[1].parent=1;if(corruption==1)b->entries[1].parent=999;if(corruption==2){b->entries[2]=b->entries[1];}if(corruption==3){b->entries[1].kind=1;b->entries[1].size=4096;b->entries[1].blocks=1;b->entries[1].start=2;}b->checksum=0;b->checksum=jfs::crc(b,sizeof *b);}assert(!remount.mount(m.device()));}
+ for(unsigned corruption=0;corruption<4;++corruption){m.bytes=backup;for(unsigned bank=0;bank<2;++bank){auto b=(jfs::SmallBank*)(m.bytes.data()+(2+bank*16)*4096);if(corruption==0)b->entries[1].parent=1;if(corruption==1)b->entries[1].parent=999;if(corruption==2){b->entries[2]=b->entries[1];}if(corruption==3){b->entries[1].kind=1;b->entries[1].size=4096;b->entries[1].blocks=1;b->entries[1].start=2;}b->checksum=0;b->checksum=jfs::crc(b,sizeof *b);}assert(!remount.mount(m.device()));}
  m.bytes=backup;assert(fs.mount(m.device()));
  jfs::File broken;assert(fs.open("/GAMES/renamed.bin",broken));m.read_error=true;assert(!fs.read_file(broken,path,1));assert(!fs.mounted);m.read_error=false;assert(fs.mount(m.device()));
  puts("PASS read faults, nonblank-format refusal, checksum fallback, dual-corruption refusal, structurally corrupt snapshots");

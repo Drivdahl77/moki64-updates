@@ -31,6 +31,7 @@ const char* fm_delete_tree(const char* src,unsigned depth,bool forever=false){
   else if(forever){if(!filesystem.remove(child,false))return filesystem.error;}
   else{const uint64_t now=clock_now();if(!(filesystem.cleanup(now)&&filesystem.protected_delete(child,now)))return filesystem.error;}
  }
+ if(n==fm_tree_names)return fm_delete_tree(src,depth,forever);   // 0.90.0: there may be more than one time could hold
  if(is_z_path(src))return hooks(src).remove?hooks(src).remove(src,true):hook_off(src);
  if(is_b_path(src))return exchange.remove(src)?nullptr:exchange.error;
  return filesystem.remove(src,true)?nullptr:filesystem.error;
