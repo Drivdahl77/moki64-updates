@@ -103,6 +103,10 @@ from the 0.66.90 source and rebuilds what is missing, then goes further.
       Tested: tests/joefs_big.cpp beside the file system of 0.89.1 (tests/fixtures/0.89.1), power cut at the steps of the change, the way back and ordinary changes; in Bochs (AMD-strict): the change, 400 files in one folder, Files,
       Undelete, plug pulled, 0.89.1 refusing the drive. NOT tried: a real SATA drive, the laptop.
 - [x] 2026-12-25: 0.90.0 put on `main` after Joe said yes. If it fails: put the 0.89.1 latest.txt (commit aa3e782) back. GROW FILES waits until the previous version on his laptop is 0.90.0 or newer.
+- [x] 0.91.0: recording through HDA (include/hdamic.hpp finds and opens the way from a microphone to a converter; the end of kernel/hda.inc: the stream and HDA MIC; HdaShim in apps/studio/platform.inc makes it look
+      like the AC'97 input Studio knows). Joe's chip is a Realtek ALC257 (10EC:0257) behind 1022:15E3: built-in microphone 18 -> 36 -> converter 7, jack 25 -> 35 -> converter 8. Tested in QEMU 9.2 with tools/qemu/moki-alc257.c, a pretend
+      ALC257 (copy it to hw/audio, add it to meson.build, -device intel-hda -device moki-alc257): both microphones, takes and an overdub correct to the last sample, Flight's engine beside Studio. NOT tried: the laptop.
+      If the jack is silent there: a headset (4 rings) may need Realtek's own switch for it, which is not done. If only silence comes in: Joe's photo of HDA MIC says which step.
 - [ ] Ideas: FAT16 and exFAT drives.
 
 ## Reusing finished programs

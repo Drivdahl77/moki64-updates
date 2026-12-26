@@ -8,7 +8,7 @@ PciDevice pci_devices[64];unsigned pci_count=0;
 const PciDevice* nic_pci=nullptr;
 const char* net_problem="NO SUPPORTED NETWORK CARD WAS FOUND.";
 void pci_scan();
-unsigned kbd_leds_try(uint8_t mask,unsigned* seen);void cmd_smb(int,char**);void cmd_ssh(int,char**);void cmd_dell();void cmd_lag(bool);void cmd_backup(int,char**);void cmd_hda(int);void cmd_hda_tone(bool,int);void cmd_play(const char*,int);void cmd_usb();void wifi_start(bool);void wifi_drop();void wifi_autostart();bool wifi_store_save(const uint8_t*,unsigned);unsigned wifi_store_load(uint8_t*,unsigned);void wifi_forget();void cmd_aic(unsigned);void cmd_bt(unsigned);void usb_switch();void cmd_touchpad();void touchpad_status();void cmd_nicinfo();void cmd_wifi(int mode);void cmd_disks();void cmd_diskinfo();void cmd_partitions();
+unsigned kbd_leds_try(uint8_t mask,unsigned* seen);void cmd_smb(int,char**);void cmd_ssh(int,char**);void cmd_dell();void cmd_lag(bool);void cmd_backup(int,char**);void cmd_hda(int);void cmd_hda_tone(bool,int);void cmd_hda_mic(bool);void hda_mic_level(int);void cmd_play(const char*,int);void cmd_usb();void wifi_start(bool);void wifi_drop();void wifi_autostart();bool wifi_store_save(const uint8_t*,unsigned);unsigned wifi_store_load(uint8_t*,unsigned);void wifi_forget();void cmd_aic(unsigned);void cmd_bt(unsigned);void usb_switch();void cmd_touchpad();void touchpad_status();void cmd_nicinfo();void cmd_wifi(int mode);void cmd_disks();void cmd_diskinfo();void cmd_partitions();
 namespace mp3maker{void command(int,char**);}namespace masterer{void command(int,char**);}
 const char wifi_key_file[]="/WIFI.KEY";
 bool wifi_store_save(const uint8_t* b,unsigned n){
@@ -598,10 +598,15 @@ bool net_command(int argc,char** a){
  const char* c=a[0];
  if(jfs::same(c,"PCI")){if(argc!=1)say("USE PCI.\n");else cmd_pci();return true;}
  if(jfs::same(c,"PARTITIONS")||jfs::same(c,"PARTS")){if(argc!=1)say("USE PARTITIONS.\n");else cmd_partitions();return true;}
+ if((jfs::same(c,"HDA")||jfs::same(c,"SOUND"))&&argc>=2&&jfs::same(a[1],"MIC")){   // 0.91.0
+  if(argc==4&&jfs::same(a[2],"LEVEL")){unsigned v=0;const char* p=a[3];for(;*p>='0'&&*p<='9'&&v<100;++p)v=v*10+unsigned(*p-'0');if(*p||p==a[3]||v>50){say("USE HDA MIC LEVEL WITH A NUMBER FROM 0 TO 50 (20 AT THE START).\n");return true;}hda_mic_level(int(v));say("MICROPHONES ARE NOW MADE ");number(v);say(" DB LOUDER, IN MOKI STUDIO TOO, UNTIL MOKI 64 IS RESTARTED.\n");}
+  else if(argc==2||(argc==3&&jfs::same(a[2],"JACK")))cmd_hda_mic(argc==3);
+  else say("USE HDA MIC (THE BUILT-IN MICROPHONE), HDA MIC JACK (ONE THAT IS PLUGGED IN) OR HDA MIC LEVEL 20.\n");
+  return true;}
  if(jfs::same(c,"HDA")||jfs::same(c,"SOUND")){
   bool bad=argc>4||(argc>=3&&!jfs::same(a[1],"TONE"));bool hp=false;int side=0;
   for(int i=2;!bad&&i<argc;++i){if(jfs::same(a[i],"HP"))hp=true;else if(jfs::same(a[i],"L"))side=1;else if(jfs::same(a[i],"R"))side=2;else bad=true;}
-  if(bad)say("USE HDA, HDA TONE, HDA TONE HP, HDA TONE L OR HDA TONE R (L = LEFT EAR ONLY, R = RIGHT). USE HDA 1 FOR THE FIRST CONTROLLER, HDA 2 FOR THE SECOND.\n");
+  if(bad)say("USE HDA, HDA MIC, HDA TONE, HDA TONE HP, HDA TONE L OR HDA TONE R (L = LEFT EAR ONLY, R = RIGHT). USE HDA 1 FOR THE FIRST CONTROLLER, HDA 2 FOR THE SECOND.\n");
   else if(argc>=2&&jfs::same(a[1],"TONE"))cmd_hda_tone(hp,side);else cmd_hda(argc==2?a[1][0]-'0':0);
   return true;}
  if(jfs::same(c,"MASTER")){masterer::command(argc,a);return true;}

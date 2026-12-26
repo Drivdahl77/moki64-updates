@@ -1,5 +1,6 @@
 #include "wavconv.hpp"
 #include "synth.hpp"
+#include "hdamic.hpp"
 // HDA (0.57.0): stage 1 of sound. Looks at the laptop's High Definition Audio controller and the audio
 // chip (codec) behind it, and lists what is plugged into what: speakers, headphone jack, output converters.
 // It resets the controller and asks the codec questions ("who are you?", "what is this pin?"). It plays
@@ -667,4 +668,87 @@ void cmd_play(const char* path,int force){   // force: 0 automatic, 1 speaker, 2
  const bool bad=P.broken;
  pl_stop();
  say(bad?"THE FILE STOPPED ANSWERING; PLAYBACK ENDED.\n":"DONE.\n");
+}
+
+// ---- the microphones (0.91.0) ----------------------------------------------------------------------------------------
+// include/hdamic.hpp finds the way from the built-in microphone, or the one in the jack, to a recording converter and switches it on. Moki
+// Studio records through apps/studio/platform.inc (HdaShim), HDA MIC below tries a microphone on its own.
+namespace hdax{
+struct MicChip{unsigned codec;
+ bool param(unsigned nid,unsigned p,uint32_t& a){return hdax::param(codec,nid,p,a);}
+ bool verb(unsigned nid,unsigned v,unsigned p,uint32_t& a){return hdax::verb(codec,nid,v,p,a);}
+ bool set(unsigned nid,unsigned v,unsigned p){return setv(codec,nid,v,p);}
+ bool set16(unsigned nid,unsigned v,unsigned p){return verb16(codec,nid,v,p);}};
+int mic_db=20;                                                            // how much louder a microphone is made (HDA MIC LEVEL)
+bool mic_find(unsigned codec,unsigned fg,bool jack,hdamic::Way& w){MicChip c{codec};uint32_t n=0;if(!param(codec,fg,4,n))return false;return hdamic::find(c,(n>>16)&0xff,n&0xff,jack,w);}
+// The recording stream (the controller's first input stream, number 2): resets it and points it at a list of buffers.
+bool mic_stream(unsigned codec,unsigned adc,uint64_t bdl,unsigned bytes,unsigned entries){
+ constexpr uint32_t sd=0x80;
+ if(!((r16(regs,GCAP)>>8)&15))return false;
+ w8(regs,sd,r8(regs,sd)&uint8_t(~2));wait32(sd,2,0,50);
+ w8(regs,sd,1);if(!wait32(sd,1,1,20))return false;
+ w8(regs,sd,0);if(!wait32(sd,1,0,20))return false;
+ w8(regs,sd+2,uint8_t(2<<4));
+ w32(regs,sd+0x08,bytes);w16(regs,sd+0x0C,uint16_t(entries-1));w16(regs,sd+0x12,0x0011);          // 48000 Hz, 16 bits, stereo
+ w32(regs,sd+0x18,uint32_t(bdl));w32(regs,sd+0x1C,uint32_t(bdl>>32));
+ return verb16(codec,adc,0x2,0x0011)&&setv(codec,adc,0x706,0x20);
+}
+// The chip may write to memory behind the processor's back: what the processor remembers of these bytes is dropped.
+void forget_cached(const void* p,unsigned n){const auto* b=reinterpret_cast<const uint8_t*>(p);asm volatile("mfence":::"memory");for(unsigned i=0;i<n;i+=64)asm volatile("clflush (%0)"::"r"(b+i):"memory");asm volatile("mfence":::"memory");}
+}
+// HDA MIC [JACK]: five seconds from a microphone, how loud they were, and then they are played back.
+void cmd_hda_mic(bool jack){
+ using namespace hdax;constexpr unsigned most=240;
+ pl_stop();
+ uint16_t st=0;if(!open_controller(0,st,true))return;
+ unsigned codec=0;while(codec<15&&!((st>>codec)&1))++codec;
+ uint32_t sub=0;unsigned fg=0;param(codec,0,4,sub);
+ for(unsigned f=(sub>>16)&0xff;f<((sub>>16)&0xff)+(sub&0xff);++f){uint32_t ty=0;if(param(codec,f,5,ty)&&(ty&0xff)==1){fg=f;break;}}
+ hdamic::Way w;
+ if(!fg||!mic_find(codec,fg,jack,w)){say(jack?"NO MICROPHONE JACK WAS FOUND.\n":"NO BUILT-IN MICROPHONE WAS FOUND.\n");return;}
+ say(jack?"THE MICROPHONE IN THE JACK":"THE BUILT-IN MICROPHONE");say(": NODE ");number(w.pin);for(unsigned i=w.n;i-->0;){say(" -> ");number(w.step[i].nid);}say(" -> CONVERTER ");number(w.adc);say(". MADE ");number(unsigned(mic_db));say(" DB LOUDER.\n");
+ static uint64_t page[most];unsigned got=0;const uint64_t bdl=pages.alloc();if(!bdl||pages.available<most+64){if(bdl)pages.free(bdl);say("NOT ENOUGH FREE MEMORY.\n");return;}
+ for(;got<most;++got){page[got]=pages.alloc();if(!page[got])break;}
+ const auto done=[&]{for(unsigned i=0;i<got;++i)pages.free(page[i]);pages.free(bdl);};
+ if(got<most){done();say("NOT ENOUGH FREE MEMORY.\n");return;}
+ uint8_t* b=usbx::virt(bdl);for(unsigned i=0;i<4096;++i)b[i]=0;
+ for(unsigned i=0;i<most;++i){uint8_t* e=b+i*16;for(unsigned k=0;k<8;++k)e[k]=uint8_t(page[i]>>(8*k));e[9]=0x10;uint8_t* v=usbx::virt(page[i]);for(unsigned k=0;k<4096;++k)v[k]=0;forget_cached(v,4096);}
+ forget_cached(b,4096);
+ MicChip chip{codec};hdamic::open(chip,fg,w,mic_db);
+ constexpr uint32_t sd=0x80;constexpr unsigned total=most*4096;
+ if(!mic_stream(codec,w.adc,bdl,total,most)){done();say("THE RECORDING STREAM WOULD NOT START.\n");return;}
+ net_delay_us(100000);                                                     // the microphone's bias voltage settles
+ say("LISTENING FOR FIVE SECONDS. SAY SOMETHING... (ESC STOPS)\n");
+ w8(regs,sd,r8(regs,sd)|2);
+ const uint64_t per=tsc_per_ms?tsc_per_ms:1000000,t0=perf::ticks();unsigned at=0;bool stop=false;
+ while(perf::ticks()-t0<per*5000){const unsigned p=r32(regs,sd+4);if(p<at)break;at=p;if(key()==27){stop=true;break;}asm volatile("pause");}
+ w8(regs,sd,r8(regs,sd)&uint8_t(~2));wait32(sd,2,0,50);hdamic::close(chip,w);
+ const unsigned frames=(at>total?total:at)/4096*1024;
+ if(frames<4096){done();say(stop?"STOPPED.\n":"NO SOUND DATA CAME IN: THE CHIP'S STREAM DID NOT MOVE.\n");return;}
+ for(unsigned i=0;i<frames/1024;++i)forget_cached(usbx::virt(page[i]),4096);
+ const auto frame=[&](unsigned i){return reinterpret_cast<int16_t*>(usbx::virt(page[i/1024]))+(i%1024)*2;};
+ constexpr unsigned skip=4800;unsigned peak[2]={0,0};                       // the first tenth of a second is the microphone waking up
+ for(unsigned c=0;c<2;++c){
+  int64_t sum=0;for(unsigned i=skip;i<frames;++i)sum+=frame(i)[c];const int mid=frames>skip?int(sum/int64_t(frames-skip)):0;
+  uint64_t power=0;for(unsigned i=0;i<frames;++i){int v=int(frame(i)[c])-mid;if(i<skip)v=0;const unsigned a=unsigned(v<0?-v:v);if(a>peak[c])peak[c]=a>32767?32767:a;power+=uint64_t(a)*a;}
+  uint64_t mean=power/frames,root=0;for(uint64_t bit=1ull<<16;bit;bit>>=1)if((root+bit)*(root+bit)<=mean)root+=bit;
+  const auto db=[](unsigned v){const int d=hdamic::decibels(v);if(d<0)say("-");number(unsigned(-d));say(" DB");};
+  say(c?"RIGHT: LOUDEST ":"LEFT:  LOUDEST ");db(peak[c]);say(", AVERAGE ");db(unsigned(root));say("\n");
+ }
+ const unsigned loudest=peak[0]>peak[1]?peak[0]:peak[1];
+ if(!loudest){done();say("ONLY SILENCE CAME IN (EVERY NUMBER WAS THE SAME). SEND CLAUDE A PHOTO OF THIS.\n");return;}
+ if(loudest>32000)say("THAT WAS TOO LOUD. TRY HDA MIC LEVEL WITH A SMALLER NUMBER.\n");
+ // Played back as loud as it can go (at most 40 times louder), so even a quiet recording can be judged by ear.
+ unsigned gain=loudest?26000u*16/loudest:16;if(gain>640)gain=640;if(gain<16)gain=16;
+ for(unsigned i=0;i<total/4;++i)for(unsigned c=0;c<2;++c){int v=i<frames&&i>=skip?int(int64_t(frame(i)[c])*gain/16):0;frame(i)[c]=int16_t(v>32767?32767:v<-32768?-32768:v);}
+ for(unsigned i=0;i<most;++i)forget_cached(usbx::virt(page[i]),4096);
+ Out o;if(!prepare_output(st,headphones_plugged(st),o)){done();return;}
+ const uint32_t so=0x80+0x20*((r16(regs,GCAP)>>8)&15);
+ w8(regs,so,1);wait32(so,1,1,20);w8(regs,so,0);wait32(so,1,0,20);
+ w8(regs,so+2,uint8_t(1<<4));w32(regs,so+0x08,total);w16(regs,so+0x0C,most-1);w16(regs,so+0x12,0x0011);w32(regs,so+0x18,uint32_t(bdl));w32(regs,so+0x1C,uint32_t(bdl>>32));
+ verb16(o.codec,o.dac,0x2,0x0011);setv(o.codec,o.dac,0x706,0x10);
+ say("NOW PLAYING IT BACK...\n");w8(regs,so,r8(regs,so)|2);
+ const uint64_t t1=perf::ticks();while(perf::ticks()-t1<per*(frames/48)&&key()!=27)asm volatile("pause");
+ w8(regs,so,r8(regs,so)&uint8_t(~2));wait32(so,2,0,50);setv(o.codec,o.dac,0x706,0);
+ done();say("DONE.\n");
 }

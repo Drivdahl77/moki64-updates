@@ -264,7 +264,7 @@ void st_play(){
 }
 void st_record(){
  if(!st_need_card())return;
- if(st_input_missing){st_say("Recording does not work on this computer's sound chip yet. Playing, editing, mastering and Mix down do.",true);return;}
+ if(st_input_missing){st_say("No microphone was found on this computer's sound chip, so it cannot record. Playing, editing, mastering and Mix down work.",true);return;}
  if(sts.recording){st_stop();return;}
  if(sts.playing)st_stop();
  if(!st_song.any_armed()){st_say("Arm a track first: click the R button on the track you want to record on.",true);return;}
@@ -1026,7 +1026,8 @@ void st_press(int id){
  case SB_COUNTIN:g.count_in=!g.count_in;g.settings_dirty=true;break;
  case SB_INPUT:
   sts.input=sts.input==ac97::input_line?ac97::input_mic:ac97::input_line;
-  if(sts.card_ok)st_card.select_input(sts.input);break;
+  if(sts.card_ok)st_card.select_input(sts.input);
+  if(st_hda_mode)st_say(sts.input==ac97::input_line?"Recording from the computer's own microphone. Wear headphones, or it hears the song too.":"Recording from the microphone in the headphone jack.");break;
  case SB_SOUND:
   st_sound=(st_sound+1)%3;
   if(sts.playing&&!sts.recording){const int64_t at=st_heard();st_seek(uint32_t(at>0?at:0));}
@@ -1153,7 +1154,7 @@ void st_paint_button(const StButton& b){
  if(b.id==SB_CUT||b.id==SB_COPY||b.id==SB_FADE_IN||b.id==SB_FADE_OUT||b.id==SB_LOOP_SEL)enabled=st_has_sel();
  st_face(r,on?0x3d718a:0x354452,hot&&enabled);
  const char* text=b.text;
- if(b.id==SB_INPUT)text=sts.input==ac97::input_line?(b.compact?"Line":"Input: Line"):(b.compact?"Mic":"Input: Mic");
+ if(b.id==SB_INPUT)text=st_hda_mode?(sts.input==ac97::input_line?(b.compact?"Mic":"Input: Mic"):(b.compact?"Jack":"Input: Jack")):sts.input==ac97::input_line?(b.compact?"Line":"Input: Line"):(b.compact?"Mic":"Input: Mic");
  if(b.id==SB_SOUND)text=b.compact?(st_sound==1?"Spkr":st_sound==2?"Phones":"Auto"):(st_sound==1?"Sound: Speaker":st_sound==2?"Sound: Phones":"Sound: Auto");
  if(b.id==SB_BITS){static char bt2[16];bt2[0]=0;if(!b.compact)studio::copy(bt2,"Mix: ",sizeof bt2);studio::cat_num(bt2,sizeof bt2,unsigned(studio::Studio::wav_bits(g.mix_bits)));studio::cat(bt2,sizeof bt2,"-bit");text=bt2;}
  if(b.id==SB_VOLUME){static char vt[16];vt[0]=0;if(!b.compact)studio::copy(vt,"Vol ",sizeof vt);studio::cat_num(vt,sizeof vt,unsigned(st_vol));studio::cat(vt,sizeof vt,"%");text=vt;}

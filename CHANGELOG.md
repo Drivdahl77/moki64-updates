@@ -1,3 +1,8 @@
+## 0.91.0 - FirstTake
+
+- Moki Studio records on the laptop: from the built-in microphone, or from one in the headphone jack. The Input button switches between Mic and Jack. The tuner hears them too.
+- HDA MIC in the Console tries the built-in microphone (HDA MIC JACK the one that is plugged in): five seconds, how loud they were, and it plays them back. HDA MIC LEVEL 20 sets how much louder microphones are made (0 to 50 dB) until the next restart.
+
 ## 0.90.0 - ElbowRoom
 
 - Drive C can have 8191 files and folders instead of 255, and Undelete can keep 64 deleted files instead of 8. Type GROW FILES in the Console (admin) to switch the drive over. Nothing changes until then, no file moves, and GROW FILES BACK undoes it while there are 255 or fewer.

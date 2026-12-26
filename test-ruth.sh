@@ -67,3 +67,4 @@ g++ -std=c++20 -m64 -ffreestanding -fPIE -fno-exceptions -fno-rtti -fno-threadsa
 g++ -std=c++20 -O1 -g -fsanitize=address,undefined -Wall -Wextra -Wno-misleading-indentation tests/solitaire_faces.cpp -o build/faces && ./build/faces
 g++ -std=c++20 -O1 -g -fsanitize=address,undefined -Wall -Wextra -Werror tests/blit.cpp -o build/blit-test && ./build/blit-test
 g++ -std=c++20 -O1 -g -fsanitize=address,undefined -Wall -Wextra -Werror tests/progfs.cpp -o build/progfs-test && ./build/progfs-test
+g++ -std=c++20 -O1 -g -fsanitize=address,undefined -Wall -Wextra -Werror tests/hdamic.cpp -o build/hdamic && ./build/hdamic

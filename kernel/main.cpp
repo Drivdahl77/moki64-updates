@@ -559,6 +559,7 @@ void edit_redraw(const char*line,unsigned n,unsigned pos,unsigned old,unsigned f
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wmisleading-indentation"
 #include "desktop.inc"
+void hda_mic_level(int db){gui::mic_level(db);}
 #include "login.inc"
 #include "services.inc"
 #pragma GCC diagnostic pop

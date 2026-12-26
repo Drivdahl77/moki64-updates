@@ -12,7 +12,7 @@
 // 0.62.0: the laptop has no AC'97 chip but a High Definition Audio one. Rather than teach the driver two
 // chips, the HDA chip is wrapped to LOOK like an AC'97 card at two made-up port ranges: the driver writes
 // "run" and reads "which buffer is playing" exactly as before, and the shim turns that into an HDA stream
-// (kernel/hda.inc, the same code the Player uses). Playing works; recording through HDA is not done yet.
+// (kernel/hda.inc, the same code the Player uses). Playing works, and since 0.91.0 recording from the built-in microphone or the one in the jack.
 bool st_hda_mode=false;          // true: the card is the HDA chip behind the fake ports below
 int st_vol=40;                   // 0.62.6: listening volume in percent (the chip used to play at full)
 int st_sound=0;                  // 0.62.5: Studio's own Sound button: 0 Auto, 1 Speaker, 2 Headphones
@@ -37,8 +37,48 @@ struct HdaShim {
   verb16(o.codec,o.dac,0x2,fmt);setv(o.codec,o.dac,0x706,0x10);
   w8(regs,sd,1);wait32(sd,1,1,20);w8(regs,sd,0);wait32(sd,1,0,20);
   w8(regs,sd+2,uint8_t(1<<4));w16(regs,sd+0x12,fmt);
-  epoch=hdax::epoch;route=st_sound;prepared=true;codec=o.codec;dac=o.dac;{unsigned gain=0;gain_for(o.codec,o.dac,o.fg,false,gain);vol_max=gain;}return true;
+  epoch=hdax::epoch;route=st_sound;prepared=true;codec=o.codec;dac=o.dac;fg=o.fg;{unsigned gain=0;gain_for(o.codec,o.dac,o.fg,false,gain);vol_max=gain;}return true;
  }
+ // ---- recording (0.91.0) ----
+ uint32_t in_list=0;uint64_t in_bdl=0;bool in_run=false,jack=false,way_for=false,way_ok=false,failed=false;unsigned in_epoch=0,seen=0,failed_epoch=0,fg=0;uint64_t seen_at=0;hdamic::Way way;hdamic::Place place;
+ bool has_mic(){return prepared&&(hdax::mic_find(codec,fg,false,way)||hdax::mic_find(codec,fg,true,way));}
+ // Switches the wanted microphone on. When the computer has only the other one, that one.
+ bool in_prepare(){
+  using namespace hdax;
+  if(!prepare())return false;
+  if(way_ok&&in_epoch==hdax::epoch&&way_for==jack)return true;
+  MicChip c{codec};if(way_ok&&in_epoch==hdax::epoch)hdamic::close(c,way);
+  way_ok=mic_find(codec,fg,jack,way)||mic_find(codec,fg,!jack,way);if(!way_ok)return false;
+  hdamic::open(c,fg,way,mic_db);in_epoch=hdax::epoch;way_for=jack;return true;}
+ uint64_t in_page(unsigned i)const{const uint8_t* d=reinterpret_cast<const uint8_t*>(uint64_t(in_list)+hd_req.response->offset)+i*8;uint64_t p=0;for(unsigned k=0;k<4;++k)p|=uint64_t(d[k])<<(8*k);return p;}
+ void in_forget(unsigned i){hdax::forget_cached(reinterpret_cast<const void*>(in_page(i)+hd_req.response->offset),buffer_bytes);}
+ void in_stop(){if(in_run&&hdax::regs&&in_epoch==hdax::epoch){hdax::w8(hdax::regs,0x80,hdax::r8(hdax::regs,0x80)&uint8_t(~2));hdax::wait32(0x80,2,0,50);}in_run=false;}
+ void in_start(){
+  using namespace hdax;
+  in_stop();if(P.held||!in_list)return;                                       // the Player or a game has the sound chip: it goes first
+  if(failed&&failed_epoch==hdax::epoch)return;                                // no use asking again and again
+  if(!in_prepare()){failed=true;failed_epoch=hdax::epoch;return;}
+  failed=false;
+  if(!in_bdl){in_bdl=::pages.alloc();if(!in_bdl)return;}
+  uint8_t* b=reinterpret_cast<uint8_t*>(in_bdl+hd_req.response->offset);
+  for(unsigned i=0;i<4096;++i)b[i]=0;
+  for(unsigned i=0;i<buffers;++i){uint8_t* e=b+i*16;const uint64_t p=in_page(i);for(unsigned k=0;k<4;++k)e[k]=uint8_t(p>>(8*k));e[8]=uint8_t(buffer_bytes);e[9]=uint8_t(buffer_bytes>>8);in_forget(i);}
+  forget_cached(b,4096);
+  if(!mic_stream(codec,way.adc,in_bdl,buffers*buffer_bytes,buffers))return;
+  place.begin(buffers*buffer_bytes,r16(regs,0x90));seen=0;seen_at=perf::ticks();in_run=true;
+  w8(regs,0x80,r8(regs,0x80)|2);}
+ // Which buffer the chip is filling. The ones before it are ready to be read.
+ unsigned in_buffer(){
+  if(!in_run||in_epoch!=hdax::epoch)return seen;
+  const unsigned now=place.at(hdax::r32(hdax::regs,0x84))/buffer_bytes;
+  while(seen!=now){in_forget(seen);seen=(seen+1)%buffers;}
+  seen_at=perf::ticks();return now;}
+ // False when nobody looked for so long that the chip has gone round and written over what was not read yet.
+ bool in_alive()const{const uint64_t per=tsc_per_ms?tsc_per_ms:1000000;return in_run&&in_epoch==hdax::epoch&&perf::ticks()-seen_at<per*300;}
+ void in_choose(bool in_the_jack){
+  if(jack==in_the_jack)return;
+  jack=in_the_jack;failed=false;if(!in_run)return;in_stop();in_start();}
+ void in_level(){if(way_ok&&in_epoch==hdax::epoch){hdax::MicChip c{codec};hdamic::open(c,fg,way,hdax::mic_db);}}
  void stop(){if(running&&hdax::regs){hdax::w8(hdax::regs,sd,hdax::r8(hdax::regs,sd)&uint8_t(~2));hdax::wait32(sd,2,0,50);}running=false;}
  void start(){
   using namespace hdax;
@@ -61,23 +101,24 @@ struct HdaShim {
 };
 HdaShim st_shim;
 void st_apply_volume(){st_shim.apply_volume();}
+void mic_level(int db){hdax::mic_db=db;st_shim.in_level();}
 struct StudioIo {
  static bool fake(uint16_t p){return st_hda_mode&&p>=st_fake_nam;}
  uint8_t in8(uint16_t p){
-  if(fake(p)){const unsigned o=p-st_fake_nabm;if(o==0x14)return uint8_t(st_shim.lpib()/HdaShim::buffer_bytes);if(o==0x1b)return st_shim.running?1:0;return 0;}
+  if(fake(p)){const unsigned o=p-st_fake_nabm;if(o==0x14)return uint8_t(st_shim.lpib()/HdaShim::buffer_bytes);if(o==0x1b)return st_shim.running?1:0;if(o==0x04)return uint8_t(st_shim.in_buffer());if(o==0x0b)return st_shim.in_run?1:0;return 0;}
   uint8_t v;asm volatile("inb %1,%0":"=a"(v):"Nd"(p):"memory");return v;}
  uint16_t in16(uint16_t p){
-  if(fake(p)){const unsigned o=p-st_fake_nabm;if(o==0x16)return st_shim.running?0:1;if(o==0x06)return 1;
+  if(fake(p)){const unsigned o=p-st_fake_nabm;if(o==0x16)return st_shim.running?0:1;if(o==0x06)return st_shim.in_alive()?0:1;
    if(o==0x18)return uint16_t((HdaShim::buffer_bytes-st_shim.lpib()%HdaShim::buffer_bytes)/2);return 0;}
   uint16_t v;asm volatile("inw %1,%0":"=a"(v):"Nd"(p):"memory");return v;}
  uint32_t in32(uint16_t p){
   if(fake(p))return p==st_fake_nabm+0x30?0x100u:0u;
   uint32_t v;asm volatile("inl %1,%0":"=a"(v):"Nd"(p):"memory");return v;}
  void out8(uint16_t p,uint8_t v){
-  if(fake(p)){if(p==st_fake_nabm+0x1b){if(v&1)st_shim.start();else st_shim.stop();}return;}
+  if(fake(p)){if(p==st_fake_nabm+0x1b){if(v&1)st_shim.start();else st_shim.stop();}else if(p==st_fake_nabm+0x0b){if(v&1)st_shim.in_start();else st_shim.in_stop();}return;}
   asm volatile("outb %0,%1"::"a"(v),"Nd"(p):"memory");}
- void out16(uint16_t p,uint16_t v){if(fake(p))return;asm volatile("outw %0,%1"::"a"(v),"Nd"(p):"memory");}
- void out32(uint16_t p,uint32_t v){if(fake(p)){if(p==st_fake_nabm+0x10)st_shim.list_phys=v;return;}asm volatile("outl %0,%1"::"a"(v),"Nd"(p):"memory");}
+ void out16(uint16_t p,uint16_t v){if(fake(p)){if(p==st_fake_nam+0x1a)st_shim.in_choose(v==0);return;}asm volatile("outw %0,%1"::"a"(v),"Nd"(p):"memory");}
+ void out32(uint16_t p,uint32_t v){if(fake(p)){if(p==st_fake_nabm+0x10)st_shim.list_phys=v;else if(p==st_fake_nabm)st_shim.in_list=v;return;}asm volatile("outl %0,%1"::"a"(v),"Nd"(p):"memory");}
  void pause(){asm volatile("outb %0,%1"::"a"(uint8_t(0)),"Nd"(uint16_t(0x80)):"memory");}                   // about a microsecond: the classic POST-port delay
 };
 
@@ -103,8 +144,8 @@ bool st_find_card(uint16_t& nam,uint16_t& nabm,char* what,unsigned cap){
  // No AC'97: the laptop's HDA chip, wrapped (see HdaShim above).
  st_hda_mode=true;
  if(st_shim.prepare()){
-  nam=st_fake_nam;nabm=st_fake_nabm;st_input_missing=true;
-  studio::copy(what,"HDA (playing only)",cap);log("STUDIO: sound card HDA\n");
+  nam=st_fake_nam;nabm=st_fake_nabm;st_input_missing=!st_shim.has_mic();
+  studio::copy(what,st_input_missing?"HDA (playing only)":"HDA",cap);log("STUDIO: sound card HDA\n");
   return true;
  }
  st_hda_mode=false;
