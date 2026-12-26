@@ -1,3 +1,7 @@
+## 0.92.1 - QuietDisc
+
+A disc that is already in the drive when MOKI starts no longer opens the Player or Files by itself. It is on D: and in the Player's Disc tab as always. A disc that you put in later still opens.
+
 ## 0.92.0 - TankFull
 
 - A battery gauge in the taskbar, beside the clock: how full, green with a lightning mark while plugged in, yellow under 20 and red under 10 percent. Click it: how long the battery lasts or how long until it is full, how much it still holds compared to new, and a slider for the brightness of the screen. MOKI remembers the brightness.

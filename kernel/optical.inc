@@ -111,12 +111,13 @@ bool packet_out(void*,const uint8_t* cdb,const uint8_t* from,unsigned len,unsign
  usbx::fence();uint8_t err;return sata_send(0xA0,cdb,len,ms,err,true)||explain(err,s);
 }
 // ---- a disc comes and goes ----
-unsigned news=0;                                                                       // for the desktop: 1 show its files, 2 it is gone, 4 say `note`, 8 show its songs
+unsigned news=0;                                                                       // for the desktop: 1 show its files, 2 it is gone, 4 say `note`, 8 show its songs, 16 only bring Files up to date
+bool settled=false;                                                                     // 0.92.1: known what was in the drive when MOKI started. That disc opens nothing: only one that is put in later does
 char note[300]={};
 void tell(const char* a){unsigned n=0;for(;*a&&n+1<sizeof note;++a)note[n++]=*a;note[n]=0;news|=4;log("DISC: ");log(note);log("\n");}
 void gone(){
  if(hdax::P.held&&hdax::P.src.d)hdax::pl_stop();
- if(ready){news=(news&~9u)|2u;log("DISC: taken out\n");}
+ if(ready){news=(news&~25u)|2u;log("DISC: taken out\n");}
  ready=looked=false;tries=0;drive.forget();
 }
 void forget_disc(bool quiet){looked=quiet;ready=false;next_ms=now_ms()+1500;}          // after burning: look at the disc anew, or (quiet) leave it until it was out
@@ -132,21 +133,22 @@ void tick(){
  if(wire==Nothing){if(!sata_find()&&!(!ahci_active()&&ide_find()))next_ms=~0ull;else{drive.packet=&packet;log("DISC: there is a disc drive ");log(model);log("\n");next_ms=t+100;}busy=false;return;}
  if(drive.ready()){
   if(!looked){
-   looked=true;const bool ok=drive.look();
+   looked=true;const bool ok=drive.look(),was_in=!settled;settled=true;
    if(ok){
     ready=true;log("DISC: ");log(drive.label);log(drive.songs?" (music)":"");log("\n");
-    news=(news&~2u)|(drive.songs?8u:1u);
-    if(drive.movie)tell("This is a movie disc. Its files are on D:, but MOKI cannot play movies yet.");
-   }else if(drive.kind==disc::Kind::Blank)tell("This disc is blank. To put something on it, select songs or files in Files (hold Ctrl and click), right-click them and choose Burn to disc.");
+    news=(news&~2u)|(was_in?16u:drive.songs?8u:1u);if(was_in)log("DISC: was in at the start\n");
+    else if(drive.movie)tell("This is a movie disc. Its files are on D:, but MOKI cannot play movies yet.");
+   }else if(was_in)log("DISC: was in at the start, not readable\n");
+   else if(drive.kind==disc::Kind::Blank)tell("This disc is blank. To put something on it, select songs or files in Files (hold Ctrl and click), right-click them and choose Burn to disc.");
    else tell("A disc went in, but MOKI does not know how it is written, so it cannot be read.");
   }
- }else if(drive.no_disc()){if(looked)gone();tries=0;}
+ }else if(drive.no_disc()){settled=true;if(looked)gone();tries=0;}
  else if(drive.changed()){if(looked)gone();next_ms=t+200;}
  else if(drive.sense.key==0xff){if(++tries>5){if(looked)gone();next_ms=t+30000;}}
  else next_ms=t+500;                                                                  // it is getting up to speed
  busy=false;
 }
-bool eject(){if(wire==Nothing||burner::busy())return false;gone();news&=~2u;news|=2u;const bool ok=drive.tray(true);next_ms=now_ms()+1500;return ok;}
+bool eject(){if(wire==Nothing||burner::busy())return false;settled=true;gone();news&=~2u;news|=2u;const bool ok=drive.tray(true);next_ms=now_ms()+1500;return ok;}
 // ---- D: for the rest of MOKI: the same calls that Z: answers ----
 struct Open{disc::Entry e;uint64_t at=0;bool on=false;};Open piece;
 const char* const only_read="D: is a disc. It can be read, not changed.";

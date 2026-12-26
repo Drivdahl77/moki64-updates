@@ -115,6 +115,7 @@ from the 0.66.90 source and rebuilds what is missing, then goes further.
       Tested in Bochs (AMD-strict) with tools/bochs/pretend_laptop.inc (put it into iodev/ and apply laptop.patch; MOKI_LAPTOP=folder). NOT tried: the laptop. Not sure there: the brightness keys. MOKI does not switch
       the laptop to ACPI mode, so the firmware may keep the keys to itself; the line FOR CLAUDE of BATTERY says (KEYS counts what the helper chip told us, ACPI 0 or 1).
 - [x] 2026-12-26: 0.92.0 put on `main` after Joe said yes. If it fails: put the 0.91.0 latest.txt (commit 9313c6b) back.
+- [x] 0.92.1: a disc that is in the drive when MOKI starts opens nothing (optical::settled). Joe saw the Player open at every start with a music CD in. Tested in Bochs with a data disc: in at the start, used, out, in again. A music CD takes the same way but was not tried. In `source` only, NOT on `main` until Joe says yes.
 - [ ] Ideas: FAT16 and exFAT drives.
 
 ## Reusing finished programs

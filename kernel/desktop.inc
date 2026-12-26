@@ -255,6 +255,7 @@ bool sv_on();
 void player_open_file(const char* full);
 void disc_tick(){                                                    // 0.84.2: a disc went in or came out (kernel/optical.inc)
  using optical::news;if(!news)return;
+ if(news&16){news&=~16u;if(windows[0].open)refresh();dirty=true;}
  if(news&2){news&=~2u;cancel_address();if(windows[0].open){if(path[0]=='D'){char h[80];home_target(h,sizeof h);navigate(h);}refresh();}dirty=true;return;}
  if(menu||file_menu||file_dialog!=FileDialog::None||drag>=0||sv_on()||pointer_buttons)return;
  if(news&1){news&=~1u;cancel_address();launch(0);navigate("D:\\");dirty=true;return;}
