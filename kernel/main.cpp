@@ -8,6 +8,7 @@
 #include "ata.hpp"
 #include "fat32.hpp"
 #include "fat32_format.hpp"
+#include "bdrive.hpp"
 #include "disc.hpp"
 #include "burn.hpp"
 #include "battery.hpp"

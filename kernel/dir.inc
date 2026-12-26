@@ -16,7 +16,7 @@ void console_size(unsigned& columns,unsigned& lines);   // the console, or the C
 namespace dirx {
 constexpr unsigned max_items=8192,max_pending=512,max_line=2048;
 constexpr uint8_t at_readonly=0x01,at_hidden=0x02,at_system=0x04,at_dir=0x10,at_archive=0x20;
-struct Item {char name[256];char alias[13];uint64_t size;uint32_t cluster;unsigned id;bool dir,match;uint8_t attr;uint16_t date,time;};
+struct Item {char name[256];char alias[13];uint64_t size,cluster;unsigned id;bool dir,match;uint8_t attr;uint16_t date,time;};
 #include "console_tint.hpp"
 struct Options {
  bool color=false,longfmt=false,plain=false;   // 0.49.0: LS is DIR with colours
@@ -25,7 +25,7 @@ struct Options {
  char order[8]={'G','N'};bool reverse[8]{};unsigned keys=2;
  char time='W';
 };
-struct Pending {char path[1024];unsigned id;uint32_t cluster;};
+struct Pending {char path[1024];unsigned id;uint64_t cluster;};
 static Item items[max_items];static unsigned count=0,order[max_items];static bool truncated=false;
 static Pending pending[max_pending];static unsigned pending_count=0;static bool pending_full=false;
 static Options opt;static bool on_b=false,stopped=false,dated=false;   // dated: a C: item has a date (0.27.0)
@@ -196,7 +196,7 @@ bool read_c(unsigned folder,const char* pattern){
  }
  return true;
 }
-bool read_b(uint32_t cluster,const char* pattern){
+bool read_b(uint64_t cluster,const char* pattern){
  count=0;truncated=false;
  return exchange.list(cluster,[&](const fat32::Entry& e){
   Item it{};copy_name(it.name,e.name,sizeof it.name);copy_name(it.alias,e.alias,sizeof it.alias);
@@ -326,7 +326,7 @@ line_len=0;lines_shown=0;pending_count=0;pending_full=false;
  if(len-split>=sizeof leaf){say("PATTERN TOO LONG.\n");return true;}
  jfs::copy(leaf,target+split,len-split+1);
  on_b=bpath(target);
- char root_path[1024];unsigned root_id=0;uint32_t root_cluster=0;
+ char root_path[1024];unsigned root_id=0;uint64_t root_cluster=0;
  auto bad_target=[&](const char* error){
   if(switchlike){say("INVALID SWITCH - ");say(switchlike);say("\n");}else{say(error);say("\n");}
   return true;

@@ -300,7 +300,7 @@ void ruth_scan_c(RuthQuery& q){
 }
 void ruth_scan_b(RuthQuery& q){
  if(!exchange.mounted)return;
- struct Dir{char path[512];uint32_t cluster;unsigned depth;};
+ struct Dir{char path[512];uint64_t cluster;unsigned depth;};
  static Dir stack[64];unsigned top=0;
  copystr(stack[0].path,"B:\\",sizeof stack[0].path);stack[0].cluster=exchange.root;stack[0].depth=0;top=1;
  unsigned seen=0;

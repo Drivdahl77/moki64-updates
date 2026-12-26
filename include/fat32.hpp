@@ -16,7 +16,8 @@ inline uint8_t run_buffer[128*512];
 // 64 GB drive with 4 KB clusters. Shared, like run_buffer. seen_top: no bit at or above this byte is set, so only that much is cleared.
 constexpr uint32_t clusters_max=16u<<20;
 inline uint8_t seen[clusters_max/8+1];inline uint32_t seen_low=0,seen_top=0;
-struct Entry {char name[256],alias[13];uint32_t cluster,size;bool directory;uint8_t attributes;uint16_t created_date,created_time,modified_date,modified_time;};
+// 0.94.0: cluster and size are 64 bits for exFAT (include/exfat.hpp); valid is only used there.
+struct Entry {char name[256],alias[13];uint64_t cluster,size,valid;bool directory;uint8_t attributes;uint16_t created_date,created_time,modified_date,modified_time;};
 struct Fs {
  Device dev{};bool mounted=false;const char* error="NO FAT32 EXCHANGE DISK.";
  uint32_t base=0,total=0,fatsize=0,data=0,clusters=0,root=0;unsigned reserved=0,spc=0,fats=0,active=0;bool mirrored=true;

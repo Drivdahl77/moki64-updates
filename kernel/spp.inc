@@ -56,7 +56,7 @@ bool spp_syscall(uint64_t* r){
     tu_cat_num(line,sizeof line,filesystem.nb*jfs::block_size/(1024*1024));tu_cat(line,sizeof line," MB");
     row("Drive C:",line);
    }else row("Drive C:","not available");
-   row("Drive B:",exchange.mounted?"FAT32 exchange disk attached":"not attached");
+   row("Drive B:",exchange.mounted?exchange.is_ex?"attached (exFAT)":"attached (FAT32)":"not attached");
    ::net_summary(line,sizeof line);row("Network",line);
    row("Settings file",settings_file);
   }else{

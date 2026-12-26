@@ -519,7 +519,7 @@ bool zdrive_run(int argc,char** a){
   z_active=true;say("Z:\\");say(cwd);say("\n");return true;
  }
  if(argc==1&&jfs::same(c,"DRIVE")&&up){
-  say("C: JOEFS 64\n");say(exchange.writable?"B: FAT32 EXCHANGE (READ AND WRITE)\n":"B: FAT32 EXCHANGE (READ-ONLY)\n");say(exchange.error);say("\n");
+  say("C: JOEFS 64\n");say("B: ");say(exchange.mounted?exchange.kind():"EMPTY");say(!exchange.mounted?"\n":exchange.writable?" (READ AND WRITE)\n":" (READ-ONLY)\n");
   say("Z: \\\\");say(host);say("\\");say(share);say(" (SMB)\n");return true;
  }
  // which arguments are on Z: (named Z:, or no drive named and Z: is the current drive)

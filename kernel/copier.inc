@@ -131,7 +131,7 @@ const char* fc_save(){
   __builtin_memcpy(b,fc.room?fc.room+fc.at:fc_win+(fc.at-fc.win_at),n);
   fc.at+=n;if(!fc.room)fc.win_n-=n;
   return (fc.at&0xffff)||!fc_breathe();};
- const bool ok=is_b_path(fc.dst)?exchange.write_stream(fc.dst,uint32_t(fc.size),fill):filesystem.store_stream(fc.dst,fc.size,fill);
+ const bool ok=is_b_path(fc.dst)?exchange.write_stream(fc.dst,fc.size,fill):filesystem.store_stream(fc.dst,fc.size,fill);
  if(ok)return nullptr;
  return broke?"It could not be read all the way.":fc.esc?"Stopped.":is_b_path(fc.dst)?exchange.error:filesystem.error;
 }
@@ -154,7 +154,7 @@ void fc_file_open(){
   if(fc_from.z&&fc.size)fc.there=smbk::cl.copy_key(fc_from.id,fc_to.key);
   fc.step=2;return;}
  if(fm_exists(fc.dst)){fc_fail("A file with that name is already there.");return;}
- if(is_b_path(fc.dst)&&fc.size>0xffffffffull){fc_fail("A thumb drive (FAT32) cannot hold a file of 4 GB or more.");return;}
+ if(is_b_path(fc.dst)&&!is_z_path(fc.dst)&&fc.size>exchange.file_most()){fc_fail("A thumb drive (FAT32) cannot hold a file of 4 GB or more.");return;}
  if((fc_from.z||fc_from.d)&&fc.size&&fc.size<=0x7fffffff)fc.room=st_stage_alloc(fc.size);
  fc.staged=fc.room!=nullptr;fc.step=fc.room?2:3;
 }

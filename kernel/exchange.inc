@@ -1,5 +1,5 @@
 ata::Disk exchange_disk;
-fat32::Fs exchange;
+BDrive exchange;bool b_settle(){return exchange.settle();}
 bool exchange_active=false;
 char exchange_cwd[1024]="B:\\";
 bool bpath(const char*p){return p[0]&&p[1]==':'?jfs::fold(p[0])=='B':exchange_active;}
@@ -29,9 +29,9 @@ bool export_file(const char* source,const char* dest){
  auto& fs=filesystem;const int id=fs.resolve(source);
  if(id<0)return exchange.fail("FILE NOT FOUND ON C:.");
  if(fs.entries()[id].kind!=1)return exchange.fail("ONLY FILES CAN BE COPIED TO B:.");
- const uint64_t size=fs.entries()[id].size;if(size>0xffffffffull)return exchange.fail("FILE TOO LARGE FOR FAT32.");
+ const uint64_t size=fs.entries()[id].size;if(size>exchange.file_most())return exchange.fail("THIS DRIVE (FAT32) CANNOT HOLD A FILE OF 4 GB OR MORE.");
  jfs::File f;if(!fs.open(source,f))return exchange.fail(fs.error);
- bool ok=exchange.write_stream(dest,uint32_t(size),[&](uint8_t*b,unsigned n){return fs.read_file(f,b,n)?true:exchange.fail(fs.error);});
+ bool ok=exchange.write_stream(dest,size,[&](uint8_t*b,unsigned n){return fs.read_file(f,b,n)?true:exchange.fail(fs.error);});
  fs.close(f);return ok;
 }
 // Where a copy or move to B: ends up: into the folder when `given` names one.
@@ -59,7 +59,7 @@ bool b_put(const char* src,const char* dst,bool move){
  say(src_b?"OK.\n":"OK. COPIED TO B:.\n");return true;
 }
 bool exchange_command(int argc,char**a){const char*cmd=a[0];if(argc==1&&(jfs::same(cmd,"C:")||jfs::same(cmd,"B:"))){if(jfs::same(cmd,"B:")&&!exchange.mounted){say(exchange.error);say("\n");}else exchange_active=jfs::same(cmd,"B:");return true;}
- if(jfs::same(cmd,"DRIVE")){say("C: JOEFS 64\n");say(exchange.writable?"B: FAT32 EXCHANGE (READ AND WRITE)\n":"B: FAT32 EXCHANGE (READ-ONLY)\n");say(exchange.error);say("\n");return true;}
+ if(jfs::same(cmd,"DRIVE")){say("C: JOEFS 64\n");say("B: ");say(exchange.mounted?exchange.kind():"EMPTY");say(!exchange.mounted?"\n":exchange.writable?" (READ AND WRITE)\n":" (READ-ONLY)\n");return true;}
  const bool copy=jfs::same(cmd,"COPY"),move=jfs::same(cmd,"MOVE"),ren=jfs::same(cmd,"REN")||jfs::same(cmd,"RENAME"),del=jfs::same(cmd,"DELETE")||jfs::same(cmd,"ERASE");
  const bool md=jfs::same(cmd,"MD")||jfs::same(cmd,"MKDIR"),rd=jfs::same(cmd,"RD")||jfs::same(cmd,"RMDIR"),write=jfs::same(cmd,"WRITE"),append=jfs::same(cmd,"APPEND"),touch=jfs::same(cmd,"TOUCH");
  const bool read=jfs::same(cmd,"DIR")||jfs::same(cmd,"TYPE")||jfs::same(cmd,"CD")||jfs::same(cmd,"CHDIR")||jfs::same(cmd,"PWD")||jfs::same(cmd,"FREE");
@@ -69,7 +69,7 @@ bool exchange_command(int argc,char**a){const char*cmd=a[0];if(argc==1&&(jfs::sa
  if(!read&&!changes){if(jfs::same(cmd,"FORMAT")||jfs::same(cmd,"EJECT")||jfs::same(cmd,"BURN")||jfs::same(cmd,"PLAY")||jfs::same(cmd,"MP3")||jfs::same(cmd,"MASTER"))return false;if(jfs::same(cmd,"HELP")||jfs::same(cmd,"SHUTDOWN")||jfs::same(cmd,"CHECKDISK")||jfs::same(cmd,"ABOUT")||jfs::same(cmd,"VER")||jfs::same(cmd,"CLS")||jfs::same(cmd,"MEM"))return false;say("THAT COMMAND WORKS ON C: ONLY. SWITCH TO C: FIRST.\n");return true;}
  if(!exchange.mounted){say(exchange.error);say("\n");return true;}
  if(changes&&!exchange.writable){say("B: IS READ-ONLY ON THIS COMPUTER. START MOKI 64 WITH run.sh.\n");return true;}
- if(jfs::same(cmd,"FREE")){uint64_t bytes;if(!exchange.free_bytes(bytes))return b_fail();say("B: FAT32: ");number(bytes);say(" BYTES FREE OF ");number(uint64_t(exchange.clusters)*exchange.spc*512);say(" BYTES.\n");return true;}
+ if(jfs::same(cmd,"FREE")){uint64_t bytes;if(!exchange.free_bytes(bytes))return b_fail();say("B: ");say(exchange.kind());say(": ");number(bytes);say(" BYTES FREE OF ");number(exchange.total_bytes());say(" BYTES.\n");return true;}
  if(copy||move){
   if(argc!=3){say("USE COMMAND SOURCE DESTINATION.\n");return true;}
   if(to_b)return b_put(a[1],a[2],move);
@@ -79,7 +79,7 @@ bool exchange_command(int argc,char**a){const char*cmd=a[0];if(argc==1&&(jfs::sa
   char dest[1024];const char*d=a[2];int id=filesystem.resolve(d);if(id>=0&&filesystem.entries()[id].kind==2){filesystem.path(unsigned(id),dest,sizeof dest);size_t n=jfs::length(dest),m=jfs::length(e.name);if(n+m+2>=sizeof dest){say("PATH TOO LONG.\n");return true;}if(n>3)dest[n++]='\\';jfs::copy(dest+n,e.name,m+1);d=dest;}
   if(!import_file(e,d)){storage_error();return true;}
   if(move&&!exchange.remove(path)){say("COPIED TO C:, BUT THE B: FILE COULD NOT BE DELETED: ");return b_fail();}
-  say(move?"OK. MOVED TO C:.\n":"OK. VERIFIED FAT32 IMPORT.\n");return true;
+  say(move?"OK. MOVED TO C:.\n":"OK. COPIED AND CHECKED.\n");return true;
  }
  if(changes){
   if(write||append){
@@ -89,8 +89,8 @@ bool exchange_command(int argc,char**a){const char*cmd=a[0];if(argc==1&&(jfs::sa
    const char* text=a[2];const uint32_t tn=uint32_t(jfs::length(text));bool ok;
    if(write){if(exists&&!confirm("REPLACE FILE CONTENTS?"))return true;ok=exchange.write_file(path,text,tn);}
    else if(!exists)ok=exchange.write_file(path,text,tn);
-   else {fat32::Fs::Reader r;exchange.open_reader(e,r);const uint32_t old=e.size;uint32_t at=0;
-    ok=exchange.write_stream(path,old+tn,[&](uint8_t*b,unsigned n){unsigned k=0;if(at<old){unsigned m=old-at<n?old-at:n;if(!exchange.read_next(r,b,m))return false;k=m;}for(;k<n;++k)b[k]=uint8_t(text[at+k-old]);at+=n;return true;});}
+   else {BDrive::Reader r;exchange.open_reader(e,r);const uint64_t old=e.size;uint64_t at=0;
+    ok=exchange.write_stream(path,old+tn,[&](uint8_t*b,unsigned n){unsigned k=0;if(at<old){unsigned m=old-at<n?unsigned(old-at):n;if(!exchange.read_next(r,b,m))return false;k=m;}for(;k<n;++k)b[k]=uint8_t(text[at+k-old]);at+=n;return true;});}
    if(!ok)return b_fail();say("OK.\n");return true;
   }
   if(ren){
@@ -117,7 +117,7 @@ bool exchange_command(int argc,char**a){const char*cmd=a[0];if(argc==1&&(jfs::sa
  }
  if((!copy&&argc>2)||(jfs::same(cmd,"TYPE")&&argc!=2)){say("INVALID ARGUMENTS. TYPE HELP.\n");return true;}if(jfs::same(cmd,"DIR")&&argc==2&&jfs::same(a[1],"/A")){say("DIR /A IS UNSUPPORTED. DIR LISTS ALL ENTRIES.\n");return true;}char path[1024];if(!exchange_path(argc>1?a[1]:"",path))return true;fat32::Entry e;bool ok=exchange.resolve(path,e);
  if(ok&&(jfs::same(cmd,"CD")||jfs::same(cmd,"CHDIR")||jfs::same(cmd,"PWD"))){if(!e.directory)ok=exchange.fail("NOT A DIRECTORY.");else {if(argc==2)jfs::copy(exchange_cwd,path,jfs::length(path)+1);if(argc==1){say(exchange_cwd);say("\n");}}}
- else if(ok&&jfs::same(cmd,"DIR")){if(!e.directory)ok=exchange.fail("NOT A DIRECTORY.");else {say("FAT32 DIRECTORY ");say(path);say("\n");ok=exchange.list(e.cluster,[&](const fat32::Entry&f){if(f.directory)say("<DIR> ");else {number(f.size);say(" BYTES ");}display_name(f.name);say("\n");return true;});}}
+ else if(ok&&jfs::same(cmd,"DIR")){if(!e.directory)ok=exchange.fail("NOT A DIRECTORY.");else {say(exchange.kind());say(" DIRECTORY ");say(path);say("\n");ok=exchange.list(e.cluster,[&](const fat32::Entry&f){if(f.directory)say("<DIR> ");else {number(f.size);say(" BYTES ");}display_name(f.name);say("\n");return true;});}}
  else if(ok&&jfs::same(cmd,"TYPE")){ok=exchange.file(e,[&](const uint8_t*p,unsigned n){char b[513];for(unsigned i=0;i<n;++i)b[i]=p[i]=='\n'||(p[i]>=32&&p[i]<127)?char(p[i]):'.';b[n]=0;say(b);return true;});say("\n");}
  if(!ok){say(exchange.error);say("\n");}return true;}
 // ---- 0.27.0: helpers for programs that open and save on B: (Wordsmith, Bookkeeper, Ruth) ----
@@ -160,7 +160,7 @@ template<class F> bool b_list(const char* folder,F fn){
   return hooks(folder).list(folder,&box,[](void* c,const char* name,bool dir,uint32_t size){return (*static_cast<Box*>(c)->f)(name,dir,size);});
  }
  if(!exchange.mounted)return false;fat32::Entry d;if(!exchange.resolve(folder,d)||!d.directory)return false;
- return exchange.list(d.cluster?d.cluster:exchange.root,[&](const fat32::Entry&e){return fn(e.name,e.directory,e.size);});
+ return exchange.list(d.cluster?d.cluster:exchange.root,[&](const fat32::Entry&e){return fn(e.name,e.directory,e.size>0xffffffffull?0xffffffffu:uint32_t(e.size));});
 }
 // True for an existing folder on either drive ("B:", "B:\\Letters", "C:\\DOCS").
 bool any_folder(const char* p){if(is_b_path(p))return b_kind(p)==2;if(!filesystem.mounted)return false;const int id=filesystem.resolve(p);return id>=0&&filesystem.entries()[id].kind==2;}

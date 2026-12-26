@@ -187,8 +187,8 @@ bool command(int argc,char** a){
   if(!b_target(a[2],leaf,to))return true;fat32::Entry x;
   if(!exchange.mounted){say("THERE IS NO THUMB DRIVE IN B:.\n");return true;}
   if(exchange_exists(to,x)&&(x.directory||!confirm("OVERWRITE DESTINATION FILE?")))return true;
-  if(e.size>0xffffffffull){say("FILE TOO LARGE FOR FAT32.\n");return true;}
-  say(exchange.write_stream(to,uint32_t(e.size),fill)?"OK. COPIED TO B:.\n":at<e.size?"THE DISC COULD NOT BE READ, OR THE DRIVE IS FULL.\n":"COULD NOT WRITE TO B:.\n");return true;}
+  if(e.size>exchange.file_most()){say("THIS DRIVE (FAT32) CANNOT HOLD A FILE OF 4 GB OR MORE.\n");return true;}
+  say(exchange.write_stream(to,e.size,fill)?"OK. COPIED TO B:.\n":at<e.size?"THE DISC COULD NOT BE READ, OR THE DRIVE IS FULL.\n":"COULD NOT WRITE TO B:.\n");return true;}
  const int id=filesystem.resolve(a[2]);
  if(id>=0&&filesystem.entries()[id].kind==2){filesystem.path(unsigned(id),to,sizeof to);unsigned n=unsigned(jfs::length(to));if(n&&to[n-1]!='\\')to[n++]='\\';for(const char* q=leaf;*q&&n+1<sizeof to;++q)to[n++]=*q;to[n]=0;}
  else{unsigned n=0;for(const char* q=a[2];*q&&n+1<sizeof to;++q)to[n++]=*q;to[n]=0;}

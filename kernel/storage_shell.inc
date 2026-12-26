@@ -34,7 +34,8 @@ void history_save();
 void power_off();void power_reboot();
 // Saves what must be saved before power goes. nullptr = ready; otherwise the reason it is not.
 extern bool history_dirty;
-const char* power_prepare(){history_save();if(history_dirty&&filesystem.mounted)return "The command history could not be saved. Nothing was changed.";if(data_present()&&!data_flush())return "The disk could not be flushed. Nothing was changed.";return nullptr;}
+bool b_settle();                                                    // exchange.inc: an exFAT drive is put away properly
+const char* power_prepare(){history_save();if(!b_settle())return "The thumb drive did not answer. Wait a moment and try again, or pull it out.";if(history_dirty&&filesystem.mounted)return "The command history could not be saved. Nothing was changed.";if(data_present()&&!data_flush())return "The disk could not be flushed. Nothing was changed.";return nullptr;}
 void exchange_init();
 bool exchange_prompt_active();
 bool exchange_command(int,char**);namespace optical{bool command(int,char**);}namespace burner{bool busy();}
@@ -141,7 +142,7 @@ void help_group(const char* title,unsigned begin,unsigned end){
 void help_overview(){
  say("MOKI 64 COMMAND REFERENCE\n");for(unsigned i=0;i<(cols<73?cols-1:72);++i)say("-");say("\nHELP <command> gives syntax and an example.\n");
  help_group("File",0,10);help_group("Directory",10,16);help_group("System",16,24);help_group("Utility",24,30);help_group("Network",30,40);
- say("C: JoeFS | B: FAT32 EXCHANGE, READ AND WRITE (NO UNDELETE). HELP DRIVE.\n");
+ say("C: JoeFS | B: THUMB DRIVE (FAT32 OR EXFAT), READ AND WRITE (NO UNDELETE). HELP DRIVE.\n");
  say("PgUp/PgDn: scrollback | Up/Down: recall | HELP PATTERNS: * and ?\n");
 }
 void help_example(const char* topic){
@@ -158,7 +159,7 @@ void filesystem_help(const char* topic){
  else if(jfs::same(topic,"VER")||jfs::same(topic,"ABOUT"))say("MOKI 64 " MOKI_VERSION " - No Windows. No Gates. No Problems.\n");
  else if(jfs::same(topic,"HISTORY"))say("LAST 50 COMMANDS; UP/DOWN RECALL, DOWN RESTORES YOUR DRAFT.\nSAVED AT SHUTDOWN; NO DISK WRITES DURING INPUT OR IDLE.\nABRUPT POWER LOSS CAN LOSE THE UNSAVED BATCH. USE SHUTDOWN.\n");
  else if(jfs::same(topic,"MORE"))say("COMMAND | MORE SHOWS ANY COMMAND'S OUTPUT A SCREEN AT A TIME.\nMORE FILE (OR MORE < FILE) DOES THE SAME FOR A FILE.\nAT -- MORE --: SPACE NEXT SCREEN, ENTER NEXT LINE, Q OR ESC STOP.\n");
- else if(jfs::same(topic,"DRIVE"))say("C: SELECTS JOEFS; B: SELECTS THE FAT32 EXCHANGE DISK (READ AND WRITE). DRIVE LISTS VOLUMES.\nB: HAS NO UNDELETE: DELETE ON B: ASKS FIRST AND IS PERMANENT.\n");
+ else if(jfs::same(topic,"DRIVE"))say("C: SELECTS JOEFS; B: SELECTS THE THUMB DRIVE, FAT32 OR EXFAT (READ AND WRITE). DRIVE LISTS VOLUMES.\nB: HAS NO UNDELETE: DELETE ON B: ASKS FIRST AND IS PERMANENT.\n");
  else if(jfs::same(topic,"DIR"))say("DIR [PATH OR PATTERN] [SWITCHES] - FOLDERS FIRST, THEN FILES, BY NAME.\nSWITCHES: /P PAUSE  /W WIDE  /D WIDE BY COLUMN  /S SUBFOLDERS  /B BARE\n/L LOWERCASE  /X SHORT NAMES  /-C NO COMMAS  /A ATTRIBUTES  /O ORDER  /T DATE\nTYPE DIR /? FOR THE DETAILS. NON-ASCII NAME BYTES DISPLAY AS [HH].\n");
  else if(jfs::same(topic,"COPY")||jfs::same(topic,"MOVE"))say("COPY/MOVE SOURCE DEST - FILE COPY OR FILE/DIRECTORY MOVE.\nEXISTING FILES REQUIRE YES CONFIRMATION. DIRECTORIES ARE NOT COPIED.\nCOPY/MOVE *.TXT TEMP USES AN EXISTING C: DIRECTORY.\nSAME-PATH FILES ARE SKIPPED. FAILURES STOP THE BATCH.\nCOPY B:\\FILE C:\\DOCS IMPORTS FROM FAT32. B: IS READ-ONLY.\n");
  else if(jfs::same(topic,"DELETE"))say("DELETE FILE - PROTECTED DELETE, NO CONFIRMATION.\nDELETE FILE /P - CONFIRMED PERMANENT REMOVAL AND VERIFIED ZERO FILL.\nNO SECURE ERASURE GUARANTEE. NO DIRECTORY DELETE.\nDELETE PATTERN: MULTIPLE MATCHES REQUIRE Y/N; ESC CANCELS.\nRECOVERY CAPACITY IS CHECKED BEFORE PROTECTED BATCH DELETION.\n");
@@ -169,7 +170,7 @@ void filesystem_help(const char* topic){
  else if(jfs::same(topic,"TRUNCATE"))say("TRUNCATE FILE BYTES - SET LENGTH; GROWTH ADDS ZERO BYTES.\nSHRINKING REQUIRES YES CONFIRMATION.\n");
  else if(jfs::same(topic,"FORMAT"))say("FORMAT B: [NAME] - SETS UP THE THUMB DRIVE AS FAT32 AND ERASES EVERYTHING ON IT. IT ASKS FIRST.\nFORMAT YES - (DRIVE C:) ONLY FORMATS A COMPLETELY ZERO-FILLED DISK.\nFOR AN EXISTING DISK, CLOSE QEMU AND USE ./reset-disk.sh.\nRESET MAKES A VERIFIED BACKUP BEFORE CREATING A NEW DISK.\n");
  else if(jfs::same(topic,"GROW"))say("GROW - DRIVE C USES THE WHOLE MOKI64 PARTITION. NO FILE MOVES.\nGROW FILES - ROOM FOR 8191 FILES AND FOLDERS INSTEAD OF 255, AND 64 DELETED ONES KEPT INSTEAD OF 8.\nMOKI 64 0.89.1 AND OLDER CANNOT OPEN DRIVE C AFTER THAT. GROW FILES BACK UNDOES IT.\n");
- else if(jfs::same(topic,"FREE"))say("FREE - TOTAL, LIVE, UNDELETE-PROTECTED, METADATA, FALLBACK AND AVAILABLE.\nCOPY-ON-WRITE NEEDS A FREE CONTIGUOUS EXTENT FOR A WHOLE FILE.\nON B:, FREE REPORTS FAT32 DATA CAPACITY ONLY.\n");
+ else if(jfs::same(topic,"FREE"))say("FREE - TOTAL, LIVE, UNDELETE-PROTECTED, METADATA, FALLBACK AND AVAILABLE.\nCOPY-ON-WRITE NEEDS A FREE CONTIGUOUS EXTENT FOR A WHOLE FILE.\nON B:, FREE REPORTS THE ROOM ON THE THUMB DRIVE.\n");
  else if(jfs::same(topic,"CHECKDISK"))checkdisk_help();
  else if(jfs::same(topic,"ATTRIB")||jfs::same(topic,"ATTR"))attribx::attrib_help();
  else if(jfs::same(topic,"SPARE"))say("SPARE - CHECK THE SPARE COPIES OF SYSTEM FILES. SPARE FIX PUTS DAMAGED OR LOST SYSTEM FILES BACK FROM THEIR SPARES.\nATTRIB +S NAME MAKES A FILE A SYSTEM FILE AND TAKES ITS SPARE COPY (IN THE HIDDEN SPARE FOLDER). MOKI 64 CHECKS THEM AT EVERY START.\nA SPARE LIVES ON THE SAME DISK, SO IT PROTECTS AGAINST A DAMAGED OR DELETED FILE, NOT A DEAD DISK; KEEP BACKUPS TOO.\n");

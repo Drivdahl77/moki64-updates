@@ -322,26 +322,20 @@ namespace optical{bool song_open(const char* p,uint64_t& n);bool song_read(uint6
 namespace hdax{
 struct Src{int mp3=-1;uint64_t whole=0;                                                  // 0.86.0: an MP3 (which of mp3_song), and the size of its file; size is then that of the .wav it looks like
  bool z=false,d=false;smb::FileId id{};unsigned cid=0;uint64_t size=0;
- bool b=false;uint32_t first=0,at=0,nth=0;};                                          // 0.84.2: a song on B:, the thumb drive: its first cluster, and the one read last (the nth)
+ bool b=false;exfat::Pos pos{};uint64_t valid=0;};                                     // 0.84.2: a song on B:, the thumb drive: where it is, and the piece read last
 uint8_t src_window[64*512];uint64_t src_window_at=0;unsigned src_window_n=0;          // the sectors of B: read last (0 of them: none)
 // Reads from a song on B:, wherever in the file.
 bool src_read_b(Src& s,uint64_t off,uint8_t* out,unsigned n){
- auto& fs=exchange;if(!fs.mounted)return false;
- const uint32_t bytes=fs.spc*512u;
+ if(!exchange.mounted)return false;
  while(n){
-  const uint32_t want=uint32_t(off/bytes);
-  if(!s.at||want<s.nth){s.at=s.first;s.nth=0;}
-  while(s.nth<want){uint32_t next;if(!fs.next(s.at,next)||!next)return false;s.at=next;++s.nth;}
-  if(s.at<2||s.at>=fs.clusters+2)return false;
-  const unsigned in=unsigned(off%bytes),sector=in/512,from=sector&~63u;unsigned count=fs.spc-from;if(count>64)count=64;
-  const uint64_t lba=fs.clba(s.at)+from;
-  if(!src_window_n||src_window_at!=lba){
-   src_window_n=0;
-   if(fs.dev.read_run){if(lba+count>fs.dev.sectors||!fs.dev.read_run(fs.dev.context,lba,count,src_window))return false;}
-   else for(unsigned i=0;i<count;++i)if(!fs.read(lba+i,src_window+i*512))return false;
+  if(off>=s.valid){for(unsigned i=0;i<n;++i)out[i]=0;return true;}       // exFAT: written down as part of the file, but nothing was ever put there
+  uint64_t lba,row;if(!exchange.locate(s.pos,off&~uint64_t(511),lba,row))return false;
+  if(!src_window_n||lba<src_window_at||lba>=src_window_at+src_window_n){
+   src_window_n=0;const unsigned count=row<64?unsigned(row):64;
+   if(!exchange.sectors(lba,count,src_window))return false;
    src_window_at=lba;src_window_n=count;
   }
-  const unsigned at=in-from*512;unsigned k=src_window_n*512-at;if(k>n)k=n;
+  const unsigned at=unsigned(lba-src_window_at)*512+unsigned(off%512);unsigned k=src_window_n*512-at;if(k>n)k=n;if(k>row*512-off%512)k=unsigned(row*512-off%512);if(k>s.valid-off)k=unsigned(s.valid-off);
   __builtin_memcpy(out,src_window+at,k);out+=k;off+=k;n-=k;
  }
  return true;
@@ -360,7 +354,7 @@ bool raw_open(const char* arg,Src& s){                                          
   char full[1024];fat32::Entry e{};s.b=false;
   if(!exchange.mounted){hsay("THERE IS NO THUMB DRIVE IN B:.\n");return false;}
   if(!exchange_path(arg,full)||!exchange_exists(full,e)||e.directory||!e.size){hsay("FILE NOT FOUND.\n");return false;}
-  s.b=true;s.first=e.cluster;s.at=s.nth=0;s.size=e.size;src_window_n=0;return true;
+  s.b=true;s.pos={e.cluster,0,0};s.size=e.size;s.valid=exchange.is_ex?e.valid:e.size;src_window_n=0;return true;
  }
  s.d=false;if(d=='D'){if(!optical::song_open(arg,s.size)){hsay("THAT SONG IS NOT ON A DISC IN D:.\n");return false;}s.d=true;return true;}
  if(d&&d!='C'){hsay("ONLY FILES ON C:, B:, D: AND Z: CAN BE PLAYED.\n");return false;}

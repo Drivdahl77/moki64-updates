@@ -125,7 +125,9 @@ bool stick_read_run(void* p,uint64_t at,unsigned n,void* to){
   d+=k*512;at+=k;n-=k;}
  return true;
 }
+uint64_t stick_writes=0;                                                           // how often a drive was written to
 bool stick_write_run(void* p,uint64_t at,unsigned n,const void* from){
+ ++stick_writes;
  Stick& s=*static_cast<Stick*>(p);const auto* d=static_cast<const uint8_t*>(from);const int who=int(&s-sticks)+1;
  while(n){const unsigned k=n<stick_run?n:stick_run;
   for(auto& l:stick_cache)if(l.who==who&&l.line*8<at+k&&l.line*8+8>at)l.who=0;

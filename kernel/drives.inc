@@ -19,11 +19,11 @@ unsigned part_kind(const uint8_t* b){
  if(is(54,"FAT1"))return 2;
  return !(b[17]|b[18]|b[22]|b[23])&&(b[36]|b[37]|b[38])&&b[13]&&b[16]?1:0;
 }
-bool part_mount(usbx::Stick& s,uint64_t from,uint64_t sectors){
+bool part_mount(usbx::Stick& s,uint64_t from,uint64_t sectors,bool ex){
  stick_part={&s,from,sectors};exchange.stamp=fat_stamp;
  fat32::Device d{&stick_part,sectors,part_read,nullptr,part_flush,part_read_run,nullptr};
  if(!s.locked){d.write=part_write;d.write_run=part_write_run;}
- return exchange.mount(d);
+ return ex?exchange.mount_ex(d):exchange.mount(d);
 }
 void drive_say(const char* a,const char* b,const char* c){
  unsigned n=0;const char* const all[3]={a,b,c};for(const char* t:all)for(;*t&&n+1<sizeof drive_note;++t)drive_note[n++]=*t;drive_note[n]=0;
@@ -82,11 +82,11 @@ void drive_mount(unsigned i){
   if(n>s.sectors-from)n=s.sectors-from;
   uint8_t v[512];if(!usbx::stick_read(&s,from,v))return;
   const unsigned k=part_kind(v);if(k)seen|=1u<<k;
-  if(k==1){ok=part_mount(s,from,n);if(!ok)why=exchange.error;}
+  if(k==1||k==3){ok=part_mount(s,from,n,k==3);if(!ok)why=exchange.error;}
  };
  if(!usbx::stick_read(&s,0,b)){drive_say(name," was plugged in, but it could not be read. Pull it out and try it again, perhaps in another port.","");return;}
  const unsigned whole=part_kind(b);
- if(whole){seen|=1u<<whole;if(whole==1){ok=part_mount(s,0,s.sectors);if(!ok)why=exchange.error;}}
+ if(whole){seen|=1u<<whole;if(whole==1||whole==3){ok=part_mount(s,0,s.sectors,whole==3);if(!ok)why=exchange.error;}}
  else if(b[510]==0x55&&b[511]==0xaa){
   bool gpt=false;for(unsigned p=0;p<4;++p)if(b[446+16*p+4]==0xee)gpt=true;
   const auto u32=[](const uint8_t* q){return uint32_t(q[0])|(uint32_t(q[1])<<8)|(uint32_t(q[2])<<16)|(uint32_t(q[3])<<24);};
@@ -109,31 +109,34 @@ void drive_mount(unsigned i){
   drive_b_stick=int(i);drive_news=(drive_news&~2u)|(s.early?8u:1u);
   log("DRIVE: ");log(name);log(exchange.writable?" is B:\n":" is B: (write protected)\n");return;
  }
- exchange.mounted=false;exchange.error="NO DRIVE IN B:.";
- if(seen&(1u<<3))drive_say(name," was plugged in. It is set up as exFAT, and MOKI can only use FAT32 drives so far. Nothing on it was changed.","");
- else if(seen&(1u<<4))drive_say(name," was plugged in. It is set up as NTFS, which belongs to Windows. MOKI uses FAT32 drives. Nothing on it was changed.","");
- else if(seen&(1u<<2))drive_say(name," was plugged in. It is set up as FAT16, an older kind. MOKI uses FAT32 drives. Nothing on it was changed.","");
- else if(why)drive_say(name," was plugged in, but there is something wrong with how it is set up. Nothing on it was changed. ",why);
+ exchange.leave("NO DRIVE IN B:.");
+ if(why)drive_say(name," was plugged in, but there is something wrong with how it is set up. Nothing on it was changed. ",why);
+ else if(seen&(1u<<4))drive_say(name," was plugged in. It is set up as NTFS, which belongs to Windows. MOKI uses FAT32 and exFAT drives. Nothing on it was changed.","");
+ else if(seen&(1u<<2))drive_say(name," was plugged in. It is set up as FAT16, an older kind. MOKI uses FAT32 and exFAT drives. Nothing on it was changed.","");
  else drive_say(name," was plugged in, but MOKI did not find anything on it that it can read. Nothing on it was changed.","");
  if(!s.locked)drive_news|=16;
 }
 void drive_leave(){                                                 // B: is gone
  if(hdax::P.held&&hdax::P.src.b)hdax::pl_stop();                    // and so is the song that came from it
- drive_b_stick=-1;exchange.mounted=exchange.writable=false;exchange.error="NO DRIVE IN B:.";
+ drive_b_stick=-1;exchange.leave("NO DRIVE IN B:.");
  exchange_cwd[0]='B';exchange_cwd[1]=':';exchange_cwd[2]='\\';exchange_cwd[3]=0;exchange_active=false;
  drive_news=(drive_news&~1u)|2u;
 }
 void drive_gone(unsigned i){if(int(i)==drive_b_stick){log("DRIVE: B: was pulled out\n");drive_leave();}}
+namespace optical{uint64_t now_ms();}
 void drives_tick(){
  usbx::stick_gone_hook=&drive_gone;
- if(exchange.mounted||usbx::stick_busy||format_job.running)return;
+ if(usbx::stick_busy||format_job.running)return;
+ // exFAT: two seconds after the last change the drive is marked as put away properly, so that pulling it out then is harmless
+ {static uint64_t since=0;static uint64_t seen=0;if(!exchange.unsettled())since=0;else{const uint64_t t=optical::now_ms();if(!since||seen!=usbx::stick_writes){since=t;seen=usbx::stick_writes;}else if(t-since>2000){since=t;exchange.settle();}}}
+ if(exchange.mounted)return;
  for(unsigned i=0;i<usbx::sticks_n;++i){auto& s=usbx::sticks[i];if(s.used&&s.ready&&!s.told){drive_mount(i);return;}}
 }
 // EJECT: everything is written, and the drive is told.
 bool drive_can_eject(){return drive_b_stick>=0;}
 bool drive_eject(){                                                 // false: the drive did not answer, and B: stays
  usbx::Stick& s=usbx::sticks[drive_b_stick];
- if(!usbx::stick_flush(&s))return false;
+ if(!exchange.settle()||!usbx::stick_flush(&s))return false;
  usbx::stick_stop(s);drive_leave();log("DRIVE: ejected\n");return true;
 }
 void cmd_eject(){

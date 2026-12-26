@@ -439,7 +439,7 @@ void paint_files(Window& w){
   const char* name=row.location;
   if(row.depth){
    for(const char* cursor=name;*cursor;++cursor)if(*cursor=='\\')name=cursor+1;
-  }else name=row.location[0]=='C'&&row.location[3]?row.location+(row.location[3]=='U'?9:3):row.location[0]=='C'?"C: JoeFS":row.location[0]=='Z'?"Z: Dell":row.location[0]=='D'?"D: Disc":"B: FAT32";
+  }else name=row.location[0]=='C'&&row.location[3]?row.location+(row.location[3]=='U'?9:3):row.location[0]=='C'?"C: JoeFS":row.location[0]=='Z'?"Z: Dell":row.location[0]=='D'?"D: Disc":"B: Drive";
   label(xx+15,yy,name,0xffffff,10000,x+sidebar-21);
  }
  for(int n=0;n<visible&&top+n<int(count);++n){

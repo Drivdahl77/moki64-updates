@@ -1,3 +1,11 @@
+## 0.94.0 - BigStick
+
+- Thumb drives and cards set up as exFAT work as drive B:. That is how most of them over 32 GB are sold, and Windows, Macs and Linux use the same. Open, copy, save, rename, delete, play songs, burn from it, eject: everything as before. Nothing has to be formatted.
+- A file on an exFAT drive may be larger than 4 GB.
+- Two seconds after the last change MOKI marks the drive as put away properly. Pulling it out in the middle of saving loses at most the file that was being saved, not the one it was to replace.
+- Names with letters that MOKI cannot show (such as the e with an accent) get the nearest letter and four signs behind a ~, so that every file can still be opened: "Beyonce - Halo~4880.wav". On the drive the name stays as it was.
+- FORMAT B: still makes a FAT32 drive.
+
 ## 0.93.0 - OwnTools
 
 - MOKI can run programs of our own with a window: double-click any .APP file on C:, a thumb drive, a disc or the Dell. Start menu, My Programs shows the ones kept in C:\PROGRAMS.

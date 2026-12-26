@@ -17,7 +17,9 @@ struct KernelFs{
   const int id=filesystem.resolve(p);return id<0?0:filesystem.entries()[id].size;
  }
  template<class F> bool list(const char* folder,F fn){
-  if(is_b_path(folder))return b_list(folder,[&](const char* name,bool dir,uint32_t size){return fn(name,dir,uint64_t(size));});
+  if(is_b_path(folder)){
+   if(!is_z_path(folder)){fat32::Entry d;if(!exchange.mounted||!exchange.resolve(folder,d)||!d.directory)return false;return exchange.list(d.cluster?d.cluster:exchange.root,[&](const fat32::Entry& e){return fn(e.name,e.directory,e.size);});}      // the whole size: a file on an exFAT drive may be over 4 GB
+   return b_list(folder,[&](const char* name,bool dir,uint32_t size){return fn(name,dir,uint64_t(size));});}
   if(!filesystem.mounted)return false;
   const int id=filesystem.resolve(folder);if(id<0)return false;
   for(unsigned n=1;n<jfs::capacity;++n){
