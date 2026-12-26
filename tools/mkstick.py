@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Makes a pretend thumb drive for tests (0.84.0): mkstick.py OUT GIGABYTES KIND [SECTORS-PER-CLUSTER]
+"""Makes a pretend thumb drive for tests (0.84.0): mkstick.py OUT GIGABYTES KIND [SECTORS-PER-CLUSTER [FILE...]]
 KIND: mbr, gpt, plain (no partition table), exfat, ntfs, fat16, empty. The file is sparse. It holds HELLO.TXT, SONG.WAV (3 MB) and PHOTOS\\ONE.JPG."""
 import struct,sys,zlib,random
 out,gb,kind=sys.argv[1],float(sys.argv[2]),sys.argv[3];spc=int(sys.argv[4]) if len(sys.argv)>4 else 32
@@ -34,6 +34,9 @@ random.seed(5);hello=b'Hello Joe, this file was on the thumb drive.\r\n';song=by
 h=chain(hello);s=chain(song);pic=chain(song[:70000]);ph=len(F)
 folder=ent('.',0x10,ph,0)+ent('..',0x10,0,0)+ent('ONE.JPG',0x20,pic,70000);chain(folder)
 root=ent('JOES STICK'.ljust(8)[:8],8,0,0);root=b'JOES STICK '+root[11:]+ent('HELLO.TXT',0x20,h,len(hello))+ent('SONG.WAV',0x20,s,len(song))+ent('PHOTOS',0x10,ph,0)
+import os
+for x in sys.argv[5:]:                                       # more files (names of 8.3 letters)
+ d=open(x,'rb').read();root+=ent(os.path.basename(x).upper(),0x20,chain(d),len(d))
 i=bytearray(512);i[0:4]=b'RRaA';i[484:488]=b'rrAa';struct.pack_into('<II',i,488,clusters-(len(F)-2),len(F));i[510:]=b'\x55\xaa'
 for at in(0,6):put(start+at,b);put(start+at+1,i)
 fb=struct.pack('<%dI'%len(F),*F)

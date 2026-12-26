@@ -6,10 +6,10 @@ alignas(4096) uint32_t buffer[maxw*maxh];
 limine_framebuffer canvas{};limine_framebuffer* screen=nullptr;
 int width=0,height=0;bool dirty=true,menu=false,running=false;int menu_item=0;
 struct Window {int x,y,w,h,rx,ry,rw,rh;bool open=false,hidden=false,max=false;};
-constexpr int navigator_window=0, dialog_window=1, console_window=2, tuey_window=3, book_window=4, settings_window=5, web_window=6, lan_window=7, calc_window=8, ruth_window=9, player_window=10, studio_window=11, game_window=12, edit_window=13, ws_window=14, bkp_window=15, printq_window=16, web2_window=17, window_count=18;   // (window numbers)
+constexpr int navigator_window=0, dialog_window=1, console_window=2, tuey_window=3, book_window=4, settings_window=5, web_window=6, lan_window=7, calc_window=8, ruth_window=9, player_window=10, studio_window=11, game_window=12, edit_window=13, ws_window=14, bkp_window=15, printq_window=16, web2_window=17, my_window=18, window_count=19;   // (window numbers)
 Window windows[window_count]={{54,54,720,470,0,0,0,0},
- {180,145,600,190,0,0,0,0},{300,200,650,350,0,0,0,0},{90,40,760,540,0,0,0,0},{60,24,880,640,0,0,0,0},{150,50,740,560,0,0,0,0},{80,30,860,640,0,0,0,0},{120,60,760,540,0,0,0,0},{200,40,380,600,0,0,0,0},{170,50,620,560,0,0,0,0},{150,40,600,520,0,0,0,0},{40,20,1040,660,0,0,0,0},{90,30,820,680,0,0,0,0},{100,40,800,600,0,0,0,0},{110,40,900,640,0,0,0,0},{130,36,900,640,0,0,0,0},{230,90,520,400,0,0,0,0},{120,60,860,640,0,0,0,0}};
-int order[window_count]={navigator_window,console_window,dialog_window,tuey_window,book_window,settings_window,web_window,lan_window,calc_window,ruth_window,player_window,studio_window,game_window,edit_window,ws_window,bkp_window,printq_window,web2_window};
+ {180,145,600,190,0,0,0,0},{300,200,650,350,0,0,0,0},{90,40,760,540,0,0,0,0},{60,24,880,640,0,0,0,0},{150,50,740,560,0,0,0,0},{80,30,860,640,0,0,0,0},{120,60,760,540,0,0,0,0},{200,40,380,600,0,0,0,0},{170,50,620,560,0,0,0,0},{150,40,600,520,0,0,0,0},{40,20,1040,660,0,0,0,0},{90,30,820,680,0,0,0,0},{100,40,800,600,0,0,0,0},{110,40,900,640,0,0,0,0},{130,36,900,640,0,0,0,0},{230,90,520,400,0,0,0,0},{120,60,860,640,0,0,0,0},{140,60,480,360,0,0,0,0}};
+int order[window_count]={navigator_window,console_window,dialog_window,tuey_window,book_window,settings_window,web_window,lan_window,calc_window,ruth_window,player_window,studio_window,game_window,edit_window,ws_window,bkp_window,printq_window,web2_window,my_window};
 int focus=navigator_window,drag=-1,dragx=0,dragy=0,hover=-1;
 unsigned last_buttons=0,last_generation=0;uint64_t last_click=0,last_clock=0;int last_row=-1;int dialog_scroll=0;
 uint64_t double_click_ticks=0;
@@ -173,6 +173,9 @@ bool app_named(const char* n,const char* t){unsigned k=0;for(;t[k];++k){char c=n
 bool ws_launch(const char* path);bool bkp_launch(const char* path);bool edit_launch(const char* path);
 void player_open_file(const char* full);void player_launch();
 void player_launch_app(){player_launch();}
+bool is_app_name(const char* n){const size_t l=jfs::length(n);return l>4&&jfs::same(n+l-4,".APP");}void hearts_launch();void flight_launch();void my_open(const char* path);
+void my_programs(){if(filesystem.mounted&&filesystem.resolve("C:\\PROGRAMS")<0)filesystem.make_dirs("C:\\PROGRAMS");launch(0);navigate("C:\\PROGRAMS");dirty=true;}
+bool my_open_console(const char* path){if(!running)return false;my_open(path);return true;}
 void open_item(){if(selected<0||selected>=int(count))return;auto&i=items[selected];
  if(!i.directory&&pl_is_wav(i.name)){char target[1024];if(child_path(target,path,i.name))player_open_file(target);else error="Path is too long.";dirty=true;}   // 0.66.7: a song opens in the Player
  else if(!i.directory&&is_calc_app(i.name)){calc_launch_program();dirty=true;}
@@ -186,6 +189,9 @@ void open_item(){if(selected<0||selected>=int(count))return;auto&i=items[selecte
  else if(!i.directory&&app_named(i.name,"WORDSMITH.APP")){ws_launch(nullptr);dirty=true;}
  else if(!i.directory&&app_named(i.name,"EDIT.APP")){edit_launch(nullptr);dirty=true;}
  else if(!i.directory&&is_game_app(i.name)){solitaire_launch();dirty=true;}
+ else if(!i.directory&&app_named(i.name,"HEARTS.APP")){hearts_launch();dirty=true;}
+ else if(!i.directory&&app_named(i.name,"FLIGHT.APP")){flight_launch();dirty=true;}
+ else if(!i.directory&&is_app_name(i.name)){char target[1024];if(child_path(target,path,i.name)&&jfs::length(target)<500)my_open(target);else error="Path is too long.";dirty=true;}   // 0.93.0
  else if(i.directory){char target[1024];if(child_path(target,path,i.name))navigate(target);else error="Path is too long.";dirty=true;}
  else if(tuey::is_text_name(i.name)){char target[1024];if(child_path(target,path,i.name))wordsmith_open(target);else error="Path is too long.";dirty=true;}
  else if(bk_is_sheet_name(i.name)){char target[1024];if(child_path(target,path,i.name))bookkeeper_open(target);else error="Path is too long.";dirty=true;}
@@ -216,6 +222,7 @@ bool saver_touch();
 #include "calc.inc"
 #include "game.inc"
 #include "edit.inc"
+#include "myprog.inc"
 #include "ws.inc"
 #include "bkp.inc"
 #include "plp.inc"
@@ -247,7 +254,7 @@ void desktop_power(bool restart){
 // Closes a window the way its X button does: a program with unsaved work asks first and the window stays open.
 void request_close_window(int cw){
  auto& w=windows[cw];
- if(cw==tuey_window)tuey_request_close();else if(cw==book_window)book_request_close();else if(cw==settings_window)settings_request_close();else if(cw==web_window||cw==web2_window)web_request_close(cw);else if(cw==lan_window)lan_request_close();else if(cw==calc_window)calc_request_close();else if(cw==game_window)game_request_close();else if(cw==edit_window)edit_request_close();else if(cw==ws_window)ws_request_close();else if(cw==bkp_window)bkp_request_close();else if(cw==ruth_window)ruth_request_close();else if(cw==studio_window)studio_request_close();else if(cw==player_window)player_request_close();else{w.open=false;focus_visible_window();log(cw==console_window?"GUI: Console closed\n":"GUI: close\n");}
+ if(cw==tuey_window)tuey_request_close();else if(cw==book_window)book_request_close();else if(cw==settings_window)settings_request_close();else if(cw==web_window||cw==web2_window)web_request_close(cw);else if(cw==lan_window)lan_request_close();else if(cw==calc_window)calc_request_close();else if(cw==my_window)my_request_close();else if(cw==game_window)game_request_close();else if(cw==edit_window)edit_request_close();else if(cw==ws_window)ws_request_close();else if(cw==bkp_window)bkp_request_close();else if(cw==ruth_window)ruth_request_close();else if(cw==studio_window)studio_request_close();else if(cw==player_window)player_request_close();else{w.open=false;focus_visible_window();log(cw==console_window?"GUI: Console closed\n":"GUI: close\n");}
 }
 bool logout_pending=false;
 // 0.84.0: a thumb drive was plugged in or pulled out (kernel/drives.inc).
@@ -321,6 +328,7 @@ const char* window_title(int id){
  if(id==studio_window)return "Moki Studio";
  if(id==game_window)return gms.title;
  if(id==edit_window)return "Edit";
+ if(id==my_window)return myh.title;
  if(id==ws_window)return "Wordsmith";
  if(id==bkp_window)return "Bookkeeper";
  if(id==printq_window)return "Print Queue";
@@ -339,6 +347,7 @@ void paint_window(int id){auto&w=windows[id];if(!w.open||w.hidden)return;
  if(id==studio_window){paint_studio_frame(w);paint_studio(w);return;}
  if(id==game_window){paint_game_frame(w);paint_game(w);return;}
  if(id==edit_window){paint_edit_frame(w);paint_edit(w);return;}
+ if(id==my_window){paint_my_frame(w);paint_my(w);return;}
  if(id==ws_window){paint_ws_frame(w);paint_ws(w);return;}
  if(id==bkp_window){paint_bkp_frame(w);paint_bkp(w);return;}
  if(id==printq_window){paint_printq_frame(w);paint_printq(w);return;}
@@ -460,8 +469,8 @@ void update_resize(){
  const auto&start=resize_start;
  const int dx=pointer_x-resize_x,dy=pointer_y-resize_y;
  const int right=start.x+start.w,bottom=start.y+start.h;
- const int min_w=resizing.window==0?500:resizing.window==tuey_window?480:resizing.window==book_window?560:resizing.window==settings_window?640:resizing.window==web_window||resizing.window==web2_window?480:resizing.window==lan_window?560:resizing.window==calc_window?300:resizing.window==ruth_window?420:resizing.window==studio_window?st_min_w:resizing.window==player_window?520:resizing.window==game_window?520:resizing.window==edit_window?480:resizing.window==ws_window?480:360;
- const int min_h=resizing.window==0?220:resizing.window==tuey_window?360:resizing.window==book_window?360:resizing.window==settings_window?460:resizing.window==web_window||resizing.window==web2_window?300:resizing.window==lan_window?300:resizing.window==calc_window?460:resizing.window==ruth_window?320:resizing.window==studio_window?st_min_h:resizing.window==player_window?420:resizing.window==game_window?440:resizing.window==edit_window?260:resizing.window==ws_window?360:190;
+ const int min_w=resizing.window==0?500:resizing.window==tuey_window?480:resizing.window==book_window?560:resizing.window==settings_window?640:resizing.window==web_window||resizing.window==web2_window?480:resizing.window==lan_window?560:resizing.window==calc_window?300:resizing.window==ruth_window?420:resizing.window==studio_window?st_min_w:resizing.window==player_window?520:resizing.window==game_window?520:resizing.window==edit_window?480:resizing.window==ws_window?480:resizing.window==my_window?200:360;
+ const int min_h=resizing.window==0?220:resizing.window==tuey_window?360:resizing.window==book_window?360:resizing.window==settings_window?460:resizing.window==web_window||resizing.window==web2_window?300:resizing.window==lan_window?300:resizing.window==calc_window?460:resizing.window==ruth_window?320:resizing.window==studio_window?st_min_h:resizing.window==player_window?420:resizing.window==game_window?440:resizing.window==edit_window?260:resizing.window==ws_window?360:resizing.window==my_window?120:190;
  if(resizing.x<0){
   w.x=clamp_resize(start.x+dx,0,right-min_w);
   w.w=right-w.x;
@@ -535,6 +544,7 @@ void pointer_event(){
  }
  if(drag>=0){if(held){auto&w=windows[drag];w.x=pointer_x-dragx;w.y=pointer_y-dragy;if(w.x<0)w.x=0;if(w.x>width-w.w)w.x=width-w.w;if(w.y<0)w.y=0;if(w.y>height-panel-w.h)w.y=height-panel-w.h;}else drag=-1;dirty=true;return;}
  if(gauge_pointer(press,held,right_press))return;
+ if(my_mouse_active()){my_mouse(held);return;}
  if(edit_mouse_active()){edit_mouse(held);return;}
  if(ws_mouse_active()){ws_mouse(held);return;}
  if(bkp_mouse_active()){bkp_mouse(held);return;}
@@ -598,9 +608,9 @@ void pointer_event(){
  if(press&&file_menu){click_file_menu();return;}
  if(start_release_step(held))return;
  if(desk_drag>=0){desk_drag_step(held);return;}
- if(!press){const bool th=tuey_hover(),bh=book_hover(),sh=settings_hover(),wh=web_hover(),lh=lan_hover(),ch=calc_hover(),rh=ruth_hover(),ph=player_hover(),mh2=studio_hover(),gh=game_hover(),eh=edit_hover(),wsh2=ws_hover(),bph2=bkp_hover(),fh=frame_hover_update(),xh=ctx_open()&&ctx_hover();bool mh=false;
+ if(!press){const bool th=tuey_hover(),bh=book_hover(),sh=settings_hover(),wh=web_hover(),lh=lan_hover(),ch=calc_hover(),rh=ruth_hover(),ph=player_hover(),mh2=studio_hover(),gh=game_hover(),eh=edit_hover(),myh2=my_hover(),wsh2=ws_hover(),bph2=bkp_hover(),fh=frame_hover_update(),xh=ctx_open()&&ctx_hover();bool mh=false;
   if(menu){const int i=start_item_at();if(i>=0&&i!=menu_item){menu_item=i;mh=true;}}
-  if(hover!=previous_hover||th||bh||sh||wh||lh||ch||rh||ph||mh2||gh||eh||wsh2||bph2||fh||mh||xh)dirty=true;return;}
+  if(hover!=previous_hover||th||bh||sh||wh||lh||ch||rh||ph||mh2||gh||eh||myh2||wsh2||bph2||fh||mh||xh)dirty=true;return;}
  // A click outside the file rows interrupts a pending double-click.
  auto& files=windows[0];
  if(focus!=0||!files.open||files.hidden||!contents_hit(files))reset_click();
@@ -617,14 +627,14 @@ void pointer_event(){
   return;
  }
  for(int z=window_count-1;z>=0;--z){int id=order[z];auto&w=windows[id];if(!w.open||w.hidden||!hit(w.x,w.y,w.w,w.h))continue;focus_window(id);
- if(pointer_y<w.y+30&&(id==navigator_window||id==dialog_window||id==console_window||id==tuey_window||id==book_window||id==settings_window||id==web_window||id==web2_window||id==lan_window||id==calc_window||id==ruth_window||id==player_window||id==studio_window||id==game_window||id==edit_window||id==ws_window||id==bkp_window||id==printq_window)&&console_control_at_pointer(w)>=0&&!(close_only(id)&&console_control_at_pointer(w)!=2)){
+ if(pointer_y<w.y+30&&(id==navigator_window||id==dialog_window||id==console_window||id==tuey_window||id==book_window||id==settings_window||id==web_window||id==web2_window||id==lan_window||id==calc_window||id==ruth_window||id==player_window||id==studio_window||id==game_window||id==edit_window||id==ws_window||id==bkp_window||id==printq_window||id==my_window)&&console_control_at_pointer(w)>=0&&!(close_only(id)&&console_control_at_pointer(w)!=2)){
   if(id==navigator_window)cancel_address();
   control_window=id;
   console_control_pressed=console_control_at_pointer(w);
   return;
  }
  if(pointer_y<w.y+30){if(id==0)cancel_address();if(!w.max){drag=id;dragx=pointer_x-w.x;dragy=pointer_y-w.y;}return;}
- if(id==0)navigator_click(w);else if(id==console_window)conp_press(w);else if(id==tuey_window)tuey_click(w);else if(id==book_window)book_click(w);else if(id==settings_window)settings_click(w);else if(id==web_window||id==web2_window)web_click(w);else if(id==lan_window)lan_click(w);else if(id==calc_window)calc_click(w);else if(id==game_window)game_press(w);else if(id==edit_window)edit_press(w);else if(id==ws_window)ws_press(w);else if(id==bkp_window)bkp_press(w);else if(id==printq_window)printq_click(w);else if(id==ruth_window)ruth_click(w);else if(id==player_window)player_click(w);else if(id==studio_window)studio_click(w);return;}
+ if(id==0)navigator_click(w);else if(id==console_window)conp_press(w);else if(id==tuey_window)tuey_click(w);else if(id==book_window)book_click(w);else if(id==settings_window)settings_click(w);else if(id==web_window||id==web2_window)web_click(w);else if(id==lan_window)lan_click(w);else if(id==calc_window)calc_click(w);else if(id==game_window)game_press(w);else if(id==edit_window)edit_press(w);else if(id==my_window)my_press();else if(id==ws_window)ws_press(w);else if(id==bkp_window)bkp_press(w);else if(id==printq_window)printq_click(w);else if(id==ruth_window)ruth_click(w);else if(id==player_window)player_click(w);else if(id==studio_window)studio_click(w);return;}
  if(!desk_press()){book_desktop_press();tuey_desktop_press();}   // a press on the empty desktop: the desktop icons
  logo_desktop_press();
  dirty=true;
@@ -681,6 +691,7 @@ void keyboard(char c){
  if(focus==studio_window&&windows[studio_window].open&&!windows[studio_window].hidden){studio_key(c);return;}
  if(focus==game_window&&windows[game_window].open&&!windows[game_window].hidden){game_key(c);return;}
  if(focus==edit_window&&windows[edit_window].open&&!windows[edit_window].hidden){edit_key(c);return;}
+ if(focus==my_window&&windows[my_window].open&&!windows[my_window].hidden){my_key(c);return;}
  if(focus==ws_window&&windows[ws_window].open&&!windows[ws_window].hidden){ws_key(c);return;}
  if(focus==bkp_window&&windows[bkp_window].open&&!windows[bkp_window].hidden){bkp_key(c);return;}
  if(focus==printq_window&&windows[printq_window].open&&!windows[printq_window].hidden){printq_key(c);return;}
@@ -699,6 +710,7 @@ namespace gui{
 void prog_finished(unsigned slot){
  dirty=true;
  if(slot==3&&eh.program&&(eh.quit||!userland::procs[3].resident))edit_close_now();
+ else if(slot==my_slot)my_finished();
  else if(slot==ws_slot&&wsh.program&&(wsh.quit||!userland::procs[slot].resident))ws_close_now();
  else if(slot==bkp_slot&&bph.program&&(bph.quit||!userland::procs[slot].resident))bkp_close_now();
  else if(slot==fmp_slot&&userland::procs[slot].resident){if(fmh.open_wanted){fmh.open_wanted=false;open_item();}if(fmh.folder_wanted){fmh.folder_wanted=false;new_folder();}if(fmh.op)fmp_call(FM_E_COMMAND,0);}
@@ -707,7 +719,7 @@ void prog_finished(unsigned slot){
 // in front is sure to be whole on the desktop's own picture of the screen); two programs at a time, the others say Working...
 alignas(4096) uint32_t kept_px[2][maxw*maxh];struct Kept{int slot=-1,w=0,h=0;};Kept kept[2];unsigned kept_next=0;
 int slot_window(unsigned s){
- switch(s){case 0:return calc_window;case 1:return game_window;case 3:return edit_window;case ws_slot:return ws_window;case bkp_slot:return bkp_window;case plp_slot:return player_window;case stp_slot:return studio_window;
+ switch(s){case 0:return calc_window;case 1:return game_window;case 3:return edit_window;case my_slot:return my_window;case ws_slot:return ws_window;case bkp_slot:return bkp_window;case plp_slot:return player_window;case stp_slot:return studio_window;
   case wbp_slot:return web_window;case userland::web2_slot:return web2_window;case fmp_slot:return navigator_window;case lanp_slot:return lan_window;case spp_slot:return settings_window;case conp_slot:return console_window;default:return -1;}
 }
 void prog_paused(unsigned s){
@@ -740,7 +752,7 @@ void desktop_once(){
  while(running){
  // Drain a bounded batch; dispatch every packet so press/release edges survive.
  bool moved=false,busy=false;   // 0.66.11: busy = something to do for the user this round, so the background program waits
- auto pump_pointer=[&]{ if(pointer_generation!=last_generation){busy=true;last_generation=pointer_generation;if(saver_touch()){last_buttons=pointer_buttons;pointer_wheel=0;return;}pointer_event();if(pointer_wheel){navigator_wheel(pointer_wheel);tuey_wheel(pointer_wheel);book_wheel(pointer_wheel);settings_wheel(pointer_wheel);wc_wheel(pointer_wheel);web_wheel(pointer_wheel);lan_wheel(pointer_wheel);ruth_wheel(pointer_wheel);studio_wheel(pointer_wheel);player_wheel(pointer_wheel);edit_wheel(pointer_wheel);ws_wheel(pointer_wheel);bkp_wheel(pointer_wheel);}pointer_wheel=0;moved=true;}};
+ auto pump_pointer=[&]{ if(pointer_generation!=last_generation){busy=true;last_generation=pointer_generation;if(saver_touch()){last_buttons=pointer_buttons;pointer_wheel=0;return;}pointer_event();if(pointer_wheel){navigator_wheel(pointer_wheel);tuey_wheel(pointer_wheel);book_wheel(pointer_wheel);settings_wheel(pointer_wheel);wc_wheel(pointer_wheel);web_wheel(pointer_wheel);lan_wheel(pointer_wheel);ruth_wheel(pointer_wheel);studio_wheel(pointer_wheel);player_wheel(pointer_wheel);edit_wheel(pointer_wheel);my_wheel(pointer_wheel);ws_wheel(pointer_wheel);bkp_wheel(pointer_wheel);}pointer_wheel=0;moved=true;}};
  for(unsigned n=0;n<256&&running&&(in(0x64)&1);++n){busy=true;char c=key();if(c&&saver_touch()){}else if(c&&!kbm_key(c))keyboard(c);
  pump_pointer();}
  pump_pointer();   // 0.29.2: a USB mouse changes the pointer without any i8042 byte arriving
@@ -760,6 +772,7 @@ void desktop_once(){
  ruth_tick();
  gui::studio_tick();   // 0.29.0: keeps Moki Studio's sound card fed
  game_tick();     // 0.74.0: Moki Flight
+ my_tick();       // 0.93.0: a program made with the toolkit
  player_tick();   // 0.60.0: keeps the music going, window open or not
  settings_tick();   // 0.27.0: Control Panel changes are saved once they settle
  gauge_tick();      // 0.92.0: the battery

@@ -5,13 +5,13 @@
 static int fails=0;
 #define CHECK(x) do{if(!(x)){std::printf("FAIL line %d: %s\n",__LINE__,#x);++fails;}}while(0)
 int main(){
- // the calls the kernel has numbers for: 0 to 17 and 20 to 105 are used; 18, 19 and anything past 105 belong to nobody
- for(unsigned n=0;n<=105;++n){
+ // the calls the kernel has numbers for: 0 to 18 and 20 to 111 are used; 19 and anything past 111 belong to nobody
+ for(unsigned n=0;n<=111;++n){
   const uint32_t k=perm::for_call(n);
-  if(n==18||n==19){CHECK(k==perm::unknown);continue;}
+  if(n==19){CHECK(k==perm::unknown);continue;}
   CHECK(k==perm::None||(k!=perm::unknown&&(k&(k-1))==0));   // none, or one kind exactly
  }
- CHECK(perm::for_call(106)==perm::unknown&&perm::for_call(1000)==perm::unknown);
+ CHECK(perm::for_call(112)==perm::unknown&&perm::for_call(1000)==perm::unknown);
  // spot checks that say what each kind is for
  CHECK(perm::for_call(3)==perm::None&&perm::for_call(17)==perm::None&&perm::for_call(0)==perm::None);
  CHECK(perm::for_call(22)==perm::Files&&perm::for_call(23)==perm::Files&&perm::for_call(11)==perm::Files);
@@ -36,8 +36,11 @@ int main(){
  CHECK(perm::allows(13,97)&&perm::allows(13,100)&&!perm::allows(13,22)&&perm::allows(14,105)&&perm::allows(14,17)&&!perm::allows(14,22));
  CHECK(perm::allows(7,88)&&perm::allows(7,94)&&perm::allows(7,44)&&!perm::allows(7,60)&&perm::allows(6,38)&&!perm::allows(6,60));
  CHECK(perm::allows(11,77)&&perm::allows(11,102)&&!perm::allows(11,56)&&perm::allows(9,64)&&perm::allows(10,71)&&!perm::allows(10,64));
- CHECK(!perm::allows(0,18)&&!perm::allows(0,19)&&!perm::allows(0,106)&&!perm::allows(0,5000)&&!perm::allows(0,~0ull)&&perm::allows(20,3));
+ CHECK(perm::allows(0,18)&&!perm::allows(0,19)&&!perm::allows(0,106)&&!perm::allows(0,5000)&&!perm::allows(0,~0ull)&&perm::allows(20,3));
  for(unsigned sl=0;sl<15;++sl){if(sl==2||sl==12){CHECK(!perm::slot_names[sl][0]);continue;}bool found=false;for(unsigned i=0;i<perm::table_count;++i)if(perm::same_name(perm::table[i].name,perm::slot_names[sl]))found=true;CHECK(found);}
+ // 0.93.0: programs made with the toolkit (16): their window, files, the clipboard and the clock, nothing else
+ for(unsigned n=0;n<=111;++n){const uint32_t k=perm::for_call(n);CHECK(perm::allows(16,n)==(n!=19&&(k&~(perm::Files|perm::Clipboard|perm::Clock))==0));}
+ CHECK(!perm::allows(16,60)&&!perm::allows(16,64)&&!perm::allows(16,97)&&!perm::allows(16,77)&&perm::allows(16,22)&&perm::allows(16,110));
  CHECK(perm::allowed_in_slot(99)==perm::None&&!perm::allows(99,22));
  // 0.66.54: the file C:\APPS\PERMS.TXT. The text APP INSTALL writes gives exactly the built-in lists.
  {

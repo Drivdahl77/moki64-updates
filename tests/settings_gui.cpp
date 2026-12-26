@@ -91,6 +91,7 @@ void fit(Window&){}
 int window_at_pointer(){for(int id:{settings_window,book_window}){const auto& w=windows[id];if(w.open&&!w.hidden&&hit(w.x,w.y,w.w,w.h))return id;}return -1;}
 std::vector<int> launched;
 void launch(int id){launched.push_back(id);menu=false;}
+void my_programs(){}
 void web_launch(){launched.push_back(100);menu=false;}
 bool spp_use(){return false;}bool spp_page(){return false;}void spp_open(){}void spp_paint(const Window&){}void spp_click(const Window&){}void spp_key(char){}void spp_wheel(int){}
 void lan_launch(){launched.push_back(101);menu=false;}
@@ -224,19 +225,19 @@ int main(int argc,char**argv){
  menu=true;menu_item=0;repaint();shot("07-start-menu");CHECK(outside_clean());
  { const TuRect r=start_rect();CHECK(r.x==4&&r.y+r.h<=height-panel&&r.y>0);
    for(int i=0;i<start_count;++i){
-    pointer_x=r.x+60;pointer_y=r.y+start_item_y(i)+(start_items[i].action==SA_SEPARATOR?start_sep/2:start_row/2);
+    pointer_x=r.x+60;pointer_y=r.y+start_item_y(i)+(start_items[i].action==SA_SEPARATOR?start_sep/2:start_row_now()/2);
     CHECK(start_item_at()==(start_items[i].action==SA_SEPARATOR?-1:i));
    }
    pointer_x=r.x+r.w+20;CHECK(start_item_at()<0);}
  // the keys skip the separator and wrap round
- menu_item=14;start_step(1);CHECK(menu_item==16);start_step(-1);CHECK(menu_item==14);   // 0.66.59: Print Queue adds another row above the separator
+ {int sep=0;while(start_items[sep].action!=SA_SEPARATOR)++sep;menu_item=sep-1;start_step(1);CHECK(menu_item==sep+1);start_step(-1);CHECK(menu_item==sep-1);}   // 0.66.59: Print Queue adds another row above the separator
  menu_item=0;start_step(-1);CHECK(menu_item==start_count-1);
  // each entry does what it says
  auto index_of=[&](StartAction a){for(int i=0;i<start_count;++i)if(start_items[i].action==a)return i;return -1;};
  launched.clear();
  // 0.53.0: drag Calculator from the Start menu to the desktop; move it; drag it onto the taskbar to remove it
  { auto at=[&](int x,int y){fake_time+=5000000;pointer_x=x;pointer_y=y;};
-   const TuRect r=start_rect();const int ci=index_of(SA_CALC);const int iy=r.y+start_item_y(ci)+start_row/2;
+   const TuRect r=start_rect();const int ci=index_of(SA_CALC);const int iy=r.y+start_item_y(ci)+start_row_now()/2;
    desk_n=0;desk_sel=-1;menu=true;
    at(r.x+60,iy);CHECK(start_item_at()==ci);start_press(ci);CHECK(start_pending==ci&&menu);
    at(r.x+80,iy-30);CHECK(start_release_step(true));at(400,200);CHECK(start_release_step(true)&&start_dragging);
@@ -250,7 +251,7 @@ int main(int argc,char**argv){
      desk_n=keep;desk_save();}
    { const int sx=desk_icons[0].x,sy=desk_icons[0].y;desk_n=0;desk_load();CHECK(desk_n==1&&desk_icons[0].action==SA_CALC&&desk_icons[0].x==sx&&desk_icons[0].y==sy);}
    menu=true;at(r.x+60,iy);start_press(ci);at(r.x+100,iy-60);start_release_step(true);at(300,300);start_release_step(true);start_release_step(false);CHECK(desk_n==1);
-   menu=true;{const int ai=index_of(SA_ABOUT);const int ay=r.y+start_item_y(ai)+start_row/2;launched.clear();
+   menu=true;{const int ai=index_of(SA_ABOUT);const int ay=r.y+start_item_y(ai)+start_row_now()/2;launched.clear();
      at(r.x+60,ay);start_press(ai);at(300,300);start_release_step(true);CHECK(!start_dragging);start_release_step(false);CHECK(desk_n==1&&launched.size()==1&&launched.back()==3);}
    launched.clear();menu=true;at(r.x+60,iy);start_press(ci);CHECK(launched.empty());start_release_step(false);CHECK(!menu&&launched.size()==1&&launched.back()==102);launched.pop_back();
    { const int cx=desk_icons[0].x+40,cy=desk_icons[0].y+40;launched.clear();desk_click.count=0;

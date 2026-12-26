@@ -10,7 +10,7 @@ extern "C" uint64_t user_enter(uint64_t entry,uint64_t stack,uint64_t arg,void* 
 extern "C" [[noreturn]] void user_resume(void* ctx,uint64_t value);
 extern "C" uint64_t user_continue(void* ctx,const uint64_t* frame);
 extern "C" void isr_syscall();
-namespace gui{void cp_launch(int page);void lan_launch();void web_launch();void studio_launch();void player_launch();void calc_launch_program();void solitaire_launch();void hearts_launch();void flight_launch();bool edit_launch(const char* path);bool ws_launch(const char* path);bool bkp_launch(const char* path);}
+namespace gui{void cp_launch(int page);void lan_launch();void web_launch();void studio_launch();void player_launch();void calc_launch_program();void solitaire_launch();void hearts_launch();void flight_launch();bool edit_launch(const char* path);bool ws_launch(const char* path);bool bkp_launch(const char* path);bool my_open_console(const char* path);}
 
 namespace smp{bool ready();void fetch(unsigned i,bool keep);int core_of(unsigned i);uint64_t so_far(unsigned i);void tick();bool command(int argc,char** a);}   // 0.73.0: cores.inc
 namespace userland{
@@ -41,7 +41,7 @@ struct Proc{
  bool pending=false;uint64_t psaved[22]{},psince=0,cpu=0;struct Ev{uint64_t type,a,b,c,d;}evq[32]{};unsigned evn=0;
  unsigned slot=1;uint64_t base=1ull<<39,limit=(1ull<<39)+(1ull<<30),stack_top=(1ull<<39)+0x40000000ull-0x1000,mail_addr=(1ull<<39)+0x10000000ull;
 };
-constexpr unsigned parts_n=16;Proc procs[parts_n];Proc* cur=&procs[0];   // 0.66.40: 14 parts; part 13 (index 12) is the second background program; 0.66.48: part 14 (index 13) is the Console
+constexpr unsigned parts_n=17;Proc procs[parts_n];Proc* cur=&procs[0];   // 0.66.40: 14 parts; part 13 (index 12) is the second background program; 0.66.48: part 14 (index 13) is the Console
 constexpr unsigned bg_slots[2]={2,12};unsigned bg_turn=0;
 // 0.66.27: the Studio program (slot 7, the last) may hold far more memory: up to 65536 pages (256 MB) one page at a time (call 44/45),
 // and runs of consecutive pages for whole WAV files (46/47). Everything it has is still freed when it is unloaded.
@@ -562,9 +562,13 @@ bool app_command(int argc,char** a){
  {const char* nm=a[1];size_t n=0;while(nm[n])++n;const char* tail="WORDSMITH.APP";size_t t=13;        // WORDSMITH.APP opens the Wordsmith program
   if(n>=t&&(n==t||nm[n-t-1]=='\\'||nm[n-t-1]==':')){bool same=true;for(size_t i=0;i<t;++i)if(jfs::fold(nm[n-t+i])!=tail[i])same=false;
    if(same&&filesystem.resolve(nm)>=0){gui::ws_launch(argc==3?a[2]:nullptr);return true;}}}
+ if(a[1][0]&&a[1][1]==':'&&jfs::fold(a[1][0])!='C'){                       // 0.93.0: from the thumb drive, a disc or the Dell: only programs made with the toolkit
+  if(!gui::my_open_console(a[1]))say("PROGRAMS WITH A WINDOW NEED THE DESKTOP.\n");return true;}
  const int id=filesystem.resolve(a[1]);if(id<0||filesystem.entries()[id].kind!=1){say("NO SUCH PROGRAM FILE.\n");return true;}
  static uint8_t image[1<<20];const uint64_t size=filesystem.entries()[id].size;
  if(size>sizeof image){say("THE PROGRAM FILE IS TOO BIG.\n");return true;}
  for(uint64_t at=0;at<size;){const unsigned n=unsigned(size-at<4096?size-at:4096);if(!filesystem.read_at(unsigned(id),at,image+at,n)){say(filesystem.error);say("\n");return true;}at+=n;}
+ if(size>=64&&elf::u64(image+24)>>39==17){                              // 0.93.0: made with the toolkit: it has a window
+  static char full[512];if(!filesystem.path(unsigned(id),full,sizeof full)||!gui::my_open_console(full))say("PROGRAMS WITH A WINDOW NEED THE DESKTOP.\n");return true;}
  userland::run(image,size_t(size),arg);return true;
 }

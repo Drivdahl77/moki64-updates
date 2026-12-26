@@ -1,11 +1,11 @@
 extern "C" const uint8_t ruth_icon_16[];
 // The start menu (0.18.0): the MOKI64 button at the left of the taskbar opens it.
 // Every program is here, with its icon. Included by desktop.inc after settings.inc.
-enum StartAction:uint8_t{SA_FILES,SA_TUEY,SA_BOOK,SA_CALC,SA_RUTH,SA_CONSOLE,SA_BROWSER,SA_LAN,SA_CONTROL,SA_SEPARATOR,SA_ABOUT,SA_EXIT,SA_RESTART,SA_SHUTDOWN,SA_PLAYER,SA_STUDIO,SA_SOLITAIRE,SA_LOGOUT,SA_PRINTQ,SA_HEARTS,SA_FLIGHT};   // (new ones go last: the numbers are saved in DESKTOP.TXT)
+enum StartAction:uint8_t{SA_FILES,SA_TUEY,SA_BOOK,SA_CALC,SA_RUTH,SA_CONSOLE,SA_BROWSER,SA_LAN,SA_CONTROL,SA_SEPARATOR,SA_ABOUT,SA_EXIT,SA_RESTART,SA_SHUTDOWN,SA_PLAYER,SA_STUDIO,SA_SOLITAIRE,SA_LOGOUT,SA_PRINTQ,SA_HEARTS,SA_FLIGHT,SA_MINE};   // (new ones go last: the numbers are saved in DESKTOP.TXT)
 struct StartItem{const char* name;const char* hint;StartAction action;};
 constexpr StartItem start_items[]={
  {"Files","Browse drives C: and B:",SA_FILES},{"Wordsmith","Word processor",SA_TUEY},{"Bookkeeper","Spreadsheet",SA_BOOK},{"Calculator","Basic and scientific",SA_CALC},{"Ruth","Your assistant (Ctrl+Space)",SA_RUTH},
- {"Console","Commands",SA_CONSOLE},{"Browser","Web pages (http://)",SA_BROWSER},{"My Network","Printers and devices at home",SA_LAN},{"Print Queue","Jobs waiting to print",SA_PRINTQ},{"Player","Play WAV music",SA_PLAYER},{"Moki Studio","Record and mix music",SA_STUDIO},{"Solitaire","Card game",SA_SOLITAIRE},{"Hearts","Card game for four",SA_HEARTS},{"Moki Flight","Fly for a living",SA_FLIGHT},{"Control Panel","Clock, desktop, mouse",SA_CONTROL},
+ {"Console","Commands",SA_CONSOLE},{"Browser","Web pages (http://)",SA_BROWSER},{"My Network","Printers and devices at home",SA_LAN},{"Print Queue","Jobs waiting to print",SA_PRINTQ},{"Player","Play WAV music",SA_PLAYER},{"Moki Studio","Record and mix music",SA_STUDIO},{"Solitaire","Card game",SA_SOLITAIRE},{"Hearts","Card game for four",SA_HEARTS},{"Moki Flight","Fly for a living",SA_FLIGHT},{"My Programs","Programs in C:\\PROGRAMS",SA_MINE},{"Control Panel","Clock, desktop, mouse",SA_CONTROL},
  {"","",SA_SEPARATOR},{"About MOKI 64","",SA_ABOUT},{"Exit to Console","Full-screen console",SA_EXIT},
  {"Log Out","Switch to another person",SA_LOGOUT},{"Restart","Save and restart the computer",SA_RESTART},{"Shut Down","Save and power off",SA_SHUTDOWN}};
 StartAction power_arm=SA_SEPARATOR;   // 0.47.0: the first click on Restart or Shut Down arms it; a second click does it
@@ -50,6 +50,7 @@ void start_icon(StartAction a,int x,int y){
   case SA_HEARTS:hearts_art(x+4,y+1,1);break;
   case SA_FLIGHT:flight_art(x+4,y+1,1);break;
   case SA_RUTH:tu_rgba(x+4,y+4,ruth_icon_16,16);break;
+  case SA_MINE:for(int k=0;k<4;++k){const int a=x+3+(k&1)*10,b=y+3+(k>>1)*10;box(a,b,8,8,k==0?0x5fbf77:k==1?0xf3d283:k==2?0x5fa8c8:0xe05a46);}break;
   case SA_CONTROL:tu_rgba(x+4,y+4,settings_icon_16,16);break;
   case SA_CONSOLE:box(x+1,y+3,22,18,0x101820);box(x+1,y+3,22,1,0x7d8b96);box(x+4,y+10,2,2,0x9fe3a6);box(x+6,y+12,2,2,0x9fe3a6);box(x+4,y+14,2,2,0x9fe3a6);box(x+10,y+15,7,2,0x9fe3a6);break;
   case SA_BROWSER:tu_rgba(x+4,y+4,web_icon_16,16);break;
@@ -96,11 +97,12 @@ void start_activate(int i){
  power_arm=SA_SEPARATOR;menu=false;dirty=true;
  start_launch(start_items[i].action);
 }
+void my_programs();                                              // desktop.inc
 void start_launch(StartAction a){
  switch(a){
   case SA_FILES:launch(0);break;case SA_BROWSER:web_launch();break;case SA_LAN:lan_launch();break;case SA_PRINTQ:pw_launch();break;case SA_CONSOLE:launch(2);break;
   case SA_ABOUT:launch(3);break;case SA_EXIT:launch(4);break;
-  case SA_TUEY:wordsmith_open(nullptr);break;case SA_BOOK:bookkeeper_open(nullptr);break;case SA_CALC:calc_launch_program();break;case SA_PLAYER:player_launch();break;case SA_STUDIO:studio_launch();break;case SA_SOLITAIRE:solitaire_launch();break;case SA_HEARTS:hearts_launch();break;case SA_FLIGHT:flight_launch();break;case SA_RUTH:ruth_launch();break;case SA_CONTROL:cp_launch(-1);break;
+  case SA_TUEY:wordsmith_open(nullptr);break;case SA_BOOK:bookkeeper_open(nullptr);break;case SA_CALC:calc_launch_program();break;case SA_PLAYER:player_launch();break;case SA_STUDIO:studio_launch();break;case SA_SOLITAIRE:solitaire_launch();break;case SA_HEARTS:hearts_launch();break;case SA_FLIGHT:flight_launch();break;case SA_MINE:my_programs();break;case SA_RUTH:ruth_launch();break;case SA_CONTROL:cp_launch(-1);break;
   default:break;
  }
 }

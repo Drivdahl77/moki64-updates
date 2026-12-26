@@ -87,7 +87,7 @@ bool path_under(const char* p,const char* root){
  return !p[n]||p[n]=='\\';
 }
 // The places on C: a regular user sees besides their own folder: SHARED (they may change it) and the folders they only read and run from.
-constexpr const char* user_tops[]={"SHARED","APPS","BASIC","DOCS","GAMES","STUDIO"};
+constexpr const char* user_tops[]={"SHARED","APPS","BASIC","DOCS","GAMES","PROGRAMS","STUDIO"};
 bool user_path_ok(const char* p){
  if(!user_confined()||(p[0]!='C'&&p[0]!='c'))return true;
  char home[80];user_home(home,sizeof home);

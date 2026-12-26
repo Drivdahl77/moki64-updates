@@ -124,7 +124,7 @@ The 0.71.66 kernel file (k-0.71.66.0 to .4 joined together) still has all its na
 They can be used but not changed; what Joe wants changed later has to be rewritten.
 
 ## To do (what 0.71.66 has and this does not)
-- [ ] A small C library for programs of our own (SSE and big programs work now)
+- [x] A small C library and window toolkit for programs of our own (0.93.0: toolkit/README.md, kernel/myprog.inc). Later: sound, an Open/Save box, more than one open at a time
 - [ ] Browser: a rewrite only if Joe wants it changed
 - [ ] Moki Flight: later a rewrite, needed for Level 3 (Dallas)
 

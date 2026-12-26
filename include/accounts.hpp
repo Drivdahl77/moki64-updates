@@ -206,7 +206,7 @@ inline bool allowed(const Session* s,const char* path,bool write){
   return same(b,s->name);
  }
  // 0.66.32: programs, games, BASIC, shared documents and Studio can be read and run by a regular user, but not changed
- if(lv==Level::User&&(same(a,"APPS")||same(a,"BASIC")||same(a,"DOCS")||same(a,"GAMES")||same(a,"STUDIO")))return !write;
+ if(lv==Level::User&&(same(a,"APPS")||same(a,"BASIC")||same(a,"DOCS")||same(a,"GAMES")||same(a,"PROGRAMS")||same(a,"STUDIO")))return !write;
  if(same(a,"SHARED"))return true;
  return lv!=Level::User;   // 0.66.34: any other top folder (BIN, SPARE, TEMP...) is not for a regular user
 

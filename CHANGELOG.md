@@ -1,3 +1,10 @@
+## 0.93.0 - OwnTools
+
+- MOKI can run programs of our own with a window: double-click any .APP file on C:, a thumb drive, a disc or the Dell. Start menu, My Programs shows the ones kept in C:\PROGRAMS.
+- They are made with the new toolkit (toolkit/README.md): buttons, text fields, lists, questions, drawing, files, the clipboard and the clock. The first ones: Hello and Set List.
+- Such a program can only use its window, files, the clipboard and the clock. If it crashes, only its window closes. If it hangs, MOKI goes on, and its X closes it the second time.
+- APP B:\NAME.APP in the Console opens one from another drive.
+
 ## 0.92.1 - QuietDisc
 
 A disc that is already in the drive when MOKI starts no longer opens the Player or Files by itself. It is on D: and in the Player's Disc tab as always. A disc that you put in later still opens.

@@ -62,7 +62,7 @@ int main(){
  Session none;CK(allowed(&none,"C:\\SYSTEM\\USERS.TXT",true));
  Session u;u.in=true;u.level=Level::User;strcpy(u.name,"ANN");
  CK(allowed(&u,"C:\\DOCS\\A.TXT",false)&&!allowed(&u,"C:\\DOCS\\A.TXT",true));   // 0.66.32: read only for a regular user
- CK(allowed(&u,"C:\\SHARED\\A.TXT",true)&&allowed(&u,"C:\\GAMES\\SOL.APP",false)&&!allowed(&u,"C:\\APPS\\X.APP",true));
+ CK(allowed(&u,"C:\\SHARED\\A.TXT",true)&&allowed(&u,"C:\\GAMES\\SOL.APP",false)&&!allowed(&u,"C:\\APPS\\X.APP",true)&&allowed(&u,"C:\\PROGRAMS\\X.APP",false)&&!allowed(&u,"C:\\PROGRAMS\\X.APP",true));
  CK(allowed(&u,"C:\\SYSTEM\\SETTINGS.TXT",false)&&!allowed(&u,"C:\\SYSTEM\\SETTINGS.TXT",true));
  CK(!allowed(&u,"C:\\SYSTEM\\USERS.TXT",false));
  CK(!allowed(&u,"C:\\USERS",false)&&!allowed(&u,"C:\\USERS",true));   // 0.66.34: a regular user does not list the accounts
