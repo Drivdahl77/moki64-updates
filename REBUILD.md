@@ -101,7 +101,8 @@ from the 0.66.90 source and rebuilds what is missing, then goes further.
       sit in the data area; the small ones at 2 to 33 stay reserved and untouched. The drive is only changed when Joe types GROW FILES, so updating to 0.90.0 still leaves 0.89.1 usable as the previous version.
       BEFORE he types it, kernel.old must be 0.90.0 or newer too, or the previous version in the boot menu has no drive C (it refuses the drive and writes nothing). So: publish 0.90.0, later one more version, and only then GROW FILES.
       Tested: tests/joefs_big.cpp beside the file system of 0.89.1 (tests/fixtures/0.89.1), power cut at the steps of the change, the way back and ordinary changes; in Bochs (AMD-strict): the change, 400 files in one folder, Files,
-      Undelete, plug pulled, 0.89.1 refusing the drive. NOT tried: a real SATA drive, the laptop. NOT published on `main`.
+      Undelete, plug pulled, 0.89.1 refusing the drive. NOT tried: a real SATA drive, the laptop.
+- [x] 2026-12-25: 0.90.0 put on `main` after Joe said yes. If it fails: put the 0.89.1 latest.txt (commit aa3e782) back. GROW FILES waits until the previous version on his laptop is 0.90.0 or newer.
 - [ ] Ideas: FAT16 and exFAT drives.
 
 ## Reusing finished programs
