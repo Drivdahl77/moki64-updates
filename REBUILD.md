@@ -116,6 +116,7 @@ from the 0.66.90 source and rebuilds what is missing, then goes further.
       the laptop to ACPI mode, so the firmware may keep the keys to itself; the line FOR CLAUDE of BATTERY says (KEYS counts what the helper chip told us, ACPI 0 or 1).
 - [x] 2026-12-26: 0.92.0 put on `main` after Joe said yes. If it fails: put the 0.91.0 latest.txt (commit 9313c6b) back.
 - [x] 2026-12-26: 0.93.0 put on `main` after Joe said yes (commit cf5c0b9). If it fails: put the 0.92.0 latest.txt (commit 62304f4) back.
+- [x] 2026-12-26: 0.94.0 put on `main` after Joe said yes (commit bc7555f). If it fails: put the 0.93.0 latest.txt (commit cf5c0b9) back.
 - [x] 0.94.0: exFAT (include/exfat.hpp, new, written from Microsoft's published description; include/bdrive.hpp joins it with fat32.hpp, and the kernel's `exchange` is a BDrive).
       Entry::cluster and size are 64 bits now. Tests: `./test-exfat.sh`; tests/song_b.cpp plays from one. To have other programs judge: clone github.com/exfatprogs/exfatprogs and
       github.com/relan/exfat, build fsck.exfat (gcc lib/*.c fsck/*.c with a small config.h that sets PACKAGE_VERSION) and rx (tests/exfat_other.c with relan's libexfat/*.c), then REFEREE=that-folder ./test-exfat.sh.
