@@ -93,3 +93,55 @@ console_icon_16:
 .global info_icon_16
 info_icon_16:
 .incbin "assets/branding/info-icon-16.rgba"
+# The icon view of Files (tools/make_file_icons.py), 0.97.0
+.global fi_folder
+fi_folder:
+.incbin "assets/branding/fi-folder.rgba"
+.global fi_file
+fi_file:
+.incbin "assets/branding/fi-file.rgba"
+.global fi_text
+fi_text:
+.incbin "assets/branding/fi-text.rgba"
+.global fi_sheet
+fi_sheet:
+.incbin "assets/branding/fi-sheet.rgba"
+.global fi_music
+fi_music:
+.incbin "assets/branding/fi-music.rgba"
+.global fi_picture
+fi_picture:
+.incbin "assets/branding/fi-picture.rgba"
+.global fi_code
+fi_code:
+.incbin "assets/branding/fi-code.rgba"
+.global fi_pdf
+fi_pdf:
+.incbin "assets/branding/fi-pdf.rgba"
+.global fi_program
+fi_program:
+.incbin "assets/branding/fi-program.rgba"
+.global fi_mokicode
+fi_mokicode:
+.incbin "assets/branding/fi-mokicode.rgba"
+.global fi_console
+fi_console:
+.incbin "assets/branding/fi-console.rgba"
+.global fi_studio
+fi_studio:
+.incbin "assets/branding/fi-studio.rgba"
+.global fi_navigator
+fi_navigator:
+.incbin "assets/branding/fi-navigator.rgba"
+.global fi_solitaire
+fi_solitaire:
+.incbin "assets/branding/fi-solitaire.rgba"
+.global fi_hearts
+fi_hearts:
+.incbin "assets/branding/fi-hearts.rgba"
+.global fi_flight
+fi_flight:
+.incbin "assets/branding/fi-flight.rgba"
+.global fi_saver
+fi_saver:
+.incbin "assets/branding/fi-saver.rgba"

@@ -12,6 +12,7 @@ static std::string up(std::string s){for(auto& c:s)if(c>='a'&&c<='z')c=char(c-32
 static std::string k_path="C:\\";static std::vector<Entry> k_items;static int k_sel=-1;static std::string last_err;static int newf=0,opened=0;static bool z_there=false;static bool confined_=false;
 static int pw=900,ph=600;static std::vector<unsigned> pic;static std::vector<std::string> texts;
 static bool fill(const std::string& p,std::vector<Entry>& out){
+ if(up(p)=="C:\\MANY"){out.clear();for(int i=0;i<137;++i){Entry e;memset(&e,0,sizeof e);sprintf(e.name,"SONG NUMBER %03d WITH A LONG NAME.WAV",i);out.push_back(e);}return true;}
  bool known=false;std::string u=up(p);if(u.size()>3&&u.back()=='\\')u.pop_back();
  if(u=="C:\\"||u=="B:\\")known=true;
  for(auto& f:disk){if(up(f.folder)==u)known=true;std::string full=up(f.folder);if(full.back()!='\\')full+="\\";full+=up(f.name);if(full==u&&f.dir)known=true;}
@@ -41,6 +42,8 @@ u64 sys5(u64 n,u64 a,u64 b,u64 c,u64 d,u64 e){
   case SYS_FM_SELECT:k_sel=a?int(a)-1:-1;return 0;
   case SYS_FM_INFO:return 1|2|8|(z_there?4:0);
   case SYS_FM_DO:if(a==1)++newf;else if(a==2)++opened;return 0;
+  case SYS_FM_VIEW:{static std::string on;std::string p=up((const char*)a);if(b==2)on=p;if(b==1&&on==p)on="";return on==p;}
+  case SYS_FM_ICON:{UIcon* q=(UIcon*)a;if(q->x<SIDEBAR||q->x+q->w>pw||q->y<ROWS_Y||q->y+CELL_H>ph){printf("ICON OUTSIDE\n");exit(1);}texts.push_back(std::string("icon ")+q->name);return 0;}
   case SYS_FM_LABEL:{ULabel* q=(ULabel*)a;texts.push_back(q->text);return 0;}
  }
  return ~0ull;
@@ -110,5 +113,19 @@ int main(){
   rebuild_tree();CHECK(tree_count>=2&&same(tree[0].location,"C:\\USERS\\JOE")&&same(tree[1].location,"C:\\SHARED"));
   navigate("C:\\GAMES");CHECK(same(path,"C:\\GAMES"));up();CHECK(same(path,"C:\\GAMES"));CHECK(tree_count>=3&&same(tree[2].location,"C:\\GAMES"));
   confined_=false;}
+ // 0.97.0: the icon view
+ { navigate("C:\\MANY");CHECK(count==137&&!icons);paint();CHECK(!shown("icon SONG NUMBER 000 WITH A LONG NAME.WAV"));
+  click(pw-30,ROWS_Y-15);CHECK(icons);paint();CHECK(shown("icon SONG NUMBER 000 WITH A LONG NAME.WAV"));const int p=per_line();CHECK(p==(pw-SIDEBAR-28)/CELL_W);
+  const auto at=[&](int i,int n=1){click(SIDEBAR+6+(i%p)*CELL_W+50,ROWS_Y+(i/p-top)*CELL_H+40,n);};
+  at(0);CHECK(selected==0);at(p+1);CHECK(selected==p+1&&k_sel==p+1);ev(PE_KEY,4);CHECK(selected==p+2);ev(PE_KEY,3);ev(PE_KEY,3);CHECK(selected==p);ev(PE_KEY,3);CHECK(selected==p-1);ev(PE_KEY,2);CHECK(selected==2*p-1);ev(PE_KEY,1);ev(PE_KEY,1);CHECK(selected==p-1);
+  opened=0;at(3);at(3,2);CHECK(opened==1);
+  at(2);click(SIDEBAR+6+(p-1)*CELL_W+50,ROWS_Y+CELL_H+40,1|(MOD_SHIFT<<8));CHECK(mark_count()==2*p-2);
+  for(int i=0;i<200;++i)ev(PE_KEY,2);CHECK(selected>=137-p);CHECK(selected/p>=top&&selected/p<top+lines_shown());paint();CHECK(shown("icon SONG NUMBER 136 WITH A LONG NAME.WAV"));
+  ev(PE_WHEEL,u64(long(50)),SIDEBAR+50,ROWS_Y+20);CHECK(top==0);ev(PE_WHEEL,u64(long(-500)),SIDEBAR+50,ROWS_Y+20);CHECK(top==lines()-lines_shown());
+  ev(PE_CONTEXT,u64(SIDEBAR+60),u64(ROWS_Y+30));CHECK(host_mail.ret==1&&selected==top*p);
+  srand(4);for(int i=0;i<30000;++i){const int q=rand()%10;if(q==0){pw=420+rand()%1500;ph=240+rand()%900;paint();}else if(q<4)click(rand()%pw,ROWS_Y-20+rand()%(ph-ROWS_Y+20),1+rand()%2);else if(q<8)ev(PE_KEY,u64("\1\2\3\4\14\15"[rand()%6]),0,0);else if(q==8)ev(PE_WHEEL,u64(long(rand()%7-3)),u64(rand()%pw),u64(rand()%ph));else ev(PE_CONTEXT,u64(rand()%pw),u64(rand()%ph));
+   if(editing_address)ev(PE_KEY,27);if(!same(path,"C:\\MANY"))navigate("C:\\MANY");paint();if(top<0||selected>=int(count)||tree_top<0){printf("OUT OF SHAPE\n");return 1;}}
+  pw=900;ph=600;paint();if(!icons)set_view(true);navigate("C:\\DOCS");CHECK(!icons);navigate("C:\\MANY");CHECK(icons);click(pw-60,ROWS_Y-15);CHECK(!icons);
+ }
  std::printf(fails?"files app: %d FAILED\n":"files app: all passed\n",fails);return fails?1:0;
 }

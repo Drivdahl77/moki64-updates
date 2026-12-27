@@ -8,7 +8,7 @@ static_assert(MAIL_ADDR==(10ull<<39)+0x10000000ull,"Files lives in slot 10: its 
 extern "C" void* memset(void* p,int v,unsigned long n){unsigned char* b=(unsigned char*)p;for(unsigned long i=0;i<n;++i)b[i]=(unsigned char)v;return p;}
 extern "C" void* memcpy(void* d,const void* s,unsigned long n){unsigned char* a=(unsigned char*)d;const unsigned char* b=(const unsigned char*)s;for(unsigned long i=0;i<n;++i)a[i]=b[i];return d;}
 #endif
-enum {SYS_FS_ERRTEXT=28,SYS_FM_LIST=64,SYS_FM_WHERE=65,SYS_FM_SELECT=66,SYS_FM_INFO=67,SYS_FM_DO=68,SYS_FM_LABEL=69,SYS_FM_HOME=82};
+enum {SYS_FS_ERRTEXT=28,SYS_FM_LIST=64,SYS_FM_WHERE=65,SYS_FM_SELECT=66,SYS_FM_INFO=67,SYS_FM_DO=68,SYS_FM_LABEL=69,SYS_FM_HOME=82,SYS_FM_VIEW=115,SYS_FM_ICON=116};
 enum Ev{PE_PAINT=1,PE_KEY=2,PE_CLICK=3,PE_WHEEL=8,PE_OPEN=9,PE_CONTEXT=13,PE_COMMAND=14};
 constexpr unsigned MOD_CTRL=1,MOD_SHIFT=4;
 #ifdef HOST_SHIM
@@ -18,6 +18,7 @@ constexpr int SIDEBAR=176,ROWS_Y=128,FOOTER=32,ROW_H=24;
 constexpr int HISTORY=32,TREE_MAX=256,EXPAND_MAX=24,ITEM_MAX=2048,PATH_MAX=1024;
 
 struct Entry{char name[128];unsigned dir,pad;u64 size;};
+struct UIcon{int x,y,w,dir;char name[128];};
 struct ULabel{int x,y;unsigned color;int limit,right;char text[256];};
 static unsigned slen(const char* s){unsigned n=0;while(s[n])++n;return n;}
 static void copystr(char* d,const char* s,unsigned cap){unsigned i=0;if(!cap)return;for(;s[i]&&i+1<cap;++i)d[i]=s[i];d[i]=0;}
@@ -58,6 +59,19 @@ static int tree_count=0;
 static unsigned info=0;
 
 static int visible_rows(){return (win_h-ROWS_Y-FOOTER)/ROW_H;}
+// 0.97.0: a folder is shown as a list or as icons; the kernel remembers which. `top` counts lines: of one item in a list, of several in the icon view.
+extern "C" const char files_mark[] __attribute__((used))="FILES VIEW 1";    // kernel/fmp.inc looks for this
+constexpr int CELL_W=108,CELL_H=94;
+static bool icons=false;
+static int per_line(){const int n=(win_w-SIDEBAR-28)/CELL_W;return icons?(n<1?1:n):1;}
+static int line_h(){return icons?CELL_H:ROW_H;}
+static int lines(){const int p=per_line();return (int(count)+p-1)/p;}
+static int lines_shown(){const int n=(win_h-ROWS_Y-FOOTER)/line_h();return n<1?1:n;}
+static int item_at(int x,int y){                                          // -1: none there
+ if(x<SIDEBAR+3||y<ROWS_Y||x>=win_w-20||y>=ROWS_Y+lines_shown()*line_h())return -1;
+ const int l=top+(y-ROWS_Y)/line_h();int i=l;
+ if(icons){const int k=(x-SIDEBAR-6)/CELL_W;if(x<SIDEBAR+6||k>=per_line())return -1;i=l*per_line()+k;}
+ return i<int(count)?i:-1;}
 static void set_error(const char* s){copystr(error_text,s,sizeof error_text);has_error=true;}
 static void why_error(const char* fallback){char t[160];t[0]=0;sys3(SYS_FS_ERRTEXT,(u64)t,sizeof t,0);set_error(t[0]?t:fallback);}
 static void send_title(){sys3(SYS_TITLE,(u64)title,slen(title),0);}
@@ -129,7 +143,7 @@ static bool expand_tree_row(int index){
  }
  return true;
 }
-static void clamp_lists(){top=clamp_list(top,0,int(count)-visible_rows());tree_top=clamp_list(tree_top,0,tree_count-visible_rows());}
+static void clamp_lists(){top=clamp_list(top,0,lines()-lines_shown());tree_top=clamp_list(tree_top,0,tree_count-visible_rows());}
 static void rebuild_tree(){
  tree_count=0;tree_truncated=false;info=(unsigned)sys3(SYS_FM_INFO,0,0,0);
  if(confined){for(int i=0;i<root_count;++i)add_tree_row(tree_count,roots[i],0);}
@@ -146,7 +160,7 @@ static bool load_location(const char* target,bool preserve){
  const u64 n=sys5(SYS_FM_LIST,(u64)want,(u64)fetch,ITEM_MAX,preserve?3u:1u,0);
  if(n==~0ull){why_error("The folder could not be read.");return false;}
  char where[PATH_MAX];const u64 sel=sys3(SYS_FM_WHERE,(u64)where,sizeof where,0);
- copystr(path,where,sizeof path);
+ copystr(path,where,sizeof path);const bool was=icons;icons=sys3(SYS_FM_VIEW,(u64)path,0,0)==1;if(was!=icons)preserve=false;
  location_readable=true;count=(unsigned)n;
  for(unsigned i=0;i<count;++i)items[i]=fetch[i];
  selected=sel?int(sel)-1:-1;clear_marks();anchor=selected;if(selected>=0&&selected<int(count))marked[selected]=true;send_selection();
@@ -181,9 +195,10 @@ static void history_step(int delta){
 }
 static void up(){if(!path[3]||at_top(path))return;char parent[PATH_MAX];copystr(parent,path,sizeof parent);parent_path(parent);navigate(parent);}
 static void reveal(){
- if(selected>=0){if(selected<top)top=selected;if(selected>=top+visible_rows())top=selected-visible_rows()+1;}
+ if(selected>=0){const int l=selected/per_line();if(l<top)top=l;if(l>=top+lines_shown())top=l-lines_shown()+1;}
  clamp_lists();
 }
+static void set_view(bool i){icons=sys3(SYS_FM_VIEW,(u64)path,i?2:1,0)==1;top=0;reveal();}
 static void cancel_address(){editing_address=false;}
 static bool can_create_folder(){
  info=(unsigned)sys3(SYS_FM_INFO,0,0,0);
@@ -208,15 +223,14 @@ static void paint_file_icon(int x,int y,const Entry& item){
  box(x+2,y+2,10,17,paper);box(x+12,y+6,4,13,paper);box(x+12,y+4,2,2,0x8da3af);
  if(doc){box(x+5,y+9,8,1,0x365575);box(x+5,y+12,8,1,0x365575);box(x+5,y+15,6,1,0x365575);}
 }
-static void paint_scrollbar(int x,int y,int total,int offset,int visible){
- const int h=visible*ROW_H;
+static void paint_scrollbar(int x,int y,int total,int offset,int visible,int h){
  box(x,y,12,h,0x17242e);
  if(total<=visible)return;
  int thumb=h*visible/total;if(thumb<8)thumb=8;
  box(x+1,y+(h-thumb)*offset/(total-visible),10,thumb,0x6395ae);
 }
-static int scroll_click(int y,int total,int visible){
- const int h=visible*ROW_H;if(total<=visible)return 0;
+static int scroll_click(int y,int total,int visible,int h){
+ if(total<=visible)return 0;
  int thumb=h*visible/total;if(thumb<8)thumb=8;
  return clamp_list((py-y-thumb/2)*(total-visible)/(h-thumb),0,total-visible);
 }
@@ -236,6 +250,10 @@ static void paint_files(){
  if(editing_address)box(x+16+(address_cursor-offset)*10,y+96,9,1,0xffffff);
  label(x+10,y+104,"Folders",0x98b4c6);
  label(x+SIDEBAR+13,y+104,"Name",0x98b4c6);
+ for(int k=0;k<2;++k){                                                    // the two buttons for the view
+  const int bx=r-74+k*30,by=y+103;const bool on=icons==(k==1);const unsigned ink=on?0xffffff:0x98b4c6;box(bx,by,27,21,on?0x3f7391:0x293640);
+  if(k)for(int j=0;j<4;++j)box(bx+7+(j&1)*8,by+4+(j>>1)*8,5,5,ink);
+  else for(int j=0;j<3;++j){box(bx+6,by+4+j*5,3,3,ink);box(bx+11,by+5+j*5,10,1,ink);}}
  box(x+SIDEBAR-3,body-24,1,win_h-ROWS_Y-FOOTER+24,0x627685);
  const int visible=visible_rows();
  for(int n=0;n<visible&&tree_top+n<tree_count;++n){
@@ -248,15 +266,20 @@ static void paint_files(){
   else name=row.location[0]=='C'&&row.location[3]?row.location+(row.location[3]=='U'||row.location[3]=='u'?9:3):row.location[0]=='C'?"C: JoeFS":row.location[0]=='Z'?"Z: Dell":row.location[0]=='D'?"D: Disc":"B: Drive";
   label(xx+15,yy,name,0xffffff,10000,x+SIDEBAR-21);
  }
- for(int n=0;n<visible&&top+n<int(count);++n){
+ if(icons)for(int n=0;n<lines_shown()*per_line()&&top*per_line()+n<int(count);++n){
+  const int i=top*per_line()+n,xx=x+SIDEBAR+6+n%per_line()*CELL_W,yy=body+n/per_line()*CELL_H;
+  if(marked[i]||i==selected)box(xx+1,yy,CELL_W-2,CELL_H-3,0x345c73);
+  UIcon q;q.x=xx;q.y=yy;q.w=CELL_W;q.dir=int(items[i].dir);copystr(q.name,items[i].name,sizeof q.name);sys3(SYS_FM_ICON,(u64)&q,0,0);
+ }
+ else for(int n=0;n<visible&&top+n<int(count);++n){
   const int i=top+n,yy=body+n*ROW_H;
   if(marked[i]||i==selected)box(x+SIDEBAR+3,yy,w-SIDEBAR-24,ROW_H,0x345c73);
   paint_file_icon(x+SIDEBAR+12,yy+2,items[i]);
   label(x+SIDEBAR+36,yy+2,items[i].name,0xffffff,10000,r-22);
  }
  if(!count)label(x+SIDEBAR+12,body,"Empty folder");
- paint_scrollbar(x+SIDEBAR-18,body,tree_count,tree_top,visible);
- paint_scrollbar(r-17,body,int(count),top,visible);
+ paint_scrollbar(x+SIDEBAR-18,body,tree_count,tree_top,visible,visible*ROW_H);
+ paint_scrollbar(r-17,body,lines(),top,lines_shown(),visible*ROW_H);
  char status[1150]="",number[24];
  if(has_error)copystr(status,error_text,sizeof status);
  else{
@@ -322,9 +345,11 @@ static void on_click(int clicks){
   switch(i){case 0:history_step(-1);break;case 1:history_step(1);break;case 2:up();break;case 3:navigate(confined?home:"C:\\");break;case 4:refresh();break;case 5:sys3(SYS_FM_DO,1,0,0);break;}
   return;
  }
+ if(in(x+win_w-74,y+103,27,21)){set_view(false);return;}
+ if(in(x+win_w-44,y+103,27,21)){set_view(true);return;}
  const int h=visible_rows()*ROW_H;
- if(in(x+SIDEBAR-18,body,12,h))tree_top=scroll_click(body,tree_count,visible_rows());
- else if(in(x+win_w-17,body,12,h))top=scroll_click(body,int(count),visible_rows());
+ if(in(x+SIDEBAR-18,body,12,h))tree_top=scroll_click(body,tree_count,visible_rows(),h);
+ else if(in(x+win_w-17,body,12,h))top=scroll_click(body,lines(),lines_shown(),h);
  else if(in(x+6,body,SIDEBAR-26,h)){
   const int i=tree_top+(py-body)/ROW_H;
   if(i<tree_count){
@@ -333,8 +358,8 @@ static void on_click(int clicks){
    if(px>=toggle&&px<toggle+14)toggle_tree(loc);else navigate(loc);
   }
  }else if(in(x+SIDEBAR,body,win_w-SIDEBAR-20,h)){
-  const int row=top+(py-body)/ROW_H;
-  if(row<int(count)){
+  const int row=item_at(px,py);
+  if(row>=0){
    if(key_ctrl||key_shift){select_more(row,key_shift);return;}
    const bool twice=row==selected&&clicks>=2;
    select_item(row);
@@ -352,10 +377,10 @@ static void on_key(char c){
  if(key_ctrl&&(c=='x'||c=='X')){sys3(SYS_FM_DO,5,0,0);return;}
  if(key_ctrl&&(c=='v'||c=='V')){sys3(SYS_FM_DO,6,0,0);return;}
  if(c==7){if(selected>=0)sys3(SYS_FM_DO,3,0,0);return;}         // the Delete key
- if(key_shift&&(c==1||c==2)&&selected>=0&&count){const int to=clamp_list(selected+(c==1?-1:1),0,int(count)-1);select_more(to,true);reveal();return;}
- if(c==1||c==2||c==12||c==13){
-  const int delta=c==1?-1:c==2?1:c==12?-visible_rows():visible_rows();
-  if(count)select_item(clamp_list(selected<0?0:selected+delta,0,int(count)-1));
+ if(key_shift&&(c==1||c==2||(icons&&(c==3||c==4)))&&selected>=0&&count){const int to=clamp_list(selected+(c==1?-per_line():c==2?per_line():c==3?-1:1),0,int(count)-1);select_more(to,true);reveal();return;}
+ if(c==1||c==2||c==12||c==13||(icons&&(c==3||c==4))){
+  const int p=per_line(),delta=c==1?-p:c==2?p:c==3?-1:c==4?1:c==12?-lines_shown()*p:lines_shown()*p;
+  if(count){const int to=selected<0?0:selected+delta;if(!(icons&&(c==1||c==2)&&(to<0||(to>=int(count)&&selected/p==(int(count)-1)/p))))select_item(clamp_list(to,0,int(count)-1));}
   reveal();
  }else if(c=='\n')open_selected();
  else if(c==8)up();
@@ -368,7 +393,7 @@ static void on_key(char c){
 static void on_wheel(int ticks){
  const int body=ROWS_Y,h=visible_rows()*ROW_H;
  if(px>=5&&py>=body&&px<SIDEBAR&&py<body+h)tree_top-=3*ticks;
- else if(px>=SIDEBAR&&py>=body&&px<win_w-5&&py<body+h)top-=3*ticks;
+ else if(px>=SIDEBAR&&py>=body&&px<win_w-5&&py<body+h)top-=(icons?1:3)*ticks;
  else return;
  clamp_lists();
 }
@@ -401,8 +426,8 @@ extern "C" void app_event(){
    ret=0;
    const int body=ROWS_Y,h=visible_rows()*ROW_H;
    if(px>=SIDEBAR&&py>=body&&px<win_w-20&&py<body+h){
-    const int row=top+(py-body)/ROW_H;
-    if(row<int(count)){if(marked[row]){selected=row;send_selection();}else select_item(row);ret=1;}   // a right-click on one of several keeps them all
+    const int row=item_at(px,py);
+    if(row>=0){if(marked[row]){selected=row;send_selection();}else select_item(row);ret=1;}   // a right-click on one of several keeps them all
     else{select_item(-1);ret=2;}
    }else if(px>=6&&px<SIDEBAR-20&&py>=body&&py<body+h){                 // on the list of drives and folders: B: can be ejected
     const int i=tree_top+(py-body)/ROW_H;if(i<tree_count&&tree[i].location[0]=='B')ret=3;else if(i<tree_count&&tree[i].location[0]=='D')ret=4;

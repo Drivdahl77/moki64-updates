@@ -193,7 +193,7 @@ void open_item(){if(selected<0||selected>=int(count))return;auto&i=items[selecte
  else if(!i.directory&&app_named(i.name,"BROWSER.APP")){web_launch();dirty=true;}
  else if(!i.directory&&app_named(i.name,"FILES.APP")){launch(0);dirty=true;}
  else if(!i.directory&&app_named(i.name,"NETWORK.APP")){lan_launch();dirty=true;}
- else if(!i.directory&&app_named(i.name,"SETTINGS.APP")){cp_launch(-1);dirty=true;}
+ else if(!i.directory&&(app_named(i.name,"SETTINGS.APP")||app_named(i.name,"SAVER.APP"))){cp_launch(-1);dirty=true;}
  else if(!i.directory&&app_named(i.name,"STUDIO.APP")){studio_launch();dirty=true;}
  else if(!i.directory&&app_named(i.name,"PLAYER.APP")){player_launch_app();dirty=true;}
  else if(!i.directory&&app_named(i.name,"WORDSMITH.APP")){ws_launch(nullptr);dirty=true;}
@@ -240,6 +240,7 @@ bool saver_touch();
 #include "plp.inc"
 #include "player.inc"
 #include "start_menu.inc"
+#include "fileicons.inc"
 // 0.47.0: Restart and Shut Down from the start menu: the same saving as the console commands.
 void desktop_power(bool restart){
  if(burner::busy())return;                                             // its window says so

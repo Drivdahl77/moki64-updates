@@ -1,3 +1,11 @@
+## 0.97.0 - Picture Book
+
+- Files can show a folder as icons, with the name under each picture. The two small buttons at the top right of the list switch between list and icons; so does a right-click on an empty place.
+- Every folder remembers how you like it. Apps, Games and My Programs start as icons, all others as a list.
+- Programs have their own pictures and proper names (Calculator, Control Panel). A program you wrote yourself gets a small window with its first letter. Folders, songs, pictures, texts, sheets, PDFs and code each have a picture.
+- The arrow keys go in all four directions among the icons. Shift, Ctrl and the wheel work as in the list.
+- Double-clicking SAVER.APP opens the Control Panel, where the screen saver is set.
+
 ## 0.96.0 - OldTimer
 
 - Drives set up as FAT16 work as drive B:, to read and to write: older and small thumb drives and cards (up to 2 GB), and Zip disks in a USB Zip drive. The tiny FAT12 ones too. MOKI now uses FAT12, FAT16, FAT32 and exFAT; only NTFS is left out.

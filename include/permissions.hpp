@@ -30,7 +30,7 @@ constexpr uint32_t for_call(unsigned n){
  if(n<=6||n==9||n==10||(n>=13&&n<=18)||n==30||n==37||(n>=107&&n<=110)||n==112||n==113)return None;   // 107, 108: a held key and the engine sound, for games
  if(n==7||n==8||n==35||n==36)return Clipboard;
  if(n==11||n==12||(n>=20&&n<=29)||n==53||n==54||n==83)return Files;
- if((n>=64&&n<=69)||n==82)return FileManager;
+ if((n>=64&&n<=69)||n==82||n==115||n==116)return FileManager;
  if(n>=31&&n<=34)return Print;
  if((n>=56&&n<=63)||n==106)return Network;
  if(n>=70&&n<=75)return HomeNetwork;

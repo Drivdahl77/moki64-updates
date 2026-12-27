@@ -45,7 +45,10 @@ constexpr int context_width=168,context_row=28;
 // 0.76.0: Copy and Move (cut) put the marked items aside, Paste puts them in the folder on show; Delete asks which way; Undelete lists what can come back
 enum FileAction{FA_OPEN,FA_RENAME,FA_COPY,FA_MOVE,FA_DELETE,FA_COPYPATH,FA_BURN,FA_MP3,FA_MASTER,FA_PROPERTIES,FA_ITEM_COUNT};
 const char* file_actions[]={"Open","Rename","Copy","Move","Delete","Copy path","Burn to disc...","Make MP3","Master...","Properties"};
-const char* blank_actions[]={"Refresh","Paste","Undelete...","Eject B:","Format B:..."};
+const char* blank_actions[]={"Refresh","Paste","Undelete...","Eject B:","Format B:...","Show as icons","Show as a list"};
+bool fv_icons(const char* p);void fv_set(const char* p,bool icons);bool fmp_on();void fmp_refresh();      // fileicons.inc, fmp.inc
+// The menu of an empty place: which action stands in row i
+int blank_action(int i);
 uint64_t fm_marks[file_items/64]{};                                         // the items marked in the Files window (bits)
 constexpr unsigned fm_clip_max=64;char fm_clip_path[fm_clip_max][512];unsigned fm_clip_n=0;bool fm_clip_cut=false;
 struct FmPick{char path[512];bool dir;};FmPick fm_pick[file_items];unsigned fm_pick_n=0;    // what a Delete box is about
@@ -158,7 +161,7 @@ bool contents_hit(const Window& w);
 bool tree_hit(const Window& w){return hit(w.x+6,w.y+rows_y,sidebar-26,visible_rows()*row_height);}
 
 bool action_enabled(int action){
- if(!menu_on_item)return action==0||(action==1&&fm_clip_n>0&&path[0]!='D')||(action==2&&!drive_b&&!drive_z&&filesystem.mounted&&!filesystem.failed)||((action==3||action==4)&&drive_b&&drive_can_eject());
+ if(!menu_on_item)return action==0||action==5||action==6||(action==1&&fm_clip_n>0&&path[0]!='D')||(action==2&&!drive_b&&!drive_z&&filesystem.mounted&&!filesystem.failed)||((action==3||action==4)&&drive_b&&drive_can_eject());
  if(action==FA_OPEN||action==FA_PROPERTIES||action==FA_COPYPATH)return true;
  if(action==FA_BURN)return optical::wire!=optical::Nothing&&path[0]!='D'&&!burner::busy();
  if(action==FA_MASTER&&(burner::busy()||mp3maker::running||masterer::running||selected<0||selected>=int(count)||items[selected].directory||!burner::is_song(items[selected].name)))return false;
@@ -169,7 +172,8 @@ bool action_enabled(int action){
  if(!filesystem.mounted||filesystem.failed)return false;
  return true;
 }
-int context_count(){return menu_on_item?int(FA_ITEM_COUNT):drive_b&&drive_can_eject()?5:3;}
+int context_count(){return menu_on_item?int(FA_ITEM_COUNT):(drive_b&&drive_can_eject()?5:3)+(fmp_on()?1:0);}
+int blank_action(int i){return i<(drive_b&&drive_can_eject()?5:3)?i:fv_icons(path)?6:5;}
 void dismiss_file_menu(){file_menu=false;dirty=true;}
 
 void close_file_dialog();void home_target(char*,unsigned);
@@ -237,8 +241,8 @@ void paint_file_menu(){
  for(int i=0;i<context_count();++i){
   int yy=y+4+i*context_row;
   if(i==file_menu_choice)box(x+4,yy,context_width-8,context_row,0x345c73);
-  label(x+12,yy+4,menu_on_item?file_actions[i]:blank_actions[i],
-        action_enabled(i)?0xffffff:0x8f9da8);
+  label(x+12,yy+4,menu_on_item?file_actions[i]:blank_actions[blank_action(i)],
+        action_enabled(menu_on_item?i:blank_action(i))?0xffffff:0x8f9da8);
  }
 }
 
@@ -470,8 +474,9 @@ void perform_file_operation(){
 }
 
 void choose_file_action(int action){
- dismiss_file_menu();
+ dismiss_file_menu();if(!menu_on_item)action=blank_action(action);
  if(!action_enabled(action))return;
+ if(!menu_on_item&&action>=5){fv_set(path,action==5);fmp_refresh();return;}
  if(!menu_on_item){if(action==0)refresh();else if(action==1)fm_paste();else if(action==3)eject_drive();else if(action==4)format_ask();else fm_undelete_list();return;}
  if(action==FA_OPEN){open_item();return;}
  const auto& item=items[selected];

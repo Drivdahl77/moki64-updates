@@ -63,6 +63,10 @@ bool fmp_syscall(uint64_t* r){
   UFmLabel q;if(!prog_drawing||!userland::from_user(&q,r[9],sizeof q)){r[14]=~0ull;return true;}
   q.text[sizeof q.text-1]=0;
   label(prog_ox+q.x,prog_oy+q.y,q.text,q.color,q.limit,q.right<0?-1:prog_ox+q.right);r[14]=0;return true;}
+ if(n==115){char p[512];if(!progfs_path(r[9],p)){r[14]=0;return true;}if(r[10]==1||r[10]==2)fv_set(p,r[10]==2);r[14]=fv_icons(p)?1:0;return true;}
+ if(n==116){
+  UFmIcon q;if(!prog_drawing||!userland::from_user(&q,r[9],sizeof q)||q.w<48||q.w>400){r[14]=~0ull;return true;}
+  q.name[sizeof q.name-1]=0;const int x=prog_ox+q.x,y=prog_oy+q.y;fi_picture_of(q.name,q.dir!=0,x+(q.w-48)/2,y+4);char t[128];if(q.dir)copystr(t,q.name,sizeof t);else fi_shown(q.name,t,sizeof t);fi_name(t,x+4,y+fi_text_y,q.w-8);r[14]=0;return true;}
  return false;
 }
 bool fmp_gui_call(uint64_t* r){
@@ -90,6 +94,8 @@ bool fmp_load(){
  if(fmh.program&&userland::procs[fmp_slot].resident)return true;
  fmh.program=false;
  size_t fsize=0;const uint8_t* img=userland::file_image("C:\\APPS\\FILES.APP",fsize);bool from_file=img!=nullptr;
+ if(img){                                                               // 0.97.0: a copy on C: from before the icon view is left alone, and the built-in program runs
+  const char* want="FILES VIEW 1";const size_t l=jfs::length(want);bool has=false;for(size_t i=0;i+l<=fsize&&!has;++i){has=img[i]=='F';for(size_t k=1;k<l&&has;++k)has=img[i+k]==uint8_t(want[k]);}if(!has)img=nullptr;from_file=has;}
  if(!img){img=app_files_start;fsize=size_t(app_files_end-app_files_start);}
  if(from_file&&!userland::load(img,fsize)){log("FILES: C:\\APPS\\FILES.APP did not load; using the built-in copy\n");from_file=false;img=app_files_start;fsize=size_t(app_files_end-app_files_start);}
  if(!from_file&&!userland::load(img,fsize))return false;
