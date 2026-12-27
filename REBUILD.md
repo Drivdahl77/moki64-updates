@@ -117,6 +117,7 @@ from the 0.66.90 source and rebuilds what is missing, then goes further.
 - [x] 2026-12-26: 0.92.0 put on `main` after Joe said yes. If it fails: put the 0.91.0 latest.txt (commit 9313c6b) back.
 - [x] 2026-12-26: 0.93.0 put on `main` after Joe said yes (commit cf5c0b9). If it fails: put the 0.92.0 latest.txt (commit 62304f4) back.
 - [x] 2026-12-26: 0.94.0 put on `main` after Joe said yes (commit bc7555f). If it fails: put the 0.93.0 latest.txt (commit cf5c0b9) back.
+- [x] 2026-12-26: 0.95.0 put on `main` after Joe said yes (commit f51660f; six pieces now, the updater takes eight and 24 MB). If it fails: put the 0.94.0 latest.txt (commit bc7555f) back.
 - [x] 0.95.0: Moki Code (toolkit/code/README.md): TinyCC (commit 99bb05f00fa6494edb695c2e4df8140ef85e9c0a of github.com/TinyCC/tinycc) and an editor as one toolkit program in part 18.
       kernel/myprog.inc now has two of everything (k 0: the person's program, 1: Moki Code). Tests: ./test-code.sh. Checked in Bochs: writing, running, a mistake, a crash with its line, a program that never ends,
       the examples, opening from Files. NOT tried: a regular (not admin) person; the laptop.
