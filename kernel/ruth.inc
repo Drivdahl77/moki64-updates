@@ -662,10 +662,7 @@ void ruth_copy_to_b(const char* name){
 // ---- the web ---------------------------------------------------------------------------------
 void ruth_web(const char* url){web_launch();web_go(url,true);}
 void ruth_web_search(const char* words){
- char url[600];copystr(url,"http://frogfind.com/?q=",sizeof url);
- for(const char* p=words;*p;++p){char c=*p;if(c==' ')c='+';
-  if((c>='a'&&c<='z')||(c>='A'&&c<='Z')||(c>='0'&&c<='9')||c=='+'||c=='-'||c=='.'){char one[2]={c,0};append(url,sizeof url,one);}
-  else {const char* h="0123456789ABCDEF";char e[4]={'%',h[uint8_t(c)>>4],h[c&15],0};append(url,sizeof url,e);}}
+ char url[960];if(!websearch::address(words,url,sizeof url)){ruth_reply("That is too long to search for.");return;}
  ruth_web(url);
  char m[300];copystr(m,"Searching the web for ",sizeof m);append(m,sizeof m,words);append(m,sizeof m,".");ruth_reply(m);
 }

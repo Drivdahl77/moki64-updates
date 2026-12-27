@@ -128,6 +128,7 @@ void perm_note(unsigned slot,uint64_t n){
  jfs::copy(perm_last,t,jfs::length(t)+1);
  if(perm_refused<=8){log("PERMISSION: ");log(t);log("\n");}
 }
+void (*on_log)(uint64_t at,uint64_t length,const char* text)=nullptr;      // kernel/wbp.inc: what the Browser is about to open
 void syscall(uint64_t* r){
  const uint64_t n=r[14],a=r[9],b=r[10];
  if(!running){r[14]=~0ull;return;}
@@ -139,6 +140,7 @@ void syscall(uint64_t* r){
   if(!from_user(text,a,len)){r[14]=~0ull;return;}
   text[len]=0;for(uint64_t i=0;i<len;++i)if(text[i]<32||text[i]>126)text[i]='?';
   say("[PROGRAM] ");say(text);say("\n");log("APP: ");log(text);log("\n");r[14]=0;
+  if(on_log)on_log(a,b,text);
  }else if(n==88){                                                                // worker_start(entry,arg): run entry(arg) as a second thread, paused by the timer and given turns by the desktop
   if(cur->worker_active||!in_program(a,1)){r[14]=~0ull;return;}
   if(!cur->worker_stack_ready){

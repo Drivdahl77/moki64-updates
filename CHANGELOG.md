@@ -1,3 +1,8 @@
+## 0.98.0 - Ask Away
+
+- The Browser's address box searches: type words such as Amazon or apple pie recipes and press Enter. A web address (amazon.com) still goes straight there. The search is FrogFind, the one Ruth uses; its pages are plain and open the results as simple pages.
+- One word with a slash behind it (dell/) is a computer on your own network, not a search.
+
 ## 0.97.1 - Found Again
 
 - The dedication to Ruth (double-click the logo on the desktop) has new words from Joe.

@@ -44,6 +44,7 @@ extern "C" {
 #include "version.hpp"
 #include "printraster.hpp"
 #include "calc.hpp"
+#include "websearch.hpp"
 #include "ruth.hpp"
 #include "../apps/studio/studio.hpp"   // 0.29.0: Moki Studio (engine, AC'97 driver, icon)
 #include "song_master.hpp"

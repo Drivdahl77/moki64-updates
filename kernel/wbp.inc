@@ -89,6 +89,21 @@ bool wbp_syscall(uint64_t* r){
  if(n==63){my.want=false;if(wbp_net_owner==me){wbp_net_look(me);net::http_cancel();wbp_net_owner=-1;}r[14]=0;return true;}
  return false;
 }
+// 0.98.0: words typed in the address box are searched for. The source of the finished Browser is lost, but its web_go writes "BROWSER: go " and then
+// the address to the log, and only after that looks at the address, in the same 1024 bytes on its stack. So here plain words are
+// changed into the address of the search (include/websearch.hpp), and the Browser opens that.
+bool wbp_goes[2]={};
+void wbp_heard(uint64_t at,uint64_t length,const char* text){
+ const unsigned slot=unsigned(userland::cur-userland::procs);if(slot!=wbp_slots[0]&&slot!=wbp_slots[1])return;
+ const int me=slot==wbp_slots[1]?1:0;
+ if(jfs::same(text,"BROWSER: go ")){wbp_goes[me]=true;return;}
+ if(!wbp_goes[me])return;
+ wbp_goes[me]=false;
+ char t[300],to[960];if(!length||length>=sizeof t||!userland::in_program(at,1024)||!userland::from_user(t,at,length))return;
+ t[length]=0;if(!websearch::is_words(t)||!websearch::address(t,to,sizeof to))return;
+ char* d=reinterpret_cast<char*>(at);unsigned i=0;for(;to[i];++i)d[i]=to[i];d[i]=0;
+ log("BROWSER: searching: ");log(to);log("\n");
+}
 bool wbp_gui_call(uint64_t* r){
  if(wbp_syscall(r))return true;
  const uint64_t n=r[14];
@@ -129,7 +144,7 @@ bool wbp_load(){
  if(from_file&&!userland::load(img,fsize)){log("BROWSER: C:\\APPS\\BROWSER.APP (or BROWSER2.APP) did not load; using the built-in copy\n");from_file=false;own();if(!img)return false;}
  if(!from_file&&!userland::load(img,fsize))return false;
  if(wbi)log("BROWSER: the second window is loaded\n");else log(from_file?"BROWSER PROGRAM LOADED FROM C:\\APPS\\BROWSER.APP\n":"BROWSER PROGRAM LOADED FROM THE BUILT-IN COPY\n");
- userland::procs[wbp_slots[wbi]].gui_call=&wbp_gui_call;wbh.program=true;wbh.capture=false;wbh.fast=false;wbh.tick_at=0;copystr(wbh.title,"Browser",sizeof wbh.title);
+ userland::procs[wbp_slots[wbi]].gui_call=&wbp_gui_call;userland::on_log=&wbp_heard;wbp_goes[wbi]=false;wbh.program=true;wbh.capture=false;wbh.fast=false;wbh.tick_at=0;copystr(wbh.title,"Browser",sizeof wbh.title);
  return true;
 }
 // Opens the Browser window with the program and shows `address` (nothing: the home page the first time). False: use the built-in Browser.
