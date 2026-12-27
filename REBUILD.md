@@ -118,6 +118,7 @@ from the 0.66.90 source and rebuilds what is missing, then goes further.
 - [x] 2026-12-26: 0.93.0 put on `main` after Joe said yes (commit cf5c0b9). If it fails: put the 0.92.0 latest.txt (commit 62304f4) back.
 - [x] 2026-12-26: 0.94.0 put on `main` after Joe said yes (commit bc7555f). If it fails: put the 0.93.0 latest.txt (commit cf5c0b9) back.
 - [x] 2026-12-26: 0.95.0 put on `main` after Joe said yes (commit f51660f; six pieces now, the updater takes eight and 24 MB). If it fails: put the 0.94.0 latest.txt (commit bc7555f) back.
+- [x] 2026-12-26: 0.96.0 put on `main` after Joe said yes (commit 7553135). 0.95.0 runs on Joe's laptop, Moki Code too. If it fails: put the 0.95.0 latest.txt (commit f51660f) back.
 - [x] 0.96.0: FAT16 and FAT12 in include/fat32.hpp (Fs::bits; the fixed top folder has cluster numbers of its own from fixed_root on). `./test-fat.sh`, and tests/espupdate.cpp again because the updater
       uses the same code. In Bochs: a drive laid out like a Zip disk (part 4 of the table). NOT tried: a real FAT16 drive, a real Zip drive (changing disks in it was not looked at: the drive itself stays plugged in).
 - [x] 0.95.0: Moki Code (toolkit/code/README.md): TinyCC (commit 99bb05f00fa6494edb695c2e4df8140ef85e9c0a of github.com/TinyCC/tinycc) and an editor as one toolkit program in part 18.
