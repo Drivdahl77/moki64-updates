@@ -38,6 +38,7 @@ void mk_text(int x,int y,const char* format,...) __attribute__((format(__printf_
 void mk_text_right(int x,int y,const char* format,...) __attribute__((format(__printf__,3,4)));                 // ends at x
 void mk_text_center(int x,int y,int w,const char* format,...) __attribute__((format(__printf__,4,5)));
 int mk_text_width(const char* text);int mk_text_height(void);
+void mk_mono(int x,int y,const char* text,int n,unsigned rgb);                    // letters of one width: each 10 wide, 20 high. n letters, -1: all
 void mk_box(int x,int y,int w,int h,unsigned rgb);
 void mk_frame(int x,int y,int w,int h,unsigned rgb);                              // only the edge
 void mk_line(int x1,int y1,int x2,int y2,unsigned rgb);
@@ -52,12 +53,14 @@ int mk_field(int x,int y,int w,char* text,int room);                            
 void mk_focus(char* text);                                                        // the cursor goes to this field
 int mk_list(int x,int y,int w,int h,int count,const char*(*row)(int i),int* chosen);   // *chosen -1: none. What comes after a tab in a row stands at the right. MK_CHANGED, MK_ENTER (double-click or Enter)
 void mk_ask(int id,const char* question,const char* yes,const char* no);          // a box over everything; no may be 0
-int mk_answer(int id);                                                            // once: 1 the first button, 2 the second (or Esc); 0 not yet
+void mk_ask3(int id,const char* question,const char* yes,const char* no,const char* other);
+int mk_answer(int id);                                                            // once: 1 the first button, 2 the second, 3 the third; Esc is the last one; 0 not yet
 void mk_say(const char* message);                                                 // only an OK button
 
 // ---- the mouse and keys, for games and drawings ----
-enum{MK_UP=1,MK_DOWN=2,MK_LEFT=3,MK_RIGHT=4,MK_HOME=5,MK_END=6,MK_DELETE=7,MK_ESC=27,MK_BACKSPACE=8,MK_RETURN='\n'};
+enum{MK_PAGEUP=12,MK_PAGEDOWN=13,MK_F2=18,MK_F3=19,MK_F5=17,MK_UP=1,MK_DOWN=2,MK_LEFT=3,MK_RIGHT=4,MK_HOME=5,MK_END=6,MK_DELETE=7,MK_ESC=27,MK_BACKSPACE=8,MK_RETURN='\n'};
 int mk_key(void);                                                                 // the key that was pressed and that no field or list wanted, else 0
+int mk_wheel(void);                                                               // the mouse wheel: how far, below 0 is up
 int mk_ctrl(void);int mk_shift(void);
 int mk_mouse_x(void);int mk_mouse_y(void);
 int mk_pressed(int x,int y,int w,int h);                                          // 1: the mouse button went down here
@@ -67,6 +70,7 @@ int mk_held(void);                                                              
 long mk_load(const char* name,void* to,long room);                                // how many bytes; -1: there is none; -2: not enough room; -3: mk_error says why
 int mk_save(const char* name,const void* from,long bytes);                        // 1: saved; 0: mk_error says why
 const char* mk_error(void);
+void mk_documents(char* to,int room);                                             // the full name of that folder
 typedef struct{char name[128];int folder;long size;}mk_file;
 int mk_files(const char* folder,mk_file* to,int room);                            // how many; -1: mk_error says why
 

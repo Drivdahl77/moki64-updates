@@ -27,7 +27,7 @@ constexpr const char* kind_names[kind_count]={"Clipboard","Files","File manager"
 constexpr uint32_t unknown=0xffffffffu;   // a call number nobody has been given
 // The kind a call needs: None for the calls every program may make.
 constexpr uint32_t for_call(unsigned n){
- if(n<=6||n==9||n==10||(n>=13&&n<=18)||n==30||n==37||(n>=107&&n<=110))return None;   // 107, 108: a held key and the engine sound, for games
+ if(n<=6||n==9||n==10||(n>=13&&n<=18)||n==30||n==37||(n>=107&&n<=110)||n==112||n==113)return None;   // 107, 108: a held key and the engine sound, for games
  if(n==7||n==8||n==35||n==36)return Clipboard;
  if(n==11||n==12||(n>=20&&n<=29)||n==53||n==54||n==83)return Files;
  if((n>=64&&n<=69)||n==82)return FileManager;
@@ -60,13 +60,14 @@ constexpr Entry table[]={
  {"LAN",Clipboard|Files|HomeNetwork},
  {"SETTINGS",Clipboard|Files|Settings},
  {"SAVER",Clock},
+ {"MOKICODE",Clipboard|Files|Clock},      // 0.95.0: 112 and 113 are only for it (kernel/myprog.inc)
  {"PROGRAM",Clipboard|Files|Clock},       // 0.93.0: any program made with the toolkit (kernel/myprog.inc)
 };
 constexpr unsigned table_count=sizeof table/sizeof table[0];
-constexpr unsigned slot_count=17;
+constexpr unsigned slot_count=18;
 // Which program lives in which slot (kernel/userland.inc: the order the programs were added). The slots with no name (the two test programs
 // that count in the background) may only draw, log and quit.
-constexpr const char* slot_names[slot_count]={"CALC","SOLITAIRE","","EDIT","WORDSMITH","BOOKKEEPER","PLAYER","STUDIO","BROWSER","FILES","LAN","SETTINGS","","CONSOLE","SAVER","BROWSER2","PROGRAM"};
+constexpr const char* slot_names[slot_count]={"CALC","SOLITAIRE","","EDIT","WORDSMITH","BOOKKEEPER","PLAYER","STUDIO","BROWSER","FILES","LAN","SETTINGS","","CONSOLE","SAVER","BROWSER2","PROGRAM","MOKICODE"};
 constexpr bool same_name(const char* a,const char* b){while(*a&&*a==*b){++a;++b;}return *a==*b;}
 // The built-in list for a slot (the table above).
 constexpr uint32_t builtin_in_slot(unsigned slot){

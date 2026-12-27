@@ -17,3 +17,5 @@ MIT license, reproduced in bearssl/LICENSE.txt. The .t0 sources of the generated
 
 Trusted certificate authorities (include/trust_anchors.inc): Mozilla's list from Debian/Ubuntu's ca-certificates package 20261130 (MPL 2.0),
 converted with BearSSL's "brssl ta". To renew it: cat /usr/share/ca-certificates/mozilla/*.crt > all.pem; brssl ta all.pem.
+TinyCC (third_party/tinycc, in Moki Code): the Tiny C Compiler by Fabrice Bellard and others, GNU LGPL 2.1 (third_party/tinycc/COPYING). Its source is here, with one line of tcc.h changed; lib/libtcc1.c goes into the
+programs Moki Code makes and has an exception that lets those be under any license.

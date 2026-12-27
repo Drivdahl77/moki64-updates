@@ -101,4 +101,19 @@ app_console_end:
 app_saver_start:
 .incbin "build/userapps/saver.elf"
 app_saver_end:
+.global app_code_start
+.global app_code_end
+app_code_start:
+.incbin "build/userapps/code.elf"
+app_code_end:
+.global app_hello_start
+.global app_hello_end
+app_hello_start:
+.incbin "build/apps/HELLO.APP"
+app_hello_end:
+.global app_setlist_start
+.global app_setlist_end
+app_setlist_start:
+.incbin "build/apps/SETLIST.APP"
+app_setlist_end:
 .section .note.GNU-stack,"",@progbits

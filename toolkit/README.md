@@ -3,6 +3,8 @@
 Makes programs with a window for MOKI 64 (0.93.0 or newer), in C or C++.
 
 ## Make one
+The easy way is on MOKI itself: Start menu, Moki Code (code/README.md). On Linux:
+
 1. Write `NAME.c`. `examples/hello.c` is the smallest; `examples/setlist.c` has fields, a list, questions and a file.
 2. `toolkit/build-app.sh NAME file.c [more files]` makes `build/apps/NAME.APP`. Names: up to 8 letters and digits, so that they fit on a thumb drive.
 3. On MOKI: open the .APP from a thumb drive, a disc, the Dell or C:. To keep it, copy it to `C:\PROGRAMS` (Start menu, My Programs).
@@ -25,7 +27,7 @@ Its own window, files (as the person who is logged in), the clipboard and the cl
 A crash closes only the program. If it hangs, its X closes it the second time.
 
 ## Limits
-- One toolkit program is open at a time; opening another asks the first to close.
+- One toolkit program (and Moki Code) is open at a time; opening another asks the first to close.
 - The .APP file: 8 MB at most.
 - No sound, no printing, no Open/Save box yet (`mk_files` gives a folder's list, to show with `mk_list`).
 

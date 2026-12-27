@@ -41,7 +41,7 @@ struct Proc{
  bool pending=false;uint64_t psaved[22]{},psince=0,cpu=0;struct Ev{uint64_t type,a,b,c,d;}evq[32]{};unsigned evn=0;
  unsigned slot=1;uint64_t base=1ull<<39,limit=(1ull<<39)+(1ull<<30),stack_top=(1ull<<39)+0x40000000ull-0x1000,mail_addr=(1ull<<39)+0x10000000ull;
 };
-constexpr unsigned parts_n=17;Proc procs[parts_n];Proc* cur=&procs[0];   // 0.66.40: 14 parts; part 13 (index 12) is the second background program; 0.66.48: part 14 (index 13) is the Console
+constexpr unsigned parts_n=18;Proc procs[parts_n];Proc* cur=&procs[0];   // 0.66.40: 14 parts; part 13 (index 12) is the second background program; 0.66.48: part 14 (index 13) is the Console
 constexpr unsigned bg_slots[2]={2,12};unsigned bg_turn=0;
 // 0.66.27: the Studio program (slot 7, the last) may hold far more memory: up to 65536 pages (256 MB) one page at a time (call 44/45),
 // and runs of consecutive pages for whole WAV files (46/47). Everything it has is still freed when it is unloaded.

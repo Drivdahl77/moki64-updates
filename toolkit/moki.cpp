@@ -9,17 +9,19 @@
 typedef unsigned long u64;
 extern "C" __attribute__((weak)) void app_tick(int){}                      // a program that has its own gets its own
 extern "C" __attribute__((weak)) int app_close(void){return 1;}
+extern "C" __attribute__((weak)) void app_open(const char*){}
+extern "C" __attribute__((weak)) void app_crash(unsigned long){}          // only Moki Code: the program it started crashed; only Moki Code: a file was double-clicked in Files
 static u64 call(u64 n,u64 a=0,u64 b=0,u64 c=0,u64 d=0,u64 e=0){register u64 r10 __asm__("r10")=d;register u64 r8 __asm__("r8")=e;u64 r;__asm__ volatile("int $0x80":"=a"(r):"a"(n),"D"(a),"S"(b),"d"(c),"r"(r10),"r"(r8):"memory");return r;}
 struct Mail{u64 type,a,b,c,d,ret;};static Mail* const mail=reinterpret_cast<Mail*>(MAIL_ADDR);
-enum{E_PAINT=1,E_KEY=2,E_HOVER=4,E_DOWN=5,E_MOVE=6,E_UP=7,E_WHEEL=8,E_START=9,E_CLOSE=10,E_TICK=11};
-enum{C_EXIT=0,C_LOG=1,C_RETURN=2,C_BOX=3,C_TEXT=4,C_WIDTH=5,C_METRICS=6,C_COPY=7,C_PASTE=8,C_MS=10,C_QUIT=13,C_TITLE=14,C_BLIT=17,C_PRESS=18,C_LIST=21,C_READ=22,C_WRITE=23,C_WHY=28,C_DOCS=83,C_TIME=105,C_EVERY=109,C_SIZE=110,C_DATE=111};
+enum{E_PAINT=1,E_KEY=2,E_HOVER=4,E_DOWN=5,E_MOVE=6,E_UP=7,E_WHEEL=8,E_START=9,E_CLOSE=10,E_TICK=11,E_OPEN=12,E_CRASH=13};
+enum{C_EXIT=0,C_LOG=1,C_RETURN=2,C_BOX=3,C_TEXT=4,C_WIDTH=5,C_METRICS=6,C_COPY=7,C_PASTE=8,C_MS=10,C_MONO=15,C_QUIT=13,C_TITLE=14,C_BLIT=17,C_PRESS=18,C_LIST=21,C_READ=22,C_WRITE=23,C_WHY=28,C_DOCS=83,C_TIME=105,C_EVERY=109,C_SIZE=110,C_DATE=111,C_WHICH=113};
 struct Text{int32_t x,y,size,bold;uint32_t color;int32_t maxw;char text[96];};
 constexpr int ox=1,oy=31;                                                // the inside begins here in the window
 static bool painting,quitting;static int win_w=400,win_h=300;
 static unsigned bg=0x23303b,color;static int size_,bold_;
 // what happened (only while app_draw runs for an event)
 static struct{bool down,held,twice;int x,y,wheel,key,mods;}in;static int mouse_x=-1,mouse_y=-1;static bool button_down;
-static struct{bool open,answered;int id,which,focus;char q[400],yes[40],no[40];}ask;
+static struct{bool open,answered;int id,which,focus;char q[400],yes[40],no[40],other[40];}ask;
 static char* focus;static int caret,field_from;
 static int hot,hot_before;                              // hot: which button the mouse is over, counted from 1
 static int nth;
@@ -55,6 +57,10 @@ static char put[1200];
 void mk_text(int x,int y,const char* f,...){if(!painting)return;FORMAT;const int h=mk_text_height();for(char* p=put;;){const size_t n=strcspn(p,"\n");draw_n(x,y,p,n,color);if(!p[n])break;p+=n+1;y+=h;}}
 void mk_text_right(int x,int y,const char* f,...){if(!painting)return;FORMAT;draw_n(x-mk_text_width(put),y,put,strlen(put),color);}
 void mk_text_center(int x,int y,int w,const char* f,...){if(!painting)return;FORMAT;draw_n(x+(w-mk_text_width(put))/2,y,put,strlen(put),color);}
+void mk_mono(int x,int y,const char* t,int n,unsigned c){                      // the text stays inside the window
+ if(!painting)return;struct{int32_t x,y;uint32_t color;int32_t len;char text[200];}m;if(n<0)n=int(strlen(t));
+ while(n>0){const int k=n<199?n:199;m.x=x+ox;m.y=y+oy;m.color=c;m.len=k;memcpy(m.text,t,size_t(k));m.text[k]=0;call(C_MONO,u64(&m));t+=k;n-=k;x+=10*k;}}
+void mk_assert(const char* what,const char* file,int line){char t[200];snprintf(t,sizeof t,"assert: %s, %s line %d",what,file,line);mk_log(t);__builtin_trap();}
 void mk_box(int x,int y,int w,int h,unsigned c){
  if(!painting)return;if(x<0){w+=x;x=0;}if(y<0){h+=y;y=0;}if(x+w>win_w)w=win_w-x;if(y+h>win_h)h=win_h-y;if(w>0&&h>0)call(C_BOX,u64(x+ox),u64(y+oy),u64(w),u64(h),c);}
 void mk_frame(int x,int y,int w,int h,unsigned c){mk_box(x,y,w,1,c);mk_box(x,y+h-1,w,1,c);mk_box(x,y+1,1,h-2,c);mk_box(x+w-1,y+1,1,h-2,c);}
@@ -102,7 +108,7 @@ int mk_field(int x,int y,int w,char* t,int room){
    else if(k==MK_BACKSPACE){if(caret){memmove(t+caret-1,t+caret,size_t(n-caret)+1);--caret;r=MK_CHANGED;}}
    else if(k==MK_DELETE){if(caret<n){memmove(t+caret,t+caret+1,size_t(n-caret));r=MK_CHANGED;}}
    else if(k==9)tab_to=t;
-   else if(k=='\n'||k=='\r')r=MK_ENTER;
+   else if(k=='\n')r=MK_ENTER;
    else if(k>=32&&k<256&&k!=127){if(n+1<room){memmove(t+caret+1,t+caret,size_t(n-caret)+1);t[caret++]=char(k);r=MK_CHANGED;}}
    else used=false;
    if(used)in.key=0;}}
@@ -135,20 +141,22 @@ int mk_list(int x,int y,int w,int h,int count,const char*(*row)(int),int* chosen
   size_=s;bold_=b;}
  return r;}
 // ---- questions ----
-void mk_ask(int id,const char* q,const char* yes,const char* no){ask.open=true;ask.answered=false;ask.id=id;strlcpy(ask.q,q,sizeof ask.q);strlcpy(ask.yes,yes&&*yes?yes:"OK",sizeof ask.yes);strlcpy(ask.no,no?no:"",sizeof ask.no);}
+void mk_ask(int id,const char* q,const char* yes,const char* no){ask.open=true;ask.answered=false;ask.id=id;strlcpy(ask.q,q,sizeof ask.q);strlcpy(ask.yes,yes&&*yes?yes:"OK",sizeof ask.yes);strlcpy(ask.no,no?no:"",sizeof ask.no);ask.other[0]=0;}
+void mk_ask3(int id,const char* q,const char* yes,const char* no,const char* other){mk_ask(id,q,yes,no);strlcpy(ask.other,other,sizeof ask.other);}
 void mk_say(const char* m){mk_ask(-1,m,"OK",nullptr);}
 int mk_answer(int id){if(!ask.answered||ask.id!=id||painting)return 0;ask.answered=false;return ask.which;}
 static void ask_box(){                                                      // after app_draw: over everything else
  if(!ask.open)return;const int s=size_,b=bold_;size_=MK_NORMAL;bold_=0;const int lh=mk_text_height()+3;int w=win_w-40<420?win_w-40:420;if(w<200)w=win_w;
  // break the question into lines
  static char line[12][200];int n=0;for(const char* p=ask.q;*p&&n<12;){size_t fit=0,end=strcspn(p,"\n");for(size_t k=1;k<=end&&k<199;++k)if(k==end||p[k]==' '){if(width_n(p,k)>w-40&&fit)break;fit=k;if(width_n(p,k)>w-40)break;}while(fit>1&&width_n(p,fit)>w-40)--fit;memcpy(line[n],p,fit);line[n++][fit]=0;p+=fit;if(*p=='\n'||*p==' ')++p;}
- const int h=n*lh+82,x=(win_w-w)/2,y=(win_h-h)/2>0?(win_h-h)/2:0;const int yw=mk_text_width(ask.yes)+32<90?90:mk_text_width(ask.yes)+32,nw=mk_text_width(ask.no)+32<90?90:mk_text_width(ask.no)+32;
+ const int h=n*lh+82,x=(win_w-w)/2,y=(win_h-h)/2>0?(win_h-h)/2:0;const int yw=mk_text_width(ask.yes)+32<90?90:mk_text_width(ask.yes)+32,nw=mk_text_width(ask.no)+32<90?90:mk_text_width(ask.no)+32,ow=mk_text_width(ask.other)+32<90?90:mk_text_width(ask.other)+32;
  mk_box(x+4,y+4,w,h,0x0c1218);mk_box(x,y,w,h,0x5a7484);mk_box(x+1,y+1,w-2,h-2,MK_PANEL);for(int i=0;i<n;++i)draw_n(x+20,y+18+i*lh,line[i],strlen(line[i]),MK_WHITE);
- int which=0;const int by=y+h-46;int bx=x+w-20-(*ask.no?nw+10:0)-yw;if(button(bx,by,yw,30,ask.yes,true,true))which=1;if(*ask.no&&button(x+w-20-nw,by,nw,30,ask.no,false,true))which=2;
- if(!painting){if(in.key=='\n')which=1;else if(in.key==MK_ESC)which=*ask.no?2:1;if(which){ask.open=false;ask.which=which;ask.answered=ask.id!=-1;}in.key=0;in.down=false;}
+ int which=0;const int by=y+h-46;int bx=x+w-20;if(*ask.other){bx-=ow;if(button(bx,by,ow,30,ask.other,false,true))which=3;bx-=10;}if(*ask.no){bx-=nw;if(button(bx,by,nw,30,ask.no,false,true))which=2;bx-=10;}if(button(bx-yw,by,yw,30,ask.yes,true,true))which=1;
+ if(!painting){if(in.key=='\n')which=1;else if(in.key==MK_ESC)which=*ask.other?3:*ask.no?2:1;if(which){ask.open=false;ask.which=which;ask.answered=ask.id!=-1;}in.key=0;in.down=false;}
  size_=s;bold_=b;}
 // ---- mouse and keys ----
 int mk_key(void){if(!free_input())return 0;const int k=in.key;in.key=0;return k;}
+int mk_wheel(void){if(!free_input())return 0;const int w=in.wheel;in.wheel=0;return w;}
 int mk_ctrl(void){return in.mods&1;}
 int mk_shift(void){return in.mods>>2&1;}
 int mk_mouse_x(void){return mouse_x;}
@@ -157,6 +165,7 @@ int mk_pressed(int x,int y,int w,int h){if(!clicked(x,y,w,h))return 0;in.down=fa
 int mk_held(void){return button_down&&!ask.open;}
 // ---- files, time, clipboard ----
 static char why[200];
+void mk_documents(char* to,int room){char t[512]="";call(C_DOCS,u64(t),400);strlcpy(to,!t[0]||t[0]==char(0xff)?"C:":t,size_t(room));}
 static void full(const char* name,char (&to)[512]){
  if(strchr(name,':')||strchr(name,'\\')){strlcpy(to,name,sizeof to);return;}
  to[0]=0;call(C_DOCS,u64(to),400);if(!to[0]||to[0]==char(0xff))strlcpy(to,"C:",sizeof to);if(*name){strlcat(to,"\\",sizeof to);strlcat(to,name,sizeof to);}}
@@ -189,13 +198,15 @@ void mk_main(void){
  switch(type){
   case E_START:for(auto f=init_from;f<init_to;++f)(*f)();app_start();break;
   case E_PAINT:painting=true;mk_box(0,0,win_w,win_h,bg);run();painting=false;break;
-  case E_KEY:in.key=int(uint8_t(a));in.mods=int(b);if(in.key=='\r')in.key='\n';handle();break;
+  case E_KEY:in.key=int(uint8_t(a));in.mods=int(b);handle();break;
   case E_DOWN:mouse_x=in.x=x;mouse_y=in.y=y;in.down=true;button_down=true;in.mods=int(c);handle();break;
   case E_MOVE:mouse_x=x;mouse_y=y;handle();break;
   case E_UP:button_down=false;if(x!=mouse_x||y!=mouse_y){mouse_x=x;mouse_y=y;}handle();break;
   case E_HOVER:{mouse_x=int64_t(a)<0?-1:x;mouse_y=int64_t(a)<0?-1:y;hot_before=hot;handle();mail->ret=hot!=hot_before;break;}
   case E_WHEEL:in.wheel=int(int64_t(a));handle();break;
   case E_CLOSE:if(app_close())quitting=true;break;
+  case E_OPEN:{static char p[512];if(call(C_WHICH,u64(p),sizeof p))app_open(p);break;}
+  case E_CRASH:app_crash(a);break;
   case E_TICK:app_tick(int(a));break;
   default:break;}
  if(quitting)call(C_QUIT);call(C_RETURN);}

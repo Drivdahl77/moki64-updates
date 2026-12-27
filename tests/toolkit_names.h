@@ -79,3 +79,10 @@
 #define tan t_tan
 #define trunc t_trunc
 #define vsnprintf t_vsnprintf
+#define stdout t_stdout
+#define stderr t_stderr
+#define fflush t_fflush
+#define putchar t_putchar
+#define vprintf t_vprintf
+#define strtof t_strtof
+#define strtold t_strtold

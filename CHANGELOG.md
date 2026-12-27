@@ -1,3 +1,11 @@
+## 0.95.0 - HomeMade
+
+- Moki Code: write programs in C and run them, all on MOKI. Start menu, Moki Code. Run (F5) compiles and starts the program; a mistake is shown at its line, and so is the place where a program crashed. With examples, a list of everything a program can use, colors, undo and find.
+- Double-clicking a .C or .H file opens it in Moki Code.
+- Programs from books with main() and printf work: they get a window for what they print.
+- My Programs has Hello and Set List in it when it is empty.
+- The toolkit has letters of one width, the mouse wheel, questions with three buttons, printing to the screen and assert. Page Down no longer counts as Enter in toolkit programs.
+
 ## 0.94.0 - BigStick
 
 - Thumb drives and cards set up as exFAT work as drive B:. That is how most of them over 32 GB are sold, and Windows, Macs and Linux use the same. Open, copy, save, rename, delete, play songs, burn from it, eject: everything as before. Nothing has to be formatted.

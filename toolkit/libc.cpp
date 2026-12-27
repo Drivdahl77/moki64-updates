@@ -74,7 +74,7 @@ unsigned long strtoul(const char* s,char** e,int base){bool n,o;const unsigned l
 int atoi(const char* s){return int(strtol(s,nullptr,10));}
 long atol(const char* s){return strtol(s,nullptr,10);}
 static long double ten(int e){long double r=1,b=10;for(unsigned n=unsigned(e<0?-e:e);n;n>>=1,b*=b)if(n&1)r*=b;return r;}
-double strtod(const char* s,char** end){
+long double strtold(const char* s,char** end){
  const char* p=s;while(isspace(static_cast<unsigned char>(*p)))++p;bool neg=false;if(*p=='-'||*p=='+')neg=*p++=='-';
  unsigned long m=0;int e=0;bool any=false,dot=false;
  for(;;++p){if(*p=='.'&&!dot){dot=true;continue;}if(!isdigit(*p))break;any=true;if(m<1000000000000000000ul){m=m*10+unsigned(*p-'0');if(dot)--e;}else if(!dot)++e;}
@@ -82,7 +82,9 @@ double strtod(const char* s,char** end){
  if((*p|32)=='e'){const char* q=p+1;bool en=false;if(*q=='-'||*q=='+')en=*q++=='-';if(isdigit(*q)){int x=0;while(isdigit(*q)){if(x<10000)x=x*10+*q-'0';++q;}e+=en?-x:x;p=q;}}
  if(end)*end=const_cast<char*>(p);
  long double v=static_cast<long double>(m);if(m){if(e<-4900)v=0;else if(e<0)v/=ten(e);else v*=ten(e>4900?4900:e);}
- return double(neg?-v:v);}
+ return neg?-v:v;}
+double strtod(const char* s,char** end){return double(strtold(s,end));}
+float strtof(const char* s,char** end){return float(strtold(s,end));}
 double atof(const char* s){return strtod(s,nullptr);}
 static void swap_bytes(unsigned char* a,unsigned char* b,size_t n){while(n--){const unsigned char t=*a;*a++=*b;*b++=t;}}
 void qsort(void* base,size_t n,size_t size,int(*cmp)(const void*,const void*)){                        // heap sort: never slow, needs no room
@@ -184,10 +186,18 @@ int vsnprintf(char* to,size_t cap,const char* f,va_list a){
  if(cap)to[o.n<cap?o.n:cap-1]=0;return int(o.n);}
 int snprintf(char* to,size_t cap,const char* f,...){va_list a;va_start(a,f);const int n=vsnprintf(to,cap,f,a);va_end(a);return n;}
 int sprintf(char* to,const char* f,...){va_list a;va_start(a,f);const int n=vsnprintf(to,size_t(1)<<30,f,a);va_end(a);return n;}
-int printf(const char* f,...){char t[400];va_list a;va_start(a,f);const int n=vsnprintf(t,sizeof t,f,a);va_end(a);mk_log(t);return n;}
-int puts(const char* s){mk_log(s);return 0;}
+// printf, puts, putchar and fprintf(stdout,...) go to MOKI's log, or to the window of a program with main() (toolkit/code/main.c), which sets mk_printer.
+void (*mk_printer)(const char*);
+static void show(const char* t){if(mk_printer)mk_printer(t);else mk_log(t);}
+int vprintf(const char* f,va_list a){va_list b;va_copy(b,a);char t[400];const int n=vsnprintf(t,sizeof t,f,a);if(n<int(sizeof t))show(t);else if(char* l=static_cast<char*>(malloc(size_t(n)+1))){vsnprintf(l,size_t(n)+1,f,b);show(l);free(l);}va_end(b);return n;}
+int printf(const char* f,...){va_list a;va_start(a,f);const int n=vprintf(f,a);va_end(a);return n;}
+int putchar(int c){const char t[2]={char(c),0};show(t);return c;}
+int puts(const char* s){show(s);if(mk_printer)show("\n");return 0;}
 
 // ---- files ----
+static mk_FILE* const screen_of[2]={reinterpret_cast<mk_FILE*>(1),reinterpret_cast<mk_FILE*>(2)};
+FILE* stdout=screen_of[0];FILE* stderr=screen_of[1];
+static bool is_screen(FILE* f){return f==screen_of[0]||f==screen_of[1];}
 struct mk_FILE{char* name;unsigned char* d;size_t n,cap,at;bool write,append,bad,end;};
 static bool grow(FILE* f,size_t n){if(n<=f->cap)return true;size_t c=f->cap?f->cap*2:4096;while(c<n)c*=2;void* d=realloc(f->d,c);if(!d)return false;f->d=static_cast<unsigned char*>(d);f->cap=c;return true;}
 static void drop(FILE* f){free(f->name);free(f->d);free(f);}
@@ -195,14 +205,17 @@ FILE* fopen(const char* name,const char* mode){
  FILE* f=static_cast<FILE*>(calloc(1,sizeof(FILE)));if(!f)return nullptr;f->name=strdup(name);f->write=mode[0]!='r'||strchr(mode,'+');f->append=mode[0]=='a';if(!f->name){drop(f);return nullptr;}
  if(mode[0]!='w'){size_t cap=16384;for(;;){if(!grow(f,cap)){drop(f);return nullptr;}const long n=mk_load(name,f->d,long(f->cap));if(n>=0){f->n=size_t(n);break;}if(n==-2&&cap<(32u<<20)){cap*=4;continue;}if(n==-1&&f->append)break;drop(f);return nullptr;}}
  return f;}
-int fclose(FILE* f){if(!f)return EOF;const bool ok=!f->write||(!f->bad&&mk_save(f->name,f->d?reinterpret_cast<const char*>(f->d):"",long(f->n)));drop(f);return ok?0:EOF;}
+int fclose(FILE* f){if(!f)return EOF;if(is_screen(f))return 0;const bool ok=!f->write||(!f->bad&&mk_save(f->name,f->d?reinterpret_cast<const char*>(f->d):"",long(f->n)));drop(f);return ok?0:EOF;}
 size_t fread(void* to,size_t size,size_t n,FILE* f){if(!size||!n)return 0;const size_t left=(f->n-f->at)/size;if(left<n){n=left;f->end=true;}memcpy(to,f->d+f->at,n*size);f->at+=n*size;return n;}
-size_t fwrite(const void* from,size_t size,size_t n,FILE* f){const size_t k=size*n;if(!k)return 0;if(f->append)f->at=f->n;if(!f->write||!grow(f,f->at+k)){f->bad=true;return 0;}memcpy(f->d+f->at,from,k);f->at+=k;if(f->at>f->n)f->n=f->at;return n;}
+size_t fwrite(const void* from,size_t size,size_t n,FILE* f){const size_t k=size*n;if(!k)return 0;
+ if(is_screen(f)){char t[256];const char* s=static_cast<const char*>(from);for(size_t i=0;i<k;){const size_t m=k-i<255?k-i:255;memcpy(t,s+i,m);t[m]=0;show(t);i+=m;}return n;}
+ if(f->append)f->at=f->n;if(!f->write||!grow(f,f->at+k)){f->bad=true;return 0;}memcpy(f->d+f->at,from,k);f->at+=k;if(f->at>f->n)f->n=f->at;return n;}
 int fgetc(FILE* f){if(f->at>=f->n){f->end=true;return EOF;}return f->d[f->at++];}
 char* fgets(char* s,int cap,FILE* f){int n=0;while(n+1<cap){const int c=fgetc(f);if(c==EOF)break;s[n++]=char(c);if(c=='\n')break;}if(!n)return nullptr;s[n]=0;return s;}
 int fputc(int c,FILE* f){const unsigned char b=static_cast<unsigned char>(c);return fwrite(&b,1,1,f)?b:EOF;}
 int fputs(const char* s,FILE* f){const size_t n=strlen(s);return n&&!fwrite(s,1,n,f)?EOF:0;}
 int fprintf(FILE* f,const char* fm,...){va_list a,b;va_start(a,fm);va_copy(b,a);const int n=vsnprintf(nullptr,0,fm,a);va_end(a);char* t=static_cast<char*>(malloc(size_t(n)+1));int r=EOF;if(t){vsnprintf(t,size_t(n)+1,fm,b);if(!n||fwrite(t,1,size_t(n),f))r=n;free(t);}va_end(b);return r;}
+int fflush(FILE*){return 0;}
 int feof(FILE* f){return f->end;}
 long ftell(FILE* f){return long(f->at);}
 int fseek(FILE* f,long by,int from){const long to=by+(from==SEEK_SET?0:from==SEEK_CUR?long(f->at):long(f->n));if(to<0||to>long(f->n))return -1;f->at=size_t(to);f->end=false;return 0;}

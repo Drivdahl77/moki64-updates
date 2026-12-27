@@ -83,6 +83,9 @@ def build(mode=0,publish=True,console=False,task_demo=False,legacy_terminal=Fals
   run(['ld','-nostdlib','-static','-z','max-page-size=0x1000','-T','apps/user/user_console.ld',str(ua/'console.o'),'-o',str(ua/'console.elf')])
   run(['g++','-std=c++20','-m64','-ffreestanding','-fPIE','-fno-exceptions','-fno-rtti','-fno-threadsafe-statics','-fno-stack-protector','-fno-asynchronous-unwind-tables','-mno-red-zone','-mno-sse','-mno-mmx','-O2','-Wall','-Wextra','-Werror','-Wno-unused-function','-Wno-misleading-indentation','-Wno-unused-variable','-Iinclude','-DMAIL_ADDR=0x78010000000ul','-c','apps/user/saver_app.cpp','-o',str(ua/'saver.o')])
   run(['ld','-nostdlib','-static','-z','max-page-size=0x1000','-T','apps/user/user_saver.ld',str(ua/'saver.o'),'-o',str(ua/'saver.elf')])
+  # 0.95.0: Moki Code with the C compiler in it, and the two programs that are in My Programs from the start
+  run(['toolkit/code/build.sh'])
+  for name,src in(('HELLO','hello.c'),('SETLIST','setlist.c')):run(['toolkit/build-app.sh',name,'toolkit/examples/'+src])
   run(['gcc','-m64','-c','arch/x86_64/userapps.S','-o',str(stage/'userapps.o')])
   run(['gcc','-m64','-ffreestanding','-fno-pie','-c','arch/x86_64/user.S','-o',str(stage/'user.o')])
   run(['gcc','-m64','-ffreestanding','-fno-pie','-c','arch/x86_64/cores.S','-o',str(stage/'cores.o')])
