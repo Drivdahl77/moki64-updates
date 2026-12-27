@@ -118,6 +118,7 @@ from the 0.66.90 source and rebuilds what is missing, then goes further.
 - [x] 2026-12-26: 0.93.0 put on `main` after Joe said yes (commit cf5c0b9). If it fails: put the 0.92.0 latest.txt (commit 62304f4) back.
 - [x] 2026-12-26: 0.94.0 put on `main` after Joe said yes (commit bc7555f). If it fails: put the 0.93.0 latest.txt (commit cf5c0b9) back.
 - [x] 2026-12-26: 0.95.0 put on `main` after Joe said yes (commit f51660f; six pieces now, the updater takes eight and 24 MB). If it fails: put the 0.94.0 latest.txt (commit bc7555f) back.
+- [x] 2026-12-27: 0.99.0 put on `main` after Joe said yes (commit f1f24ee). If it fails: put the 0.98.0 latest.txt (commit ed5e623) back.
 - [x] 0.99.0: the Dell Browser. kernel/remote.inc (window, SSH of its own), include/rfb.hpp (RFB client: Tight, JPEG, inflate), tools/dell/moki_web.py (built into the kernel, sent over SSH, runs on the Dell: Xvfb, a small window manager, the browser, x11vnc). Wanted by Joe because MOKI felt cut off without a real browser and mail. Next: a mail program; then sound, downloads to MOKI.
       Test: tests/rfb.cpp (live through tests/rfb_test.py, or "damage" with a recorded session). Tried in Bochs against an OpenSSH server, x11vnc from its GitHub source and Chrome 159. NOT tried: the real Dell, Firefox, the mouse wheel in MOKI, the laptop.
 - [x] 2026-12-26: 0.98.0 put on `main` after Joe said yes (commit ed5e623). If it fails: put the 0.97.1 latest.txt (commit 14b6dca) back.
