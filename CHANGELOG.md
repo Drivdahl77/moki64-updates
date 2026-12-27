@@ -1,3 +1,7 @@
+## 0.97.1 - Found Again
+
+- The dedication to Ruth (double-click the logo on the desktop) has new words from Joe.
+
 ## 0.97.0 - Picture Book
 
 - Files can show a folder as icons, with the name under each picture. The two small buttons at the top right of the list switch between list and icons; so does a right-click on an empty place.

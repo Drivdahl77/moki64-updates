@@ -402,7 +402,7 @@ void logo_desktop_press(){
  if(!hit(left,top,lw,lh)||hit(t.x,t.y,t.w,t.h)||hit(b.x,b.y,b.w,b.h)){logo_click.count=0;return;}
  if(tu_click_count(logo_click,3)>=2){
   logo_click.count=0;
-  show_dialog("Dedication","Dedicated to my friend Ruth who designed this logo but is no longer with us.");
+  show_dialog("Dedication","Dedicated to my friend Ruth, who designed the MOKI64 logo. I thought I'd lost her, but somehow we found each other again.");
  }
 }
 void paint_menu_button(int y,bool hot){

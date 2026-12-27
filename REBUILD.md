@@ -118,6 +118,7 @@ from the 0.66.90 source and rebuilds what is missing, then goes further.
 - [x] 2026-12-26: 0.93.0 put on `main` after Joe said yes (commit cf5c0b9). If it fails: put the 0.92.0 latest.txt (commit 62304f4) back.
 - [x] 2026-12-26: 0.94.0 put on `main` after Joe said yes (commit bc7555f). If it fails: put the 0.93.0 latest.txt (commit cf5c0b9) back.
 - [x] 2026-12-26: 0.95.0 put on `main` after Joe said yes (commit f51660f; six pieces now, the updater takes eight and 24 MB). If it fails: put the 0.94.0 latest.txt (commit bc7555f) back.
+- [x] 0.97.1: new words in the dedication box (logo_desktop_press in kernel/desktop.inc).
 - [x] 2026-12-26: 0.97.0 put on `main` after Joe said yes (commit aa0c246). If it fails: put the 0.96.0 latest.txt (commit 7553135) back.
 - [x] 0.97.0: the icon view of Files. kernel/fileicons.inc (pictures, names, VIEWS.TXT in the person's folder), calls 115 fm_view and 116 fm_icon, apps/user/files_app.cpp (per_line, line_h, item_at), pictures from tools/make_file_icons.py. fmp_load takes the built-in Files when the copy in C:\\APPS has no "FILES VIEW 1" in it (a copy from before). Test: tests/files_app_host.cpp.
 - [x] 2026-12-26: 0.96.0 put on `main` after Joe said yes (commit 7553135). 0.95.0 runs on Joe's laptop, Moki Code too. If it fails: put the 0.95.0 latest.txt (commit f51660f) back.
