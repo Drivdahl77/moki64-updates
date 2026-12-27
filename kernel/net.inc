@@ -442,6 +442,7 @@ void cmd_wifi(int mode){          // 0 = look, 1 = WIFI ON, 2 = WIFI FW, 3 = WIF
  say("(SEND A PHOTO. THE CHIP ONLY LISTENED; NOTHING WAS TRANSMITTED.)\n");
 }
 // Called from the keyboard loop and the desktop loop.
+bool desktop_idle();void desktop_show();                                       // after desktop.inc: nobody has touched anything for 20 seconds; paint now, something slow follows
 void usb_tick();void touchpad_tick();void drives_tick();namespace optical{void tick();bool command(int,char**);}
 // LAG (0.81.0): the longest that each part of one round has kept the rest of MOKI waiting.
 struct Lag{uint64_t start=0,last=0,worst_at=0;uint64_t whole=0,net=0,usb=0,pad=0;unsigned slow=0;};Lag lagstat;

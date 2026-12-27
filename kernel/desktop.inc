@@ -447,6 +447,7 @@ void paint_panel(){press_window=-1;int y=height-panel;box(0,y,width,panel,0x2935
  gauge_paint_bar(y,hover==10);
  label(cx,y+12,clock);
  if(i2cx::pad_off){box(cx-6,y-26,width-cx+6,24,0xb26a00);label(cx,y-24,"PAD OFF",0xffffff,7);}   // 0.66.78: the touchpad is off (Alt+T)
+ if(usbx::wifi_state){const int yy=y-26-(i2cx::pad_off?26:0);box(cx-6,yy,width-cx+6,24,usbx::wifi_state==2?0x3d718a:0xb04a3a);label(cx,yy+2,usbx::wifi_state==2?"JOINING WI-FI...":"NO WI-FI",0xffffff,16);}      // 0.99.1
  if(hover>=1&&hover<=3){int xx=94+(hover-1)*44;box(xx,y-28,96,26,0x354452);label(xx+6,y-25,menu_names[hover-1]);}
 }
 // The same hit test controls both the hover cue and the start of a resize.
@@ -787,6 +788,7 @@ void desktop_once(){
  drive_tick();
  web_tick();
  rw_tick();       // 0.99.0: the browser on the Dell
+ net_keep_tick(); // 0.99.1: the Wi-Fi sign above the clock, and Z: comes back by itself
  print_tick();
  lan_tick();
  ruth_tick();

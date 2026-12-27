@@ -24,6 +24,9 @@ smb::Client cl;
 bool have_login=false;   // a login was typed or loaded, so SMB SAVE can keep it
 bool z_active=false;   // Z: is the current drive
 bool up=false;char host[96],share[96],user[96],cwd[256];
+// 0.99.1: Z: comes back by itself (smb_keep_tick). The login that worked, as the fingerprint SMB SAVE would keep, stays here until SMB DISCONNECT.
+struct Keep{bool want=false,answered=false,no=false;unsigned bad=0;tcp_pcb* pcb=nullptr;uint32_t next=0,since=0;char host[96],share[96],user[96];uint8_t hash[16];};
+Keep keep;
 void drop(){
  if(link.pcb){tcp_arg(link.pcb,nullptr);tcp_recv(link.pcb,nullptr);tcp_sent(link.pcb,nullptr);tcp_err(link.pcb,nullptr);if(tcp_close(link.pcb)!=ERR_OK)tcp_abort(link.pcb);link.pcb=nullptr;}
  link.connected=link.failed=link.closed=false;link.head=link.count=0;up=false;
@@ -130,6 +133,7 @@ void connect(const char* h,const char* s,const char* u,const uint8_t* nth=nullpt
  copy(host,h,sizeof host);copy(share,s,sizeof share);copy(user,name,sizeof user);cwd[0]=0;up=true;
  say("CONNECTED: \\\\");say(host);say("\\");say(share);say(" AS ");say(user);say(". IT IS DRIVE Z:. TYPE DIR Z: OR Z: .\n");
  have_login=true;
+ keep.want=true;keep.bad=0;copy(keep.host,host,sizeof keep.host);copy(keep.share,share,sizeof keep.share);copy(keep.user,user,sizeof keep.user);for(unsigned i=0;i<16;++i)keep.hash[i]=cl.nt_hash_used[i];
 }
 struct Row{char name[200];uint64_t size;bool dir;};
 Row rows[300];
@@ -262,7 +266,8 @@ void del(const char* remote,bool folder){
 }
 void md(const char* remote){if(!need_up())return;char p[256];join(remote,p,sizeof p);if(!cl.make_folder(p)){why("COULD NOT MAKE THE FOLDER");return;}say("OK.\n");}
 void disconnect(){
- if(!up){say("NOT CONNECTED.\n");return;}
+ const bool waiting=keep.want&&!up;keep.want=false;for(auto& b:keep.hash)b=0;
+ if(!up){say(waiting?"NOT CONNECTED, AND MOKI NO LONGER TRIES.\n":"NOT CONNECTED.\n");return;}
  cl.tree_disconnect();cl.logoff();drop();z_active=false;say("DISCONNECTED. Z: IS GONE.\n");
 }
 void help(){
@@ -496,18 +501,50 @@ void cmd_smb(int argc,char** a){cmd_smb_run(argc,a);smb_sync_prompt();}
 // ---- 0.61.0: Z: connects by itself at startup ----
 // After login, if a Dell login was saved (SMB SAVE) the Dell is connected as Z:. The current drive stays C:.
 // It waits a few seconds for the network, and only a few seconds for the Dell, so a missing Dell never holds the start up.
+void smb_keep_saved(){                                                      // it did not work at startup: the saved login is tried again later
+ using namespace smbk;uint8_t blob[smbkey::SIZE+8],key[20];const unsigned n=store_load(blob,sizeof blob);if(!n)return;machine_key(key);
+ if(smbkey::open(key,blob,n,keep.host,keep.share,keep.user,keep.hash)==0){keep.want=true;keep.bad=0;keep.next=sys_now()+5000;}
+ for(auto& b:key)b=0;}
 void smb_autostart(){
  using namespace smbk;
  if(!saved_exists())return;
  if(!net::has_address()){
   say("WAITING A FEW SECONDS FOR THE NETWORK, TO CONNECT Z: (ANY KEY SKIPS)...\n");
-  if(net::wait([]{return net::has_address();},6000,net_cancel_key)!=net::W_DONE){say("Z: IS NOT CONNECTED (NO NETWORK YET). TYPE SMB MOUNT WHEN IT IS UP.\n");return;}
+  if(net::wait([]{return net::has_address();},6000,net_cancel_key)!=net::W_DONE){say("Z: IS NOT CONNECTED (NO NETWORK YET). TYPE SMB MOUNT WHEN IT IS UP.\n");smb_keep_saved();return;}
  }
- connect_wait_ms=3000;mount_saved();connect_wait_ms=8000;
+ connect_wait_ms=3000;mount_saved();connect_wait_ms=8000;if(!up)smb_keep_saved();
  z_active=false;smb_sync_prompt();
  if(up)say("Z: IS THE DELL. THE CURRENT DRIVE IS STILL C:.\n");
 }
 
+// ---- 0.99.1: Z: comes back by itself ----
+// Called from the desktop loop. When the Dell was connected and is not any more (the Wi-Fi dropped, the Dell was restarted), port 445 is tried
+// every few seconds without waiting for it; as soon as somebody answers, the login takes only a moment. True: Z: was connected again just now.
+void smb_keep_stop(){using namespace smbk;if(keep.pcb){tcp_arg(keep.pcb,nullptr);tcp_err(keep.pcb,nullptr);tcp_abort(keep.pcb);keep.pcb=nullptr;}keep.answered=keep.no=false;}
+bool smb_keep_tick(){
+ using namespace smbk;
+ if(!keep.want){if(keep.pcb)smb_keep_stop();return false;}
+ if(up){if(!link.failed&&!link.closed&&link.pcb)return false;log("Z: the link is gone; it will be connected again\n");drop();keep.next=sys_now()+1000;}
+ if(!net::link_up()||!net::has_address()){if(keep.pcb)smb_keep_stop();return false;}
+ if(!keep.pcb&&!keep.answered&&!keep.no){
+  if(int32_t(sys_now()-keep.next)<0)return false;
+  ip_addr_t to;if(!net::parse_ip(keep.host,to))keep.answered=true;                         // a name instead of an address: the login looks it up
+  if(!keep.answered){
+   keep.pcb=tcp_new_ip_type(IPADDR_TYPE_V4);if(!keep.pcb){keep.next=sys_now()+5000;return false;}
+   tcp_arg(keep.pcb,nullptr);tcp_err(keep.pcb,[](void*,err_t){smbk::keep.pcb=nullptr;smbk::keep.no=true;});keep.since=sys_now();
+   if(tcp_connect(keep.pcb,&to,445,[](void*,tcp_pcb*,err_t e)->err_t{(e==ERR_OK?smbk::keep.answered:smbk::keep.no)=true;return ERR_OK;})!=ERR_OK)keep.no=true;
+   return false;}}
+ if(keep.pcb&&!keep.answered&&!keep.no&&sys_now()-keep.since>4000)keep.no=true;
+ if(keep.no){smb_keep_stop();keep.next=sys_now()+6000;return false;}
+ if(!keep.answered)return false;
+ smb_keep_stop();
+ char folder[256];copy(folder,cwd,sizeof folder);const bool active=z_active;uint8_t hash[16];for(unsigned i=0;i<16;++i)hash[i]=keep.hash[i];
+ char h[96],s[96],u[96];copy(h,keep.host,sizeof h);copy(s,keep.share,sizeof s);copy(u,keep.user,sizeof u);
+ connect_wait_ms=1500;connect(h,s,u,hash);connect_wait_ms=8000;
+ for(auto& b:hash)b=0;
+ if(!up){keep.next=sys_now()+15000;if(cl.status==smb::ST_LOGON_FAILURE&&++keep.bad>=2){keep.want=false;log("Z: the Dell no longer takes this login; not trying again\n");}return false;}
+ copy(cwd,folder,sizeof cwd);z_active=active;smb_sync_prompt();log("Z: is connected again\n");return true;
+}
 // ---- 0.51.0: Z: is the Dell. The ordinary commands work on it: DIR, TYPE, CD, COPY, DELETE, MD, RD. ----
 bool zdrive_run(int argc,char** a){
  using namespace smbk;

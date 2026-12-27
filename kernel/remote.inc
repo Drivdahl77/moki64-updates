@@ -2,17 +2,20 @@
 // kernel/desktop.inc, after wbp.inc. How it goes:
 //   SSH to the Dell (include/ssh2.hpp, a client of its own beside the Console's) -> there python3 gets tools/dell/moki_web.py from us and runs it ->
 //   that keeps a hidden screen and a browser going and shares the screen (RFB) through the same encrypted link -> include/rfb.hpp draws it.
-// The window's size is the browser's size. Nothing is open to the network on either side, and the password is not kept.
+// The window's size is the browser's size. Nothing is open to the network on either side.
+// 0.99.1: when the link breaks, the window connects again by itself. For that the password stays in memory (rw.pass, never on the disk) until the
+// window is closed, the browser over there is closed, or something says no.
 // The computer and the name typed last are in the person's own DELLWEB.TXT.
 #include "../include/rfb.hpp"
 extern "C" const uint8_t dell_web_start[],dell_web_end[];
-enum class RwState:uint8_t{Form,Lookup,Connect,Trust,Login,Start,On};
+enum class RwState:uint8_t{Form,Lookup,Connect,Trust,Login,Start,On,Again};      // Again: the link broke, and it waits a little before the next try
 rfb::Room rw_room;rfb::Client rw_c;rfb::Link rw_l;ssh2::Client rw_ssh;
 struct RemoteWin{
  RwState state=RwState::Form;tcp_pcb* pcb=nullptr;bool connected=false,lost=false;pbuf* in=nullptr;uint32_t in_at=0;ip_addr_t to;
  tuey::Field f[3];int at=2;char note[220]={};bool bad=false,loaded=false;                    // f: the computer, the name, the password (as stars on the screen)
  char print[65]={},shown[48]={};uint32_t since=0,script=0;
  int w=0,h=0,said_w=0,said_h=0;uint32_t size_at=0;
+ char pass[128]={};bool back=false;unsigned tries=0;uint32_t again_at=0,heard=0,pinged=0,heard_seq=0;int pic_w=0,pic_h=0;      // back: this is not the first time; pic: the last picture is still there
  bool held=false,moved=false;int mx=-1,my=-1;uint32_t clip_known=0;bool pieces=false;
 };
 RemoteWin rw{};
@@ -28,10 +31,19 @@ err_t rw_on_connected(void*,tcp_pcb*,err_t e){if(e==ERR_OK)rw.connected=true;els
 void rw_on_error(void*,err_t){rw.pcb=nullptr;rw.lost=true;}
 err_t rw_on_recv(void*,tcp_pcb*,pbuf* p,err_t){if(!p){rw.lost=true;return ERR_OK;}if(rw.in)pbuf_cat(rw.in,p);else{rw.in=p;rw.in_at=0;}return ERR_OK;}
 void rw_send(){while(rw.pcb&&rw_ssh.out_n){size_t n=tcp_sndbuf(rw.pcb);if(n>rw_ssh.out_n)n=rw_ssh.out_n;if(n>0xffff)n=0xffff;if(!n||tcp_write(rw.pcb,rw_ssh.out,uint16_t(n),TCP_WRITE_FLAG_COPY)!=ERR_OK)break;rw_ssh.sent(n);}if(rw.pcb)tcp_output(rw.pcb);}
+void rw_cut(){
+ if(rw_ssh.step_!=ssh2::Client::Idle&&rw_ssh.step_!=ssh2::Client::Ended){rw_ssh.hang_up();rw_send();}
+ rw_ssh.forget();rw_drop();rw.held=false;}
 // Back to the form with a sentence.
 void rw_end(const char* why,bool bad=true){
- if(rw_ssh.step_!=ssh2::Client::Idle&&rw_ssh.step_!=ssh2::Client::Ended){rw_ssh.hang_up();rw_send();}
- rw_ssh.forget();ssh2::wipe(&rw.f[2],sizeof rw.f[2]);rw_drop();rw.state=RwState::Form;rw.held=false;rw.at=2;rw_note(why,bad);log("DELL BROWSER: ");log(why);log("\n");
+ rw_cut();ssh2::wipe(&rw.f[2],sizeof rw.f[2]);ssh2::wipe(rw.pass,sizeof rw.pass);rw.back=false;rw.pic_w=rw.pic_h=0;rw.state=RwState::Form;rw.at=2;rw_note(why,bad);log("DELL BROWSER: ");log(why);log("\n");
+}
+// The link broke. When it had worked before, it is tried again until it works or the person has had enough.
+void rw_broke(const char* why){
+ if(rw.state==RwState::On){rw.back=true;rw.tries=0;rw.pic_w=int(rw_c.w);rw.pic_h=int(rw_c.h);}
+ if(!rw.back){rw_end(why);return;}
+ log("DELL BROWSER: the link broke: ");log(why);log("\n");
+ rw_cut();++rw.tries;rw.state=RwState::Again;rw.again_at=sys_now()+(rw.tries<4?1500u:5000u);rw_note("The connection to the Dell dropped. Getting it back...",false);
 }
 const char* rw_why(){
  switch(rw_ssh.error){
@@ -43,6 +55,12 @@ const char* rw_why(){
   case ssh2::E_CHANNEL:case ssh2::E_REQUEST:return "That computer refused to open a session.";
   default:return "The connection to the Dell ended. The browser there keeps running; connect again to go on.";
  }}
+void rw_find(){
+ rw_drop();rw.since=sys_now();
+ if(net::parse_ip(rw.f[0].text,rw.to))rw.state=RwState::Connect;
+ else if(net::lookup_start(rw.f[0].text))rw.state=RwState::Lookup;
+ else rw_broke("MOKI could not look up that name. Use the address, like 192.168.1.217.");
+}
 void rw_connect(){
  if(!rw.f[0].len||!rw.f[1].len){rw_note("Fill in the computer and your name there.",true);rw.at=rw.f[0].len?1:0;return;}
  if(!rw.f[2].len){rw_note("Type your password on the Dell.",true);rw.at=2;return;}
@@ -51,15 +69,13 @@ void rw_connect(){
  for(uint32_t i=0;i<rw.f[1].len;++i)if(rw.f[1].text[i]<=' '){rw_note("The name has no spaces in it.",true);rw.at=1;return;}
  char t[540],file[64];copystr(t,rw.f[0].text,sizeof t);append(t,sizeof t,"\n");append(t,sizeof t,rw.f[1].text);append(t,sizeof t,"\n");
  accounts::personal_file(session.in?&session:nullptr,"DELLWEB.TXT",file,sizeof file);if(filesystem.mounted&&!filesystem.failed)filesystem.store_text(file,t,uint32_t(jfs::length(t)));
- rw_drop();rw_note("Looking for the Dell...",false);rw.since=sys_now();
- if(net::parse_ip(rw.f[0].text,rw.to)){rw.state=RwState::Connect;}
- else if(net::lookup_start(rw.f[0].text))rw.state=RwState::Lookup;
- else{rw_end("MOKI could not look up that name. Use the address, like 192.168.1.217.");return;}
+ copystr(rw.pass,rw.f[2].text,sizeof rw.pass);ssh2::wipe(&rw.f[2],sizeof rw.f[2]);rw.back=false;rw.pic_w=rw.pic_h=0;
+ rw_note("Looking for the Dell...",false);rw_find();
 }
 void rw_dial(){
- rw.pcb=tcp_new_ip_type(IPADDR_TYPE_V4);if(!rw.pcb){rw_end("MOKI is out of network memory.");return;}
+ rw.pcb=tcp_new_ip_type(IPADDR_TYPE_V4);if(!rw.pcb){rw_broke("MOKI is out of network memory.");return;}
  tcp_arg(rw.pcb,nullptr);tcp_recv(rw.pcb,rw_on_recv);tcp_err(rw.pcb,rw_on_error);tcp_nagle_disable(rw.pcb);
- if(tcp_connect(rw.pcb,&rw.to,22,rw_on_connected)!=ERR_OK)rw_end("MOKI could not start the connection.");
+ if(tcp_connect(rw.pcb,&rw.to,22,rw_on_connected)!=ERR_OK)rw_broke("MOKI could not start the connection.");
 }
 void rw_keyprint(){                                                                             // the Dell's key, in the two ways it is written
  const uint8_t* h=rw_ssh.host_hash;for(unsigned i=0;i<32;++i){rw.print[2*i]="0123456789abcdef"[h[i]>>4];rw.print[2*i+1]="0123456789abcdef"[h[i]&15];}rw.print[64]=0;
@@ -71,14 +87,18 @@ void rw_trust(bool yes){
 void rw_tick(){
  if(!rw.pcb&&rw.state==RwState::Form)return;
  const Window& w=windows[remote_window];
+ if(rw.state==RwState::Again){
+  if(!net::link_up()||!net::has_address()){if(!jfs::same(rw.note,"MOKI is off the network. Waiting for it to come back..."))rw_note("MOKI is off the network. Waiting for it to come back...",false);rw.again_at=sys_now()+500;return;}
+  if(int32_t(sys_now()-rw.again_at)<0)return;
+  rw_note(rw.tries<4?"The connection to the Dell dropped. Getting it back...":"The Dell does not answer. Still trying...",false);rw_find();return;}
  if(rw.state==RwState::Lookup){
-  const auto& l=net::lookup_state;if(l.done){if(!l.found){rw_end("Nothing on the network has that name. Use the address, like 192.168.1.217.");return;}rw.to=l.addr;rw.state=RwState::Connect;}
-  else{if(sys_now()-rw.since>8000){net::lookup_abandon();rw_end("Nothing on the network has that name. Use the address, like 192.168.1.217.");}return;}}
+  const auto& l=net::lookup_state;if(l.done){if(!l.found){rw_broke("Nothing on the network has that name. Use the address, like 192.168.1.217.");return;}rw.to=l.addr;rw.state=RwState::Connect;}
+  else{if(sys_now()-rw.since>8000){net::lookup_abandon();rw_broke("Nothing on the network has that name. Use the address, like 192.168.1.217.");}return;}}
  if(rw.state==RwState::Connect){
   if(!rw.pcb&&!rw.lost){rw_dial();if(rw.state!=RwState::Connect)return;}
-  if(rw.lost||sys_now()-rw.since>12000){rw_end("The Dell did not answer. Is it on, and is SSH running there?");return;}
+  if(rw.lost||sys_now()-rw.since>(rw.back?5000u:12000u)){rw_broke("The Dell did not answer. Is it on, and is SSH running there?");return;}
   if(!rw.connected)return;
-  tls::Seed seed;tls::fill(seed);rw_ssh.start(&seed,sizeof seed);ssh2::wipe(&seed,sizeof seed);rw_l.start(&rw_c,&rw_room);rw.script=0;rw.pieces=false;rw.since=sys_now();rw.state=RwState::Login;rw_note("Connecting...",false);}
+  tls::Seed seed;tls::fill(seed);rw_ssh.start(&seed,sizeof seed);ssh2::wipe(&seed,sizeof seed);rw_l.start(&rw_c,&rw_room);rw.script=0;rw.pieces=false;rw.since=sys_now();rw.state=RwState::Login;rw.heard=rw.pinged=sys_now();rw.heard_seq=0;if(!rw.back)rw_note("Connecting...",false);}
  // what arrived
  bool fine=true;const uint64_t begun=perf::ticks();
  const auto screen=[&](const uint8_t* p,size_t n){if(!fine)return;rw.pieces=true;if(!rw_l.take(p,uint32_t(n)))fine=false;};
@@ -91,11 +111,18 @@ void rw_tick(){
   if(!rw.in&&rw_ssh.rx_seq==seq)break;
   if(perf::ticks()-begun>60000000ull)break;                                                     // some 20 ms: the rest next time round, so the pointer keeps moving
   rw_send();}
- if(!fine){char t[200];if(rw_l.over)copystr(t,rw_l.text,sizeof t);else copystr(t,rw_c.error?rw_c.error:"What came from the Dell was damaged.",sizeof t);rw_end(t);return;}
+ if(!fine){char t[200];if(rw_l.over)copystr(t,rw_l.text,sizeof t);else copystr(t,rw_c.error?rw_c.error:"What came from the Dell was damaged.",sizeof t);
+  if(rw_l.over)rw_end(t,rw.state!=RwState::On);else rw_broke(t);return;}
  if(rw_ssh.step_==ssh2::Client::Ended){
-  if(rw_ssh.error)rw_end(rw_why());else if(!rw.pieces)rw_end("The Dell needs python3 for this. In the Console: SSH to it, then sudo apt install python3");
-  else rw_end(rw.state==RwState::On?"The browser on the Dell was closed.":"The Dell stopped before the browser was there.",false);return;}
- if(rw.lost&&!rw.in){rw_end(rw_why());return;}
+  if(rw_ssh.error==ssh2::E_LOGIN||rw_ssh.error==ssh2::E_SIGNATURE||rw_ssh.error==ssh2::E_KEY)rw_end(rw_why());
+  else if(rw_ssh.error)rw_broke(rw_why());else if(!rw.pieces)rw_end("The Dell needs python3 for this. In the Console: SSH to it, then sudo apt install python3");
+  else rw_broke("The Dell stopped before the browser was there.");return;}
+ if(rw.lost&&!rw.in){rw_broke(rw_why());return;}
+ if(rw_ssh.rx_seq!=rw.heard_seq){rw.heard_seq=rw_ssh.rx_seq;rw.heard=sys_now();}
+ if(rw.state==RwState::On&&rw_ssh.step_==ssh2::Client::Running){                                // a quiet line: ask whether anybody is there
+  const uint32_t quiet=sys_now()-rw.heard;
+  if(quiet>4000&&sys_now()-rw.pinged>2500){rw.pinged=sys_now();rw_ssh.ping();}
+  if(quiet>14000){rw_broke("The Dell stopped answering.");return;}}
  switch(rw_ssh.step_){
   case ssh2::Client::Trust:
    if(rw.state==RwState::Login){rw_keyprint();const int r=sshk::known_look(rw.f[0].text,rw.print);
@@ -103,11 +130,11 @@ void rw_tick(){
     else if(r<0){rw_end("STOP: this is not the key that computer had before. Was it reinstalled? See C:\\SSH\\KNOWN.TXT.");return;}
     else{rw.state=RwState::Trust;dirty=true;}}
    break;
-  case ssh2::Client::Login:rw_note("Logging in...",false);rw_ssh.login(rw.f[1].text,rw.f[2].text);ssh2::wipe(&rw.f[2],sizeof rw.f[2]);rw.since=sys_now();break;
+  case ssh2::Client::Login:if(!rw.back)rw_note("Logging in...",false);rw_ssh.login(rw.f[1].text,rw.pass);rw.since=sys_now();break;
   case ssh2::Client::Ready:{
    const uint32_t n=uint32_t(dell_web_end-dell_web_start);char c[400];copystr(c,"exec python3 -c 'import os,sys\nb=b\"\"\nwhile len(b)<",sizeof c);char d[16];decimal(n,d);append(c,sizeof c,d);append(c,sizeof c,":b+=os.read(0,");append(c,sizeof c,d);
    append(c,sizeof c,"-len(b))\nsys.argv=[\"moki\",\"");rw.said_w=rw.w=rw_cw(w);rw.said_h=rw.h=rw_ch(w);decimal(unsigned(rw.w),d);append(c,sizeof c,d);append(c,sizeof c,"\",\"");decimal(unsigned(rw.h),d);append(c,sizeof c,d);append(c,sizeof c,"\"]\nexec(compile(b,\"moki_web\",\"exec\"))' 2>/dev/null");
-   rw_ssh.run(c,80,25);rw.state=RwState::Start;rw_note("Starting the browser on the Dell...",false);rw.since=sys_now();break;}
+   rw_ssh.run(c,80,25);rw.state=RwState::Start;if(!rw.back)rw_note("Starting the browser on the Dell...",false);rw.since=sys_now();break;}
   default:break;
  }
  if(rw_ssh.step_==ssh2::Client::Running){
@@ -115,7 +142,8 @@ void rw_tick(){
   while(rw.script<n){const size_t k=rw_ssh.write(dell_web_start+rw.script,n-rw.script);if(!k)break;rw.script+=uint32_t(k);}
   if(rw_l.said){rw_l.said=false;if(rw.state==RwState::Start)rw_note(rw_l.text,false);}
   if(rw_c.state==rfb::Client::Running){
-   if(rw.state==RwState::Start&&rw_c.updates){rw.state=RwState::On;dirty=true;log("DELL BROWSER: on\n");}
+   if(rw.state==RwState::Start&&rw_c.updates){rw.state=RwState::On;rw.back=false;rw.pic_w=rw.pic_h=0;dirty=true;log("DELL BROWSER: on\n");}
+   if(rw.pic_w)rw.pic_w=rw.pic_h=0,dirty=true;                                                  // the new picture is being drawn over the old one
    if(rw_c.changed){rw_c.changed=false;if(!w.hidden)dirty=true;}
    if(rw_c.clip_new){rw_c.clip_new=false;if(rw_c.clip_n){clip_put(-1,rw_c.clip,rw_c.clip_n);rw.clip_known=clip_serial;}}
    if(rw.moved&&rw_c.out_n<2000){rw.moved=false;rw_c.pointer(uint32_t(rw.mx),uint32_t(rw.my),rw.held?1:0);}
@@ -125,8 +153,8 @@ void rw_tick(){
     const int a=rw_cw(w),b=rw_ch(w);if(a!=rw.w||b!=rw.h){rw.w=a;rw.h=b;rw.size_at=sys_now();}
     if((rw.w!=rw.said_w||rw.h!=rw.said_h)&&sys_now()-rw.size_at>250){rw.said_w=rw.w;rw.said_h=rw.h;rw_l.size(uint32_t(rw.w),uint32_t(rw.h));}}
    while(rw_c.out_n){const size_t k=rw_ssh.write(rw_c.out,rw_c.out_n);if(!k)break;rw_c.sent(uint32_t(k));}}
-  if(rw.state==RwState::Start&&sys_now()-rw.since>60000){rw_end("The Dell took too long. Try once more.");return;}
- }else if(rw.state==RwState::Login&&sys_now()-rw.since>20000){rw_end("The Dell stopped answering.");return;}
+  if(rw.state==RwState::Start&&sys_now()-rw.since>60000){rw_broke("The Dell took too long. Try once more.");return;}
+ }else if(rw.state==RwState::Login&&sys_now()-rw.since>20000){rw_broke("The Dell stopped answering.");return;}
  rw_send();
 }
 // ---- the window
@@ -142,9 +170,10 @@ void rw_launch(){
  if(!w.open){w.open=true;log("DELL BROWSER: opened\n");}
  w.hidden=false;fit(w);focus_window(remote_window);dirty=true;
 }
-void rw_close(){if(rw.state!=RwState::Form||rw.pcb)rw_end("",false);windows[remote_window].open=false;focus_visible_window();log("DELL BROWSER: closed\n");dirty=true;}
+void rw_close(){if(rw.state!=RwState::Form||rw.pcb)rw_end("",false);ssh2::wipe(&rw.f[2],sizeof rw.f[2]);ssh2::wipe(rw.pass,sizeof rw.pass);windows[remote_window].open=false;focus_visible_window();log("DELL BROWSER: closed\n");dirty=true;}
 TuRect rw_field(const Window& w,int i){return {w.x+w.w/2-90,w.y+128+i*44,300,30};}
 TuRect rw_button(const Window& w,int i){return {w.x+w.w/2-90+i*160,w.y+266,150,32};}
+TuRect rw_stop(const Window& w){return {w.x+w.w/2-60,w.y+194,120,32};}
 void paint_remote_frame(const Window& w){tu_paint_frame(w,remote_window,"Dell Browser",web_icon_16,-1);}
 void paint_remote(const Window& w){
  const int x=w.x+4,y=w.y+31,cw=rw_cw(w),ch=rw_ch(w);
@@ -156,6 +185,12 @@ void paint_remote(const Window& w){
   return;}
  const TuRect saved=tu_clip;tu_clip={x,y,cw,ch};
  box(x,y,cw,ch,0x22303c);const int mid=w.x+w.w/2;
+ if(rw.back){                                                                                   // the last picture, darker, with what is going on
+  const int a=rw.pic_w<cw?rw.pic_w:cw,b=rw.pic_h<ch?rw.pic_h:ch;
+  for(int j=0;j<b;++j){if(y+j<0||y+j>=height)continue;const uint32_t* s=rw_room.px+uint32_t(j)*uint32_t(rw.pic_w);uint32_t* d=buffer+(y+j)*width;for(int i=0;i<a;++i)if(x+i>=0&&x+i<width)d[x+i]=(s[i]>>1&0x7f7f7f)+0x101418;}
+  if(rw.state!=RwState::Trust){
+   const tuey::Style text=tuey::with_size(tuey::default_style,3);const int bw=460;box(mid-bw/2-2,w.y+138,bw+4,104,0x6f9bb3);box(mid-bw/2,w.y+140,bw,100,0x22303c);
+   tu_text(mid-tu_text_width(text,rw.note)/2,w.y+172,text,rw.note,0xffffff);const TuRect k=rw_stop(w);tu_button(k.x,k.y,k.w,"Stop");tu_clip=saved;return;}}
  const tuey::Style big=tuey::with_size(tuey::Style(tuey::default_style|tuey::st_bold),4),text=tuey::with_size(tuey::default_style,3);
  const auto center=[&](int yy,tuey::Style s,const char* t,uint32_t c){tu_text(mid-tu_text_width(s,t)/2,yy,s,t,c);};
  center(w.y+76,big,"A real browser, running on the Dell",0xf3d283);
@@ -178,7 +213,7 @@ void paint_remote(const Window& w){
   if(rw.note[0]){                                                                               // on two lines when it is long
    if(tu_text_width(text,rw.note)<=cw-30)center(w.y+330,text,rw.note,rw.bad?0xff9c8a:0xb7c7d1);
    else{char a[220];unsigned k=unsigned(jfs::length(rw.note))/2;while(rw.note[k]&&rw.note[k]!=' ')++k;copystr(a,rw.note,k+1);center(w.y+326,text,a,rw.bad?0xff9c8a:0xb7c7d1);if(rw.note[k])center(w.y+350,text,rw.note+k+1,rw.bad?0xff9c8a:0xb7c7d1);}}
-  else center(w.y+330,text,"The password is the one for the Dell itself. MOKI does not keep it.",0xb7c7d1);
+  else center(w.y+330,text,"The password is the one for the Dell itself. MOKI never saves it.",0xb7c7d1);
  }
  tu_clip=saved;
 }
@@ -189,6 +224,7 @@ void remote_press(const Window& w){
  if(rw.state==RwState::On){if(rw_place()){rw_buttons(0);rw_buttons(1);rw.held=true;}return;}
  const auto on=[&](const TuRect& r,int dx){return hit(r.x+dx,r.y,r.w,r.h);};
  if(rw.state==RwState::Trust){if(on(rw_button(w,0),-70))rw_trust(true);else if(on(rw_button(w,1),-70))rw_trust(false);return;}
+ if(rw.back){if(on(rw_stop(w),0))rw_end("Stopped. The browser is still running on the Dell.",false);return;}
  if(rw.state!=RwState::Form)return;
  for(int i=0;i<3;++i)if(on(rw_field(w,i),0)){rw.at=i;rw.f[i].cursor=rw.f[i].len;}
  if(on(rw_button(w,0),0))rw_connect();
@@ -224,4 +260,12 @@ void remote_key(char c){
  rw_c.key(k,true);rw_c.key(k,false);
  if(shift)rw_c.key(0xffe1,false);
  if(ctrl)rw_c.key(0xffe3,false);
+}
+// ---- 0.99.1: what the desktop shows of the network: the sign above the clock, and Z: in Files when it came back
+int net_kept=0;
+void net_keep_tick(){
+ if(usbx::wifi_state!=net_kept){net_kept=usbx::wifi_state;dirty=true;}
+ if(fc.on)return;                                                                               // copying looks after its own link
+ const bool was=smbk::up;
+ if(::smb_keep_tick()||was!=smbk::up){if(windows[0].open)refresh();dirty=true;}
 }

@@ -1,3 +1,10 @@
+## 0.99.1 - Boomerang
+
+- The Dell comes back by itself. When the network drops or the Dell is restarted, drive Z: is connected again, in the folder where it was, and the Dell Browser logs in again and shows the page. For that the password for the Dell Browser stays in memory (never on the disk) until you close its window; SMB DISCONNECT ends it for Z:.
+- Wi-Fi: a drop is noticed in about 20 seconds instead of 40. After three tries MOKI no longer gives up; it tries every 3 minutes, while nobody is using the computer.
+- NO WI-FI and JOINING WI-FI... show above the clock.
+- Z: also connects later when the network or the Dell was not there yet at startup.
+
 ## 0.99.0 - Open Door
 
 - Dell Browser, in the Start menu: Firefox, Chrome or Chromium runs on the Dell, and you see and use it in a window on MOKI. Real web sites, mail pages, forms, menus and pop-ups work. Make the window any size; the browser follows.

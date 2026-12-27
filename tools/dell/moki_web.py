@@ -245,7 +245,10 @@ def relay(sharing, m):
             if tomoki:
                 try: tomoki = tomoki[os.write(1, tomoki[:65536]):]
                 except BlockingIOError: pass
-            if not m.managed and not alive('web.pid'): return
+            if not m.managed and not alive('web.pid'):                              # closed on purpose: say so, or MOKI would connect again
+                os.set_blocking(1, True); rest = tomoki + piece(3, b'The browser on the Dell was closed.')
+                while rest: rest = rest[os.write(1, rest):]
+                return
     finally:
         if a: farewell(a, v)
 if __name__ == '__main__':

@@ -118,7 +118,7 @@ constexpr const char* too_many="There are more than 2048 things in this folder, 
 const char* read_folder(const char* target,unsigned& size,unsigned& id){
  size=0;
  if(is_z_path(target)){   // 0.52.0: the Dell
-  if(!hook_up(target))return is_d_path(target)?"There is no disc in D:.":"Z: is not connected. Type SMB MOUNT Z: HOST SHARE USER in the Console.";
+  if(!hook_up(target))return is_d_path(target)?"There is no disc in D:.":(smbk::keep.want?"Z: is away. MOKI connects it again as soon as the Dell answers.":"Z: is not connected. Type SMB MOUNT Z: HOST SHARE USER in the Console.");
   bool overflow=false;
   if(hooks(target).kind(target)!=2)return "The path is not a directory.";
   const bool ok=b_list(target,[&](const char* name,bool dir,uint32_t bytes){

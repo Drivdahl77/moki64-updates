@@ -570,6 +570,8 @@ void edit_redraw(const char*line,unsigned n,unsigned pos,unsigned old,unsigned f
 // BRIGHT in the Console: remembered like the slider. Without the desktop the settings are read first, so that nothing else in them changes.
 void gui_bright_keep(unsigned p){if(!gui::settings_read)gui::settings_load();gui::settings.bright=uint8_t(p);gui::settings_changed();if(!gui::running)gui::settings_flush();}
 void hda_mic_level(int db){gui::mic_level(db);}
+bool desktop_idle(){return !gui::running||(gui::sv.last&&timer_ticks-gui::sv.last>2000);}
+void desktop_show(){if(gui::running&&!gui::sv_on())gui::paint();}
 #include "login.inc"
 #include "services.inc"
 #pragma GCC diagnostic pop

@@ -211,6 +211,7 @@ struct Client{
   size_t k=n<peer_window?n:peer_window;if(k>peer_packet)k=peer_packet;if(k>1024)k=1024;if(!k||out_max-out_n<k+200)return 0;
   uint8_t m[1100];Writer w(m,sizeof m);w.u8(94);w.u32(peer);w.str(p,k);if(!send(w))return 0;peer_window-=uint32_t(k);return k;
  }
+ bool ping(){if(step_!=Running||changing()||out_max-out_n<200)return false;uint8_t m[64];Writer w(m,sizeof m);w.u8(80);w.str("keepalive@openssh.com");w.u8(1);return send(w);}      // whoever is there answers, yes or no
  bool simple(unsigned type){uint8_t m[5];m[0]=uint8_t(type);be32(m+1,peer);return send(m,5);}
  void hang_up(){                                                                           // end it from this side
   if(step_==Ended||step_==Idle)return;
@@ -235,6 +236,7 @@ struct Client{
   if(type>=50&&type<80){if(step_!=LoggingIn)return fail(E_ORDER);return on_login(type,n);}
   Reader r{packet+1,n-1};
   if(type==80){size_t l;r.str(l);if(r.u8()){const uint8_t no=82;return send(&no,1);}return r.ok||fail(E_DAMAGED);}
+  if(type==81||type==82)return true;                                                        // the answer to ping()
   if(type==90){size_t l;r.str(l);const uint32_t from=r.u32();if(!r.ok)return fail(E_DAMAGED);uint8_t m[40];Writer w(m,sizeof m);w.u8(92);w.u32(from);w.u32(1);w.str("");w.str("");return send(w);}
   if(r.u32()!=0||!r.ok)return fail(E_DAMAGED);                                              // only our own channel, number 0
   if(type==91){if(step_!=Opening)return fail(E_ORDER);peer=r.u32();peer_window=r.u32();peer_packet=r.u32();if(!r.ok||!peer_packet)return fail(E_DAMAGED);step_=Ready;return true;}

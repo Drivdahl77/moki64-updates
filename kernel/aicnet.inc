@@ -127,19 +127,20 @@ void aic_leave(){
  for(unsigned i=0;i<4;++i){const unsigned id=aic_recv(500);if(!id||id==0x1805)break;}
 }
 void aic_start(bool boot);
+int wifi_state=0;                                                              // for the desktop: 0 fine, 1 the saved network is away, 2 joining it now
 // 0.79.0: joins the saved network again when the link is lost (include/wifiwatch.hpp has the rules).
 void aic_watchdog(){
- if(aic_watch_busy||(!aio.ready&&!aic_start_missed))return;
+ if(aic_watch_busy||(!aio.ready&&!aic_start_missed)){wifi_state=0;return;}
+ wifi_state=aic_watch.away(aic_link.up)?1:0;
  if(aic_link.up)aic_start_missed=false;
  const uint64_t per=tsc_per_ms?tsc_per_ms:1000000;
- switch(aic_watch.step(perf::ticks()/per,aic_link.up,aic_rx_count)){
+ switch(aic_watch.step(perf::ticks()/per,aic_link.up,aic_rx_count,::desktop_idle())){
   case wifiwatch::Do::Ask:{const ip4_addr_t gw=*netif_ip4_gw(&net::nif);if(!ip4_addr_isany_val(gw))etharp_request(&net::nif,&gw);break;}
   case wifiwatch::Do::Lost:aic_link.up=false;break;
   case wifiwatch::Do::Join:
-   aic_watch_busy=true;say(aic_start_missed?"THE WI-FI DID NOT START. TRYING AGAIN...\n":"THE WI-FI LINK WAS LOST. JOINING THE SAVED NETWORK AGAIN...\n");
+   aic_watch_busy=true;wifi_state=2;::desktop_show();say(aic_start_missed?"THE WI-FI DID NOT START. TRYING AGAIN...\n":"THE WI-FI LINK WAS LOST. JOINING THE SAVED NETWORK AGAIN...\n");
    if(aio.ready&&aic_watch.tries<3)aic_leave();
-   aic_start(true);if(aic_link.up)aic_start_missed=false;aic_watch.joined(perf::ticks()/per,aic_link.up);aic_watch_busy=false;break;
-  case wifiwatch::Do::GiveUp:say("THE WI-FI DID NOT COME BACK AFTER 3 TRIES. RESTART MOKI 64.\n");break;
+   aic_start(true);if(aic_link.up)aic_start_missed=false;aic_watch.joined(perf::ticks()/per,aic_link.up);aic_watch_busy=false;wifi_state=aic_link.up?0:1;::desktop_show();break;
   default:break;
  }
 }
