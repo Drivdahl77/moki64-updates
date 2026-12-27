@@ -13,7 +13,7 @@ constexpr int start_count=sizeof start_items/sizeof start_items[0];
 constexpr int start_w=300,start_head=46,start_row=33,start_sep=10;   // 33 (0.27.0, was 36): eleven rows fit a 640x480 screen
 // 0.75.0: the rows are as tall as the screen allows, 33 at most; under 30 there is no room for the hint lines
 constexpr int start_rows=[]{int n=0;for(const auto& it:start_items)n+=it.action!=SA_SEPARATOR;return n;}();
-int start_row_now(){const int fit=(height-panel-start_head-start_sep-18)/start_rows;return fit>start_row?start_row:fit<16?16:fit;}
+int start_row_now(){const int fit=(height-panel-start_head-start_sep-18)/start_rows;return fit>start_row?start_row:fit<15?15:fit;}
 bool start_tight(){return start_row_now()<29;}
 int start_item_y(int i){int y=start_head+6;for(int k=0;k<i;++k)y+=start_items[k].action==SA_SEPARATOR?start_sep:start_row_now();return y;}
 TuRect start_rect(){const int h=start_item_y(start_count)+6;return {4,height-panel-h-2,start_w,h};}

@@ -51,7 +51,7 @@ static uint32_t buffer[maxw*maxh],screen_buffer[maxw*maxh];
 limine_framebuffer canvas{},screen_fb{};limine_framebuffer* screen=nullptr;
 int width=1024,height=768;bool dirty=true,menu=false;int menu_item=0;
 struct Window {int x,y,w,h,rx,ry,rw,rh;bool open=false,hidden=false,max=false;};
-constexpr int navigator_window=0, dialog_window=1, console_window=2, tuey_window=3, book_window=4, settings_window=5, web_window=6, lan_window=7, studio_window=8, web2_window=9, window_count=10;
+constexpr int navigator_window=0, dialog_window=1, console_window=2, tuey_window=3, book_window=4, settings_window=5, web_window=6, lan_window=7, studio_window=8, web2_window=9, remote_window=10, window_count=11;
 Window windows[window_count]={{54,54,720,470,0,0,0,0},{180,145,600,190,0,0,0,0},{300,200,650,350,0,0,0,0},{90,40,760,540,0,0,0,0},{60,24,880,640,0,0,0,0},{150,50,740,560,0,0,0,0},{80,30,860,640,0,0,0,0},{120,60,760,540,0,0,0,0},{60,20,1000,660,0,0,0,0},{120,60,860,640,0,0,0,0}};
 int order[window_count]={0,1,2,3,4,5,6,7,8,9};
 int focus=settings_window,drag=-1;
@@ -91,7 +91,7 @@ void fit(Window&){}
 int window_at_pointer(){for(int id:{settings_window,book_window,tuey_window,console_window}){const auto& w=windows[id];if(w.open&&!w.hidden&&hit(w.x,w.y,w.w,w.h))return id;}return -1;}
 std::vector<int> launched;
 void launch(int id){launched.push_back(id);menu=false;}
-void rw_launch(){}
+void rw_launch(){}bool remote_context(){return false;}
 void my_programs(){}bool code_open(const char*){return true;}
 void web_launch(){}
 bool spp_use(){return false;}bool spp_page(){return false;}void spp_open(){}void spp_paint(const Window&){}void spp_click(const Window&){}void spp_key(char){}void spp_wheel(int){}
