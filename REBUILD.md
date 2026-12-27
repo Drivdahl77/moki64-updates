@@ -118,6 +118,7 @@ from the 0.66.90 source and rebuilds what is missing, then goes further.
 - [x] 2026-12-26: 0.93.0 put on `main` after Joe said yes (commit cf5c0b9). If it fails: put the 0.92.0 latest.txt (commit 62304f4) back.
 - [x] 2026-12-26: 0.94.0 put on `main` after Joe said yes (commit bc7555f). If it fails: put the 0.93.0 latest.txt (commit cf5c0b9) back.
 - [x] 2026-12-26: 0.95.0 put on `main` after Joe said yes (commit f51660f; six pieces now, the updater takes eight and 24 MB). If it fails: put the 0.94.0 latest.txt (commit bc7555f) back.
+- [x] 2026-12-26: 0.98.0 put on `main` after Joe said yes (commit ed5e623). If it fails: put the 0.97.1 latest.txt (commit 14b6dca) back.
 - [x] 0.98.0: words in the Browser's address box are searched for. include/websearch.hpp decides (tests/websearch.cpp); wbp_heard in kernel/wbp.inc changes the address inside the finished Browser when it logs "BROWSER: go ". Tested in Bochs against a stand-in page, not against the real frogfind.com. A whole new Browser (NetSurf, plain C) was talked about; Joe wants to think about it.
 - [x] 2026-12-26: 0.97.1 put on `main` after Joe said yes (commit 14b6dca). If it fails: put the 0.97.0 latest.txt (commit aa0c246) back.
 - [x] 0.97.1: new words in the dedication box (logo_desktop_press in kernel/desktop.inc).
