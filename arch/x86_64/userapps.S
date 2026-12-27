@@ -116,4 +116,10 @@ app_hello_end:
 app_setlist_start:
 .incbin "build/apps/SETLIST.APP"
 app_setlist_end:
+# what the Dell runs for the Dell Browser (0.99.0)
+.global dell_web_start
+.global dell_web_end
+dell_web_start:
+.incbin "tools/dell/moki_web.py"
+dell_web_end:
 .section .note.GNU-stack,"",@progbits

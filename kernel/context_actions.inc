@@ -54,6 +54,7 @@ bool console_context(){
  ctx_show();return true;
 }
 // A right-click on the desktop. Returns true if a menu opened.
+bool remote_context();                                                  // remote.inc
 bool open_context_menu(){
  ctx_close();
  if(pointer_y>=height-panel)return false;
@@ -72,6 +73,7 @@ bool open_context_menu(){
 #endif
  if(id==console_window)return console_context();
  if(id==web_window||id==web2_window)return web_context(w);
+ if(id==remote_window)return remote_context();
  if(id==lan_window)return lan_context(w);
  if(id==studio_window){studio_right_click();return true;}  // 0.32.0: Moki Studio draws its own menus
  return false;
