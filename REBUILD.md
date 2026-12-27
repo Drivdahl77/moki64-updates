@@ -142,6 +142,11 @@ from the 0.66.90 source and rebuilds what is missing, then goes further.
       Checked that way: long random runs on clusters of 512 bytes to 1 MB, drives that both programs wrote to in turn, a 5 GB file, 453 power cuts, 1300 damaged drives (no crash, no hang), and in Bochs a 60 GB drive.
       NOT tried: a real exFAT drive on the laptop, one set up by Windows or a camera; drives with 4096-byte sectors are refused; no FORMAT as exFAT.
 - [x] 0.92.1: a disc that is in the drive when MOKI starts opens nothing (optical::settled). Joe saw the Player open at every start with a music CD in. Tested in Bochs with a data disc: in at the start, used, out, in again. A music CD takes the same way but was not tried. In `source` only, NOT on `main` until Joe says yes.
+- [x] 0.100.0: the Player's equalizer (include/player_eq.hpp: read its first lines; EQ in kernel/hda.inc, calls 117 and 118 in kernel/plp.inc, eq_* in apps/user/player_app.cpp, settings in PLAYEREQ.TXT in the person's folder).
+      Listening only, by Joe's choice: his masters (made on Beyerdynamic headphones) stay as they are; it is there to tame his two bassy Beats Pills. plp_load takes the built-in Player when the copy in C:\\APPS has no "PLAYER EQ 1" in it.
+      A program now gets a drag (6) and a release (7) in the Player window. userland::text_from_user: a path is read only up to its end (progfs_path read 512 bytes, past the top of a program's stack: a kernel panic).
+      Tests: tests/player_eq.cpp, tests/player_app_host.cpp. In QEMU with moki-alc257.c what reached the DAC was measured: Beats Pill -3.7 dB at 80 Hz, a slider dragged during a song, flat and off exact.
+      QEMU 9.2 builds without gitlab.com: subprojects keycodemapdb and dtc from github.com/qemu and github.com/dgibson, tests/fp left out. NOT tried: the laptop, real speakers.
 - [ ] Ideas: FAT16 and exFAT drives.
 
 ## Reusing finished programs
@@ -157,3 +162,4 @@ They can be used but not changed; what Joe wants changed later has to be rewritt
 The network card, secure test servers and a faster clock in Bochs: NET=1, IPS=600000000 (tools/bochs/run.sh).
 The mouse in Bochs moves half as far as `move` says. The test image's second account trick: ACCOUNT ADD in one run, then boot that run's data.img.
 Known before this work: the Windows host test (print_room is missing) and tests/usb_bridge_test.py (its disk template is not here) do not run; `test-net.sh` does not compile since 0.66.88; `test-usb.sh` stops at tests/ahci.cpp (fat32 is not declared there, since 0.66.90); `test-book.sh` stops at tests/book_gui.cpp line 681 in 0.66.90 too.
+Since 0.98.0 `test-ruth.sh` stops at the Ruth test (it does not know websearch.hpp); the lines after it do pass when run by themselves (0.100.0).

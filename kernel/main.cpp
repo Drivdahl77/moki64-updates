@@ -48,6 +48,7 @@ extern "C" {
 #include "ruth.hpp"
 #include "../apps/studio/studio.hpp"   // 0.29.0: Moki Studio (engine, AC'97 driver, icon)
 #include "song_master.hpp"
+#include "player_eq.hpp"
 #ifndef JOE_TEST
 #define JOE_TEST 0
 #endif

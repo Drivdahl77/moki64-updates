@@ -443,13 +443,20 @@ struct Player{
  uint64_t total_frames=0,crossings=0;unsigned last=0;
  int filling=-1;unsigned fill_at=0;
  unsigned volume=100,vol_max=0;
- unsigned got_pages=0;uint64_t bdl=0;
+ unsigned got_pages=0,raw_pages=0;uint64_t bdl=0;
 };
 Player P;uint64_t ring[ring_pages];uint8_t stage[65536];bool in_tick=false;
 
 inline int16_t* ring_frame(unsigned half,unsigned f){return reinterpret_cast<int16_t*>(usbx::virt(ring[half*half_pages+f/1024]))+(f%1024)*2;}
-// Fills part of the half chosen in P.filling, at most `budget` frames. False on a read error.
-bool fill_some(unsigned budget){
+// 0.100.0: the equalizer (include/player_eq.hpp). fill_some writes the song into a second ring just as it is; EQ makes from it what the chip reads.
+uint64_t raw_ring[ring_pages];
+struct EqStore{
+ static int16_t* raw(unsigned i){return reinterpret_cast<int16_t*>(usbx::virt(raw_ring[i/1024]))+(i%1024)*2;}
+ static int16_t* out(unsigned i){return reinterpret_cast<int16_t*>(usbx::virt(ring[i/1024]))+(i%1024)*2;}
+};
+peq::Rings<EqStore,ring_pages*1024> EQ;
+// Reads part of the half chosen in P.filling, at most `budget` frames. False on a read error.
+bool read_some(unsigned budget){
  while(P.filling>=0&&budget){
   const unsigned f0=P.fill_at;unsigned want=half_frames-f0;if(want>budget)want=budget;unsigned done=0;
   if(!P.eof){
@@ -463,20 +470,19 @@ bool fill_some(unsigned budget){
    const uint64_t first_frame=(P.consumed-uint64_t(chunk)*P.frame_in)/P.frame_in;     // 0.66.5: the first 20 ms of a track fade in (no click at the start)
    const unsigned fade_in=P.w.rate/50;
    for(unsigned i=0;i<chunk;++i){
-    int16_t* out=ring_frame(unsigned(P.filling),f0+i);
+    int16_t* out=EQ.next_raw();
     const uint8_t* in=stage+i*P.frame_in;int16_t l,rr;
     if(bits==16){l=int16_t(le16(in));rr=ch>1?int16_t(le16(in+2)):l;}
     else if(bits==32){const uint32_t a=le32(in),b2=ch>1?le32(in+4):a;if(P.w.flt){l=wavconv::from_float32(a);rr=wavconv::from_float32(b2);}else{l=wavconv::from_int32(a);rr=wavconv::from_int32(b2);}}
     else if(bits==8){l=int16_t((int(in[0])-128)<<8);rr=ch>1?int16_t((int(in[1])-128)<<8):l;}
     else{l=int16_t(le16(in+1));rr=ch>1?int16_t(le16(in+4)):l;}
     if(first_frame+i<fade_in){const int32_t k=int32_t(first_frame+i),n=int32_t(fade_in);l=int16_t(int32_t(l)*k/n);rr=int16_t(int32_t(rr)*k/n);}
-    out[0]=l;out[1]=rr;
+    out[0]=l;out[1]=rr;++EQ.filled;
    }
    done=chunk;
   }else{
-   int16_t* out=ring_frame(unsigned(P.filling),f0);
    unsigned run=1024-(f0%1024);if(run>want)run=want;
-   for(unsigned i=0;i<run*2;++i)out[i]=0;
+   for(unsigned i=0;i<run;++i){int16_t* out=EQ.next_raw();out[0]=out[1]=0;++EQ.filled;}
    done=run;
   }
   P.fill_at+=done;budget-=done;
@@ -484,6 +490,8 @@ bool fill_some(unsigned budget){
  }
  return true;
 }
+// The same, and through the equalizer into the ring.
+bool fill_some(unsigned budget){const bool ok=read_some(budget);EQ.make(budget+16384);return ok;}
 void pl_volume_apply(){
  if(!P.held||!P.vol_max)return;
  unsigned g=P.vol_max*P.volume/100;if(g>P.vol_max)g=P.vol_max;
@@ -497,9 +505,10 @@ void pl_release(){
  wait32(P.sd,2,0,50);
  setv(P.o.codec,P.o.dac,0x706,0);
  for(unsigned i=0;i<P.got_pages;++i)pages.free(ring[i]);
+ for(unsigned i=0;i<P.raw_pages;++i)pages.free(raw_ring[i]);
  if(P.bdl)pages.free(P.bdl);
  src_close(P.src);
- P.got_pages=0;P.bdl=0;P.held=false;
+ P.got_pages=0;P.raw_pages=0;P.bdl=0;P.held=false;
 }
 // 0.66.5: no click when a song stops or another starts. Stopping the sound in the middle of a wave makes the speaker jump,
 // which is heard as a click. So the sound just ahead of where the card is playing is faded to nothing over 10 ms, and only then
@@ -532,16 +541,17 @@ void pl_fade_out(){
 }
 void pl_stop(){if(!P.broken)pl_fade_out();pl_release();P.state=0;P.filling=-1;P.synth=false;}
 // Opens the sound chip and gets the ring ready (silent). `P.fmt` says what kind of sound.
-bool pl_open(int force){
+bool pl_open(int force,bool song){
  uint16_t st=0;
  if(!open_controller(0,st,true))return false;
  P.hp=force==2||(force==0&&headphones_plugged(st));
  if(!prepare_output(st,P.hp,P.o))return false;
- if(pages.available<ring_pages+8){hsay("NOT ENOUGH FREE MEMORY.");return false;}
- P.held=true;P.got_pages=0;P.bdl=0;
+ if(pages.available<ring_pages*(song?2:1)+8){hsay("NOT ENOUGH FREE MEMORY.");return false;}
+ P.held=true;P.got_pages=0;P.raw_pages=0;P.bdl=0;
+ if(song)for(;P.raw_pages<ring_pages;++P.raw_pages){raw_ring[P.raw_pages]=pages.alloc();if(!raw_ring[P.raw_pages])break;}
  for(;P.got_pages<ring_pages;++P.got_pages){ring[P.got_pages]=pages.alloc();if(!ring[P.got_pages])break;}
  if(P.got_pages==ring_pages)P.bdl=pages.alloc();
- if(P.got_pages<ring_pages||!P.bdl){hsay("OUT OF MEMORY.");pl_release();return false;}
+ if(P.got_pages<ring_pages||!P.bdl||(song&&P.raw_pages<ring_pages)){hsay("OUT OF MEMORY.");pl_release();return false;}
  uint8_t* b=usbx::virt(P.bdl);for(unsigned i=0;i<4096;++i)b[i]=0;
  for(unsigned i=0;i<ring_pages;++i){
   uint8_t* e=b+i*16;
@@ -572,10 +582,10 @@ bool pl_begin(const char* path,int force){
  if(!src_open(path,P.src))return false;
  if(const char* why=wav_parse(P.src,P.w)){hsay(why);src_close(P.src);return false;}
  if(!format_for(P.w.rate,P.fmt)){hsay("THE SOUND CHIP CANNOT PLAY ");hnum(P.w.rate);hsay(" HZ.");src_close(P.src);return false;}
- if(!pl_open(force)){if(!P.held)src_close(P.src);return false;}
+ if(!pl_open(force,true)){if(!P.held)src_close(P.src);return false;}
  P.frame_in=P.w.channels*(P.w.bits/8);P.consumed=0;P.eof=false;
  P.total_frames=P.w.length/P.frame_in;P.crossings=0;P.last=0;P.finished=false;P.broken=false;
- P.filling=0;P.fill_at=0;
+ P.filling=0;P.fill_at=0;EQ.begin(P.w.rate);
  if(!fill_some(half_frames)){hsay("THE FILE COULD NOT BE READ.");pl_release();return false;}
  P.filling=1;P.fill_at=0;                    // the second half is filled in pieces while the first plays
  return pl_run();
@@ -607,7 +617,7 @@ bool engine_start(){
  if(engine_failed&&timer_ticks-engine_failed<1000)return false;             // no sound chip: ask again in ten seconds, not all the time
  quiet=true;msg_len=0;msg[0]=0;
  P.src=Src{};P.w=Wav{};P.w.channels=2;P.w.bits=16;P.w.rate=48000;
- bool ok=format_for(48000,P.fmt)&&pl_open(0);
+ bool ok=format_for(48000,P.fmt)&&pl_open(0,false);
  if(ok){
   P.frame_in=4;P.consumed=0;P.eof=false;P.total_frames=~0ull;P.crossings=0;P.last=0;P.finished=P.broken=false;P.filling=-1;P.fill_at=0;
   engine.pitch=engine.want_pitch;engine.loud=engine.noise=0;               // it comes up from nothing
@@ -623,6 +633,11 @@ void engine_tick(){
  if(have<256||have>P.w.rate){engine_at=(pos+P.w.rate/20)%total;have=P.w.rate/20;}   // it ran out while the computer was busy: go on from here
  if(have<ahead)engine_fill(ahead-have);
 }
+// The equalizer's sliders, and its meters. Only a song goes through it, not the engine sound of a game.
+inline bool eq_song(){return P.held&&!P.synth&&P.state!=0&&EQ.filled;}
+inline unsigned eq_place(){return eq_song()?(r32(regs,P.sd+4)/4)%(ring_pages*1024):0;}
+void eq_set(const peq::Setting& s){EQ.change(s,eq_song(),eq_place(),32768);}
+uint64_t eq_meters(){return EQ.meters(eq_song()&&P.state==1,eq_place());}
 // Frames played so far.
 uint64_t pl_played(){
  if(!P.held)return 0;
@@ -641,7 +656,7 @@ void pl_tick(){
   if(P.filling>=0&&!fill_some(half_frames)){P.broken=true;}
   P.filling=int(P.last);P.fill_at=0;P.last=now;++P.crossings;
  }
- if(!P.broken&&P.filling>=0&&!fill_some(16384))P.broken=true;
+ if(!P.broken&&P.filling>=0){if(!fill_some(16384))P.broken=true;}else EQ.make(32768);
  if(P.broken){pl_stop();in_tick=false;return;}
  if(P.state==1&&pl_played()>=P.total_frames){pl_stop();P.finished=true;}
  in_tick=false;

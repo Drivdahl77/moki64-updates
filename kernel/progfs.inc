@@ -44,8 +44,7 @@ struct KernelFs{
 };
 KernelFs kernel_fs;
 bool progfs_path(uint64_t ptr,char (&out)[512]){
- if(!userland::from_user(out,ptr,sizeof out))return false;
- out[sizeof out-1]=0;
+ if(!userland::text_from_user(out,ptr,sizeof out))return false;
  char cwd[400];cwd[0]=0;if(!filesystem.path(filesystem.cwd,cwd,sizeof cwd))cwd[0]=0;
  char full[512];progfs::full_path(out,cwd,full,sizeof full);copystr(out,full,sizeof out);
  return true;

@@ -115,6 +115,12 @@ bool in_program(uint64_t a,uint64_t n){return a>=cur->base&&a<cur->limit&&n<=cur
 // Copies a program's memory into the kernel, only if every byte is inside its own part of the address space.
 bool from_user(void* out,uint64_t user,uint64_t n){if(!in_program(user,n))return false;const uint8_t* s=reinterpret_cast<const uint8_t*>(user);uint8_t* d=static_cast<uint8_t*>(out);for(uint64_t i=0;i<n;++i)d[i]=s[i];return true;}
 
+// The same for a text: only up to its end. (0.100.0: a short text just below the top of a program's stack was read past it, and that stopped MOKI.)
+bool text_from_user(char* out,uint64_t user,uint64_t cap){
+ for(uint64_t i=0;i<cap;++i){if(!in_program(user+i,1))return false;out[i]=*reinterpret_cast<const char*>(user+i);if(!out[i])return true;}
+ out[cap-1]=0;return true;
+}
+
 // Called for "int 0x80". r is the saved register block (see isr_syscall): r[14]=rax r[9]=rdi r[10]=rsi r[11]=rdx.
 bool perm_enforce=true;unsigned perm_refused=0;char perm_last[96]{};
 void perm_note(unsigned slot,uint64_t n){

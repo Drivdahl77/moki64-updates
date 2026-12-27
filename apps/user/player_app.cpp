@@ -11,8 +11,8 @@ extern "C" void* memset(void* p,int v,unsigned long n){unsigned char* b=(unsigne
 extern "C" void* memcpy(void* d,const void* s,unsigned long n){unsigned char* a=(unsigned char*)d;const unsigned char* b=(const unsigned char*)s;for(unsigned long i=0;i<n;++i)a[i]=b[i];return d;}
 #endif
 
-enum {SYS_SND_PLAY=38,SYS_SND_CTL=39,SYS_SND_STATUS=40,SYS_SND_FORMAT=41,SYS_MUSIC_ROOT=42,SYS_SET_CLIP=43};
-enum Ev{PE_PAINT=1,PE_KEY=2,PE_CLICK=3,PE_HOVER=4,PE_WHEEL=8,PE_OPEN=9,PE_TICK=11};
+enum {SYS_SND_PLAY=38,SYS_SND_CTL=39,SYS_SND_STATUS=40,SYS_SND_FORMAT=41,SYS_MUSIC_ROOT=42,SYS_SET_CLIP=43,SYS_EQ_SET=117,SYS_EQ_METERS=118};
+enum Ev{PE_PAINT=1,PE_KEY=2,PE_CLICK=3,PE_HOVER=4,PE_DRAG=6,PE_RELEASE=7,PE_WHEEL=8,PE_OPEN=9,PE_TICK=11};
 // ---- drawing -------------------------------------------------------------------------------------------
 struct UText{int x,y,size,bold;unsigned color;int maxw;char text[96];};
 static void copy_text(char* d,const char* s,unsigned cap){unsigned i=0;for(;s[i]&&i+1<cap;++i)d[i]=s[i];d[i]=0;if(!cap)return;}
@@ -162,13 +162,114 @@ static void volume(int delta){
 }
 static void activate(int k){if(k<0||k>=n)return;if(items[k].dir)enter(k);else play_row(k);}
 
+// ---- the equalizer (0.100.0) --------------------------------------------------------------------------------
+// Six sliders for what comes out of the speaker; the songs' files are never changed. Settings have names (one for each speaker,
+// or for headphones) and are kept in PLAYEREQ.TXT in the person's folder. The kernel does the work (include/player_eq.hpp).
+constexpr int eq_bands=6,eq_max=5,eq_most=12,eq_name=16;
+struct EqSet{char name[eq_name];signed char db[eq_bands];};
+static EqSet eqs[eq_max];static int eq_n,eq_use,eq_band,eq_drag;static bool eq_on,eq_open,eq_keys,eq_unsaved;
+static int eq_naming;                                                  // 0 no, 1 the name of a new setting, 2 a new name for this one
+static char eq_typed[eq_name];
+static int eq_level[eq_bands],eq_hx,eq_hy;                             // what the meters show, 0 to 132; where the pointer is
+static const char eq_mark[]="# PLAYER EQ 1";                           // the kernel looks for these words in PLAYER.APP: a copy without them is from before the equalizer
+static void eq_send(){
+ u64 v=eq_on?1ul<<48:0;for(int b=0;b<eq_bands;++b)v|=(u64)(unsigned char)eqs[eq_use].db[b]<<(8*b);
+ sys3(SYS_EQ_SET,v,0,0);
+}
+static void eq_path(char* out,unsigned cap){
+ char t[pl_path];tab_root(0,t,sizeof t);unsigned k=slen(t);while(k&&t[k-1]!='\\')--k;
+ t[k]=0;copy_text(out,k>3?t:"C:\\SYSTEM\\",cap);append(out,cap,"PLAYEREQ.TXT");
+}
+static void eq_defaults(){
+ static const signed char pill[eq_bands]={-4,-2,0,0,0,0};
+ eq_n=2;eq_use=0;eq_on=true;eqs[0]=eqs[1]=EqSet{};
+ copy_text(eqs[0].name,"Headphones",eq_name);copy_text(eqs[1].name,"Beats Pill",eq_name);
+ for(int b=0;b<eq_bands;++b)eqs[1].db[b]=pill[b];
+}
+static void eq_save(){
+ if(!eq_unsaved)return;
+ eq_unsaved=false;
+ char t[1024],path[pl_path+16];copy_text(t,eq_mark,sizeof t);
+ append(t,sizeof t," (on or off, the one in use, then each setting: 80, 200, 500, 1250, 3150 and 8000 Hz in dB, and its name)\r\n");
+ append(t,sizeof t,eq_on?"ON\r\nUSE ":"OFF\r\nUSE ");char nn[12];decimal((unsigned long)eq_use+1,nn);append(t,sizeof t,nn);append(t,sizeof t,"\r\n");
+ for(int i=0;i<eq_n;++i){
+  append(t,sizeof t,"SET");
+  for(int b=0;b<eq_bands;++b){const int g=eqs[i].db[b];append(t,sizeof t,g<0?" -":" ");decimal((unsigned long)(g<0?-g:g),nn);append(t,sizeof t,nn);}
+  append(t,sizeof t," ");append(t,sizeof t,eqs[i].name);append(t,sizeof t,"\r\n");
+ }
+ eq_path(path,sizeof path);
+ if(sys3(SYS_FS_WRITE,(u64)path,(u64)t,slen(t))!=0)copy_text(note,"The equalizer settings could not be saved.",sizeof note);
+}
+static void eq_load(){
+ static char t[4096];char path[pl_path+16];eq_defaults();eq_path(path,sizeof path);
+ const u64 got=sys3(SYS_FS_READ,(u64)path,(u64)t,sizeof t-1);
+ if(got<sizeof t){
+  t[got]=0;int c=0,use=0;bool on=true;static EqSet in[eq_max];const char* s=t;
+  auto word=[&](const char* w){unsigned i=0;for(;w[i];++i)if(fold(s[i])!=w[i])return false;if(s[i]>' ')return false;s+=i;return true;};
+  auto whole=[&](int& v){while(*s==' ')++s;bool minus=false;if(*s=='-'||*s=='+')minus=*s++=='-';if(*s<'0'||*s>'9')return false;v=0;while(*s>='0'&&*s<='9'){if(v<1000)v=v*10+(*s-'0');++s;}if(minus)v=-v;return true;};
+  while(*s){
+   if(word("ON"))on=true;
+   else if(word("OFF"))on=false;
+   else if(word("USE")){int v;if(whole(v))use=v-1;}
+   else if(c<eq_max&&word("SET")){
+    EqSet e{};bool ok=true;
+    for(int b=0;b<eq_bands&&ok;++b){int v=0;ok=whole(v);if(v>eq_most)v=eq_most;if(v<-eq_most)v=-eq_most;e.db[b]=(signed char)v;}
+    while(*s==' ')++s;
+    unsigned k=0;while((unsigned char)*s>=' '){if(k+1<(unsigned)eq_name)e.name[k++]=*s;++s;}
+    while(k&&e.name[k-1]==' ')e.name[--k]=0;
+    if(ok&&k)in[c++]=e;
+   }
+   while(*s&&*s!='\n')++s;
+   if(*s)++s;
+  }
+  if(c){eq_n=c;for(int i=0;i<c;++i)eqs[i]=in[i];eq_use=use<0||use>=c?0:use;eq_on=on;}
+ }
+ eq_unsaved=false;eq_send();
+}
+static void eq_changed(){eq_unsaved=true;eq_send();}
+static void eq_put(int b,int g){
+ g=g>eq_most?eq_most:g<-eq_most?-eq_most:g;
+ eq_band=b;eq_on=true;if(eqs[eq_use].db[b]==g)return;                   // moving a slider switches the equalizer on: otherwise nothing would be heard
+ eqs[eq_use].db[b]=(signed char)g;eq_changed();
+}
+static void eq_pick(int i){if(i<0||i>=eq_n)return;eq_use=i;eq_changed();}
+static void eq_switch(){eq_on=!eq_on;eq_changed();}
+static void eq_name_done(){
+ hover=-1;
+ unsigned k=slen(eq_typed);while(k&&eq_typed[k-1]==' ')eq_typed[--k]=0;
+ if(k){
+  if(eq_naming==1&&eq_n<eq_max){eqs[eq_n]=eqs[eq_use];eq_use=eq_n++;}   // a new one starts as a copy of the one in use
+  copy_text(eqs[eq_use].name,eq_typed,eq_name);eq_changed();eq_save();
+ }
+ eq_naming=0;
+}
+static void eq_name_start(int what){if(what==1&&eq_n>=eq_max)return;eq_naming=what;eq_typed[0]=0;if(what==2)copy_text(eq_typed,eqs[eq_use].name,eq_name);}
+static void eq_delete(){
+ if(eq_n<2)return;
+ for(int i=eq_use;i+1<eq_n;++i)eqs[i]=eqs[i+1];
+ --eq_n;if(eq_use>=eq_n)eq_use=eq_n-1;
+ eq_changed();eq_save();
+}
+// A new look at the meters: up at once, down slowly.
+static bool eq_listen(){
+ const u64 v=sys3(SYS_EQ_METERS,0,0,0);bool news=false;
+ for(int b=0;b<eq_bands;++b){
+  int h=v==~0ull?0:(int)((v>>(8*b))&255);if(h>132)h=132;if(h<eq_level[b]-5)h=eq_level[b]-5;
+  if(h!=eq_level[b]){eq_level[b]=h;news=true;}
+ }
+ return news;
+}
+
 // ---- layout (the same as the built-in Player; coordinates are inside the window) -------------------------
-struct View{int x,y,w,tabs_y,path_y,lx,ly,lw,lh,sb_x,py;};
+constexpr int eq_h=216;                                                // the equalizer, between the list and the panel; in a low window it takes the whole place of the list
+struct View{int x,y,w,tabs_y,path_y,lx,ly,lw,lh,sb_x,py,ey;};
 static View view(){
  View v{};v.x=8;v.y=31;v.w=win_w-16;
  v.tabs_y=v.y+6;v.path_y=v.tabs_y+28+6;
  v.lx=v.x;v.ly=v.path_y+26+4;v.py=win_h-8-pl_panel;
  v.lw=v.w-pl_sb;v.lh=v.py-6-v.ly;if(v.lh<pl_row)v.lh=pl_row;
+ v.ey=v.py-6-eq_h;if(v.ey<v.ly)v.ey=v.ly;
+ if(eq_open){v.lh=v.ey-6-v.ly;if(v.lh<2*pl_row)v.lh=0;}
  v.sb_x=v.lx+v.lw;return v;
 }
 static int rows_of(const View& v){const int r=v.lh/pl_row;return r<1?1:r;}
@@ -178,6 +279,14 @@ static Rect up_rect(const View& v){return {v.x,v.path_y,64,26};}
 static Rect btn_rect(const View& v,int i){static const int xs[4]={0,84,202,294},ws[4]={76,110,84,76};return {v.x+xs[i],v.py+62,ws[i],44};}
 static Rect vol_rect(const View& v){const int x=v.x+390;int w=v.x+v.w-x;if(w<80)w=80;return {x,v.py+88,w,18};}
 static Rect out_rect(const View& v){return {v.x+v.w-170,v.path_y,170,26};}
+static Rect eq_rect(const View& v){return {v.x+v.w-170-166,v.path_y,162,26};}
+// Inside the equalizer: the names along the top, the six sliders, and four buttons at the right.
+static Rect eq_chip(const View& v,int i){int s=(v.w-16)/eq_max;if(s>140)s=140;return {v.x+8+i*s,v.ey+8,s-6,26};}
+static Rect eq_side(const View& v,int i){return {v.x+v.w-8-100,v.ey+44+i*32,100,26};}      // 0 on/off, 1 Flat, 2 Rename, 3 Delete
+static Rect eq_track(const View& v,int b){const int s=(v.w-16-112)/eq_bands;return {v.x+8+b*s+s/2-15,v.ey+62,30,108};}
+static Rect eq_column(const View& v,int b){const int s=(v.w-16-112)/eq_bands;return {v.x+8+b*s,v.ey+42,s,eq_h-46};}
+static int eq_gain_at(const View& v,int y){const Rect r=eq_track(v,0);const int d=r.y+r.h/2-y;return (d*eq_most*2+(d<0?-(r.h-8)/2:(r.h-8)/2))/(r.h-8);}
+static int eq_y(const View& v,int g){const Rect r=eq_track(v,0);return r.y+r.h/2-g*(r.h-8)/(2*eq_most);}
 static Rect bar_rect(const View& v){return {v.x,v.py+48,v.w,10};}
 static int control_at(int px,int py){
  const View v=view();
@@ -186,11 +295,53 @@ static int control_at(int px,int py){
  for(int i=0;i<4;++i)if(inside(btn_rect(v,i),px,py))return 320+i;
  {const Rect r=vol_rect(v);if(inside({r.x,r.y-8,r.w,r.h+16},px,py))return 330;}
  if(inside(out_rect(v),px,py))return 340;
+ if(inside(eq_rect(v),px,py))return 350;
+ if(eq_open){
+  for(int i=0;i<=eq_n&&i<eq_max;++i)if(inside(eq_chip(v,i),px,py))return i<eq_n?360+i:370;
+  for(int i=0;i<4;++i)if(inside(eq_side(v,i),px,py))return 380+i;
+  for(int b=0;b<eq_bands;++b)if(inside(eq_column(v,b),px,py))return 390+b;
+ }
  return -1;
 }
 static void time_text(unsigned s,char* out,unsigned cap){
  char a[12],b[12];decimal(s/60,a);decimal(s%60,b);
  copy_text(out,a,cap);append(out,cap,":");if(s%60<10)append(out,cap,"0");append(out,cap,b);
+}
+static void paint_eq(const View& v){
+ box(v.x,v.ey,v.w,eq_h,0x23303b);
+ for(int i=0;i<=eq_n&&i<eq_max;++i){
+  const Rect r=eq_chip(v,i);const bool typing=(eq_naming==1&&i==eq_n)||(eq_naming==2&&i==eq_use);
+  if(typing){
+   box(r.x,r.y,r.w,r.h,0xf4f6f8);const int tw=text(r.x+6,r.y+18,2,0,eq_typed,0x1b1f23,r.w-14);box(r.x+7+(eq_typed[0]?tw:0),r.y+5,2,16,0x7e5bd0);
+  }else if(i<eq_n)button(r,eqs[i].name,i==eq_use?0x7e5bd0:0x31424e,i==eq_use?0xffffff:0xc5d1d9,hover==360+i,2);
+  else button(r,"+ New",0x2a3843,0x9fb1bd,hover==370,2);
+ }
+ static const char* hz[eq_bands]={"80","200","500","1.2k","3.1k","8k"};
+ static const char* say[eq_bands]={"Deep bass","Bass","Low mids","Mids","Clarity","Treble"};
+ const EqSet& e=eqs[eq_use];
+ for(int b=0;b<eq_bands;++b){
+  const Rect r=eq_track(v,b),c=eq_column(v,b);const int g=e.db[b],mid=r.y+r.h/2,y=eq_y(v,g);const bool hot=hover==390+b||eq_drag==b;
+  char t[12],nn[12];copy_text(t,g>0?"+":g<0?"-":"",sizeof t);decimal((unsigned long)(g<0?-g:g),nn);append(t,sizeof t,nn);
+  const unsigned ink=eq_on?0xffffff:0x7b8993;
+  text(c.x+(c.w-text_width(2,0,t))/2,v.ey+57,2,0,t,ink);
+  box(r.x,r.y,r.w,r.h,0x0f171d);
+  const int up=eq_level[b]*r.h/132;
+  if(up>0){                                                             // the meter: green, yellow near the top, red at the very top
+   const int hi=r.h*120/132,md=r.h*102/132;
+   box(r.x+2,r.y+r.h-(up<md?up:md),r.w-4,up<md?up:md,0x2f8f4e);
+   if(up>md)box(r.x+2,r.y+r.h-(up<hi?up:hi),r.w-4,(up<hi?up:hi)-md,0xc9a83a);
+   if(up>hi)box(r.x+2,r.y+r.h-up,r.w-4,up-hi,0xc8503c);
+  }
+  box(r.x-4,mid,r.w+8,1,0x6b7f8c);                                      // no change
+  box(r.x-6,y-5,r.w+12,10,hot?0xffffff:eq_on?0xd5dde3:0x7b8993);box(r.x-6,y,r.w+12,1,0x23303b);
+  if(eq_keys&&b==eq_band)box(r.x-6,y+7,r.w+12,2,0x8e6fe0);
+  text(c.x+(c.w-text_width(2,0,hz[b]))/2,v.ey+187,2,0,hz[b],0xc9d6df);
+  text(c.x+(c.w-text_width(1,0,say[b]))/2,v.ey+205,1,0,say[b],0x9fb1bd,c.w);
+ }
+ button(eq_side(v,0),eq_on?"EQ is on":"EQ is off",eq_on?0x2f8f4e:0x31424e,0xffffff,hover==380,2);
+ button(eq_side(v,1),"Flat",0x31424e,0xffffff,hover==381,2);
+ button(eq_side(v,2),"Rename",0x31424e,0xffffff,hover==382,2);
+ button(eq_side(v,3),"Delete",0x31424e,eq_n<2?0x5c6973:0xffffff,hover==383&&eq_n>1,2);
 }
 static void paint(){
  status();
@@ -198,9 +349,12 @@ static void paint(){
  static const char* tab_names[tabs_n]={"My Music","Shared Music","The Dell (Z:)","Thumb Drive","Disc"};
  for(int i=0;i<tabs_n;++i)button(tab_rect(v,i),tab_names[i],i==tab?0x3d718a:0x2f3e4a,i==tab?0xffffff:0xc5d1d9,hover==300+i,2);
  button(up_rect(v),"Up",0x2f3e4a,at_root()?0x5c6973:0xd5dde3,hover==310&&!at_root(),2);
- text(v.x+76,v.path_y+19,3,0,folder,0xc9d6df,v.w-80-176);
+ text(v.x+76,v.path_y+19,3,0,folder,0xc9d6df,v.w-80-176-166);
+ {char t[32];copy_text(t,"EQ: ",sizeof t);append(t,sizeof t,eq_on?eqs[eq_use].name:"Off");button(eq_rect(v),t,eq_open?0x7e5bd0:0x2f3e4a,eq_open?0xffffff:0xf3d283,hover==350,2);}
  button(out_rect(v),output==1?"Sound: Speaker":output==2?"Sound: Headphones":"Sound: Auto",0x2f3e4a,0xf3d283,hover==340,2);
+ if(eq_open)paint_eq(v);
  // the list
+ if(v.lh){
  box(v.lx,v.ly,v.lw,v.lh,0xf4f6f8);
  set_clip(v.lx,v.ly,v.lw,v.lh);
  if(!n){const char* a=note[0]?note:"No songs in this folder.";text(v.lx+16,v.ly+v.lh/2,3,0,a,0x3d5566,v.lw-32);}
@@ -223,6 +377,7 @@ static void paint(){
  box(v.sb_x,v.ly,pl_sb,v.lh,0xe4e9ed);
  {const int rows=rows_of(v);
   if(n>rows){int th=v.lh*rows/n;if(th<20)th=20;const int ty=v.ly+(v.lh-th)*top/(n-rows);box(v.sb_x+3,ty+2,pl_sb-6,th-4,0x9aabb6);}}
+ }
  // the panel: what is playing, the bar, the buttons, the volume
  box(v.x,v.py,v.w,pl_panel,0x23303b);
  {
@@ -263,6 +418,21 @@ static void reveal(const View& v){const int rows=rows_of(v);if(sel<top)top=sel;i
 static void on_click(int px,int py,int clicks){
  const View v=view();
  const int id=control_at(px,py);
+ eq_keys=false;
+ if(eq_naming){eq_name_done();if(id==370||id==382)return;}
+ if(id==350){eq_open=!eq_open;eq_drag=-1;for(int& l:eq_level)l=0;return;}
+ if(id>=360&&id<360+eq_n){eq_pick(id-360);eq_save();if(clicks>=2)eq_name_start(2);return;}
+ if(id==370){eq_name_start(1);return;}
+ if(id==380){eq_switch();eq_save();return;}
+ if(id==381){for(int b=0;b<eq_bands;++b)eqs[eq_use].db[b]=0;eq_changed();eq_save();return;}
+ if(id==382){eq_name_start(2);return;}
+ if(id==383){eq_delete();return;}
+ if(id>=390&&id<390+eq_bands){
+  eq_keys=true;eq_band=id-390;eq_drag=eq_band;                          // a double click puts it back to 0
+  if(clicks>=2){eq_drag=-1;eq_put(eq_band,0);eq_save();}else eq_put(eq_band,eq_gain_at(v,py));
+  return;
+ }
+ if(eq_open&&py>=v.ey&&py<v.ey+eq_h)return;
  if(id>=300&&id<300+tabs_n){select_tab(id-300);return;}
  if(id==310){go_up();return;}
  if(id==320){step(-1);return;}
@@ -281,6 +451,22 @@ static void on_click(int px,int py,int clicks){
 }
 static void on_key(char c){
  const View v=view();
+ if(eq_naming){
+  const unsigned k=slen(eq_typed);
+  if(c=='\n')eq_name_done();
+  else if(c==27)eq_naming=0;
+  else if(c==8){if(k)eq_typed[k-1]=0;}
+  else if(c>=' '&&c<127&&k+1<(unsigned)eq_name){eq_typed[k]=c;eq_typed[k+1]=0;}
+  return;
+ }
+ if(eq_open&&eq_keys){                                                  // a slider was clicked: the arrow keys are for the sliders until something else is
+  if(c==1){eq_put(eq_band,eqs[eq_use].db[eq_band]+1);return;}
+  if(c==2){eq_put(eq_band,eqs[eq_use].db[eq_band]-1);return;}
+  if(c==3){if(eq_band)--eq_band;return;}
+  if(c==4){if(eq_band+1<eq_bands)++eq_band;return;}
+  if(c==27){eq_keys=false;return;}
+ }
+ if(c=='e'||c=='E'){eq_switch();eq_save();return;}
  switch(c){
   case 1:if(sel>0)--sel;else if(n)sel=0;reveal(v);break;
   case 2:if(sel+1<n)++sel;reveal(v);break;
@@ -323,7 +509,9 @@ static void on_open(const char* full){
 }
 // The kernel calls this about ten times a second, window open or not: the next song, a song that stopped answering, the clock.
 static void on_tick(Mail* m){
+ if(m->a==1){eq_save();return;}                                         // the window closes, and the program may be put away
  status();
+ if(eq_unsaved&&eq_drag<0)eq_save();
  const u64 flags=pending;pending=0;
  bool news=false;
  if(st_drive!=shown_drive){                                             // a thumb drive came or went
@@ -338,7 +526,8 @@ static void on_tick(Mail* m){
   if(!st_disc&&qfolder[0]=='D'){playing[0]=0;qat=-1;}
   if(is_d()){copy_text(folder,root,sizeof folder);load();news=true;}
  }
- m->ret=(news||flags||st_sec!=shown_second||st_state!=shown_state)?1:0;
+ if(eq_open&&eq_listen())news=true;
+ m->ret=(eq_open?2:0)|((news||flags||st_sec!=shown_second||st_state!=shown_state)?1:0);
 }
 
 #ifdef HOST_SHIM
@@ -348,13 +537,15 @@ static const char* mail_path(){return (const char*)(MAIL_ADDR+0x800);}
 #endif
 extern "C" void app_event(){
  Mail* m=mail();
- if(!started){started=true;output=0;qat=-1;sel=-1;pending=0;hover=-1;shown_second=0xffffffffu;shown_state=9;tab=0;folder[0]=0;root[0]=0;note[0]=0;playing[0]=0;qn=0;last_click=-1;select_tab(0);status();shown_drive=st_drive;shown_disc=st_disc;}
+ if(!started){started=true;output=0;qat=-1;sel=-1;pending=0;hover=-1;shown_second=0xffffffffu;shown_state=9;tab=0;folder[0]=0;root[0]=0;note[0]=0;playing[0]=0;qn=0;last_click=-1;eq_drag=-1;eq_load();select_tab(0);status();shown_drive=st_drive;shown_disc=st_disc;}
  switch(m->type){
   case PE_PAINT:win_w=(int)m->a;win_h=(int)m->b;paint();break;
   case PE_KEY:on_key((char)m->a);break;
   case PE_CLICK:on_click((int)(long)m->a,(int)(long)m->b,(int)m->c);break;
-  case PE_HOVER:{const int now=(long)m->a<0?-1:control_at((int)(long)m->a,(int)(long)m->b);m->ret=now!=hover;hover=now;break;}
-  case PE_WHEEL:{const View v=view();const int rows=rows_of(v);top-=(int)(long)m->a;if(top>n-rows)top=n-rows;if(top<0)top=0;break;}
+  case PE_DRAG:if(eq_drag>=0){const int was=eqs[eq_use].db[eq_drag];eq_put(eq_drag,eq_gain_at(view(),(int)(long)m->b));m->ret=was!=eqs[eq_use].db[eq_drag];}break;
+  case PE_RELEASE:if(eq_drag>=0){eq_drag=-1;eq_save();m->ret=1;}break;
+  case PE_HOVER:{eq_hx=(int)(long)m->a;eq_hy=(int)(long)m->b;const int now=(long)m->a<0?-1:control_at((int)(long)m->a,(int)(long)m->b);m->ret=now!=hover;hover=now;break;}
+  case PE_WHEEL:{const View v=view();const int over=control_at(eq_hx,eq_hy);if(over>=390){eq_put(over-390,eqs[eq_use].db[over-390]+(int)(long)m->a);break;}const int rows=rows_of(v);top-=(int)(long)m->a;if(top>n-rows)top=n-rows;if(top<0)top=0;break;}
   case PE_OPEN:on_open(mail_path());break;
   case PE_TICK:on_tick(m);break;
  }

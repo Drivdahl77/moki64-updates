@@ -5,10 +5,12 @@
 // If the program cannot be loaded, the built-in Player (kernel/player.inc) is used instead.
 // Included inside namespace gui by kernel/desktop.inc, after bkp.inc.
 #ifdef MOKI_USERLAND
-struct PlpHost{bool program=false;uint64_t tick_at=0;int hx=-9999,hy=-9999;int hover_control=-1;TuClick click{};};
+struct PlpHost{bool program=false,dragging=false,quick=false;uint64_t tick_at=0;int hx=-9999,hy=-9999;int hover_control=-1;TuClick click{};};
 PlpHost plh;
-enum PlpEv:uint64_t{PL_PAINT=1,PL_KEY=2,PL_CLICK=3,PL_HOVER=4,PL_WHEEL=8,PL_OPEN=9,PL_TICK=11};
+enum PlpEv:uint64_t{PL_PAINT=1,PL_KEY=2,PL_CLICK=3,PL_HOVER=4,PL_DRAG=6,PL_RELEASE=7,PL_WHEEL=8,PL_OPEN=9,PL_TICK=11};
 constexpr unsigned plp_slot=6;
+// 117 eq_set(sliders and switch in one number, peq::pack); 118 eq_meters: how loud each of the six parts is, a byte each (0.100.0).
+// PL_TICK's first number is 1 when the program is about to be put away: last chance to save. An answer with 2 in it asks for quicker ticks.
 // Call 38 snd_play(path,output) 0/~0 (why: call 28); 39 snd_ctl(op,arg): 0 stop,1 pause,2 resume,3 volume %;
 // 40 snd_status: state(2 bits) held<<2 finished<<3 broken<<4 volume<<8 seconds<<16 length<<36 progress(0..255)<<56 (finished and broken are read once);
 // 41 snd_format: channels | rate<<8 | bits<<40; 42 music_root(buf,cap): the person's own music folder; 43 set_clip(x,y,w,h) inside the window.
@@ -40,6 +42,8 @@ bool plp_syscall(uint64_t* r){
   char t[200];
   if(session.in){accounts::home_path(session.name,t,sizeof t);append(t,sizeof t,"\\MUSIC");}else copystr(t,"C:\\MUSIC",sizeof t);
   char* d=reinterpret_cast<char*>(r[9]);uint64_t i=0;for(;t[i]&&i+1<cap;++i)d[i]=t[i];d[i]=0;r[14]=i;return true;}
+ if(n==117){hdax::eq_set(peq::unpack(r[9]));r[14]=0;return true;}
+ if(n==118){r[14]=hdax::eq_meters();return true;}
  if(n==43){
   if(!prog_drawing){r[14]=~0ull;return true;}
   const auto& w=windows[player_window];
@@ -54,14 +58,14 @@ bool plp_syscall(uint64_t* r){
 }
 void plp_unload(){
  if(plh.program){userland::select(plp_slot);userland::unload();plh.program=false;}
- plh.hover_control=-1;
+ plh.hover_control=-1;plh.dragging=plh.quick=false;
 }
 bool plp_call(uint64_t type,uint64_t a=0,uint64_t b=0,uint64_t c=0){
  if(!plh.program)return false;
  userland::select(plp_slot);
  if(userland::call(type,a,b,c))return true;
  log("PLAYER: the program stopped; the Player window shows that it is not running\n");
- plh.program=false;plh.hover_control=-1;hdax::pl_stop();dirty=true;return false;
+ plh.program=false;plh.hover_control=-1;plh.dragging=plh.quick=false;hdax::pl_stop();dirty=true;return false;
 }
 // Loads C:\APPS\PLAYER.APP (else the built-in copy). Returns false when the program could not be started.
 bool plp_load(){
@@ -69,11 +73,14 @@ bool plp_load(){
  if(plh.program&&userland::procs[plp_slot].resident)return true;
  plh.program=false;
  size_t fsize=0;const uint8_t* img=userland::file_image("C:\\APPS\\PLAYER.APP",fsize);bool from_file=img!=nullptr;
+ if(img){                                                                   // 0.100.0: a copy from before the equalizer (as fmp_load does)
+  const char* want="PLAYER EQ 1";const size_t l=jfs::length(want);bool has=false;for(size_t i=0;i+l<=fsize&&!has;++i){has=img[i]=='P';for(size_t k=1;k<l&&has;++k)has=img[i+k]==uint8_t(want[k]);}if(!has){img=nullptr;from_file=false;}}
  if(!img){img=app_player_start;fsize=size_t(app_player_end-app_player_start);}
  if(from_file&&!userland::load(img,fsize)){log("PLAYER: C:\\APPS\\PLAYER.APP did not load; using the built-in copy\n");from_file=false;img=app_player_start;fsize=size_t(app_player_end-app_player_start);}
  if(!from_file&&!userland::load(img,fsize))return false;
  log(from_file?"PLAYER PROGRAM LOADED FROM C:\\APPS\\PLAYER.APP\n":"PLAYER PROGRAM LOADED FROM THE BUILT-IN COPY\n");
  userland::procs[plp_slot].gui_call=&plp_syscall;plh.program=true;plh.hover_control=-1;plh.tick_at=0;plh.click=TuClick{};
+ hdax::eq_set(peq::Setting{});                                            // flat, until the program has read the person's own settings
  return true;
 }
 // Opens the window and shows the folder of `path` with that song playing (or just the window when path is empty).
@@ -88,6 +95,7 @@ bool plp_launch(const char* path){
 }
 void plp_close(){
  auto& w=windows[player_window];w.open=false;w.hidden=false;focus_visible_window();
+ plh.dragging=plh.quick=false;plp_call(PL_TICK,1);
  if(!hdax::P.held&&!hdax::P.finished&&!hdax::P.broken)plp_unload();
  log("PLAYER: closed (music keeps playing)\n");dirty=true;
 }
@@ -100,6 +108,7 @@ uint64_t plp_mods(){return (key_ctrl?1u:0u)|(key_alt?2u:0u)|(key_shift?4u:0u);}
 void plp_key(char c){if(plp_call(PL_KEY,uint64_t(uint8_t(c)),plp_mods()))dirty=true;}
 void plp_click(const Window& w){
  const int clicks=tu_click_count(plh.click,0);
+ plh.dragging=true;
  if(plp_call(PL_CLICK,uint64_t(int64_t(pointer_x-w.x)),uint64_t(int64_t(pointer_y-w.y)),uint64_t(clicks)))dirty=true;
 }
 void plp_wheel(int ticks){if(plp_call(PL_WHEEL,uint64_t(int64_t(ticks))))dirty=true;}
@@ -108,6 +117,11 @@ bool plp_hover(){
  const int ctl=tu_control_under_pointer(player_window);bool changed=ctl!=plh.hover_control;plh.hover_control=ctl;
  const bool in=w.open&&!w.hidden&&window_at_pointer()==player_window;
  const int px=in?pointer_x-w.x:-1,py=in?pointer_y-w.y:-1;
+ if(plh.dragging){                                                          // a slider follows the pointer until the button comes up, also outside the window
+  const bool down=(pointer_buttons&1)!=0;plh.dragging=down;
+  if(plp_call(down?PL_DRAG:PL_RELEASE,uint64_t(int64_t(pointer_x-w.x)),uint64_t(int64_t(pointer_y-w.y)))&&userland::mail()->ret)changed=true;
+  if(down)return changed;
+ }
  if(px!=plh.hx||py!=plh.hy){
   plh.hx=px;plh.hy=py;
   if(plp_call(PL_HOVER,uint64_t(int64_t(px)),uint64_t(int64_t(py)))&&userland::mail()->ret)changed=true;
@@ -121,10 +135,11 @@ void plp_tick(){
  if(!plh.program)return;
  const auto& w=windows[player_window];
  const bool urgent=P.finished||P.broken;
- if(!urgent&&timer_ticks-plh.tick_at<12)return;
+ if(!urgent&&timer_ticks-plh.tick_at<(plh.quick&&P.state==1&&w.open&&!w.hidden?7u:12u))return;
  plh.tick_at=timer_ticks;
  if(!plp_call(PL_TICK))return;
- if(userland::mail()->ret&&w.open&&!w.hidden)dirty=true;
+ const uint64_t answer=userland::mail()->ret;plh.quick=(answer&2)!=0;
+ if((answer&1)&&w.open&&!w.hidden)dirty=true;
  if(!w.open&&!P.held&&!P.finished&&!P.broken)plp_unload();
 }
 #else

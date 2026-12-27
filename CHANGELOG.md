@@ -1,3 +1,12 @@
+## 0.100.0 - Loudspeaker
+
+- An equalizer in the Player. Click "EQ" at the top right: six sliders from deep bass to treble, each with a meter behind it that shows how loud that part of the music is right now. You hear a change at once, while the song plays.
+- Settings have names, one for each speaker. Two are there from the start: Headphones, which changes nothing, and Beats Pill, with a little less bass. Change them, or make up to three more (+ New, Rename, Delete).
+- It only changes what you hear. Songs on the disk are never touched, and with Headphones (all sliders at 0) or the EQ off every sample is exactly the song's own.
+- Sliders pushed up cannot distort: a limiter catches what would be too loud.
+- E on the keyboard switches the EQ off and on, to compare. Double-click a slider to put it back to 0; the wheel and the arrow keys move it too.
+- Repaired: a program that gave MOKI a file name from the very top of its memory could stop the whole computer.
+
 ## 0.99.1 - Boomerang
 
 - The Dell comes back by itself. When the network drops or the Dell is restarted, drive Z: is connected again, in the folder where it was, and the Dell Browser logs in again and shows the page. For that the password for the Dell Browser stays in memory (never on the disk) until you close its window; SMB DISCONNECT ends it for Z:.

@@ -11,7 +11,7 @@ int main(){
   if(n==19||n==114){CHECK(k==perm::unknown);continue;}
   CHECK(k==perm::None||(k!=perm::unknown&&(k&(k-1))==0));   // none, or one kind exactly
  }
- CHECK(perm::for_call(114)==perm::unknown&&perm::for_call(117)==perm::unknown&&perm::for_call(115)==perm::FileManager&&perm::for_call(116)==perm::FileManager&&perm::for_call(1000)==perm::unknown);
+ CHECK(perm::for_call(114)==perm::unknown&&perm::for_call(117)==perm::Sound&&perm::for_call(118)==perm::Sound&&perm::for_call(119)==perm::unknown&&perm::for_call(115)==perm::FileManager&&perm::for_call(116)==perm::FileManager&&perm::for_call(1000)==perm::unknown);
  // spot checks that say what each kind is for
  CHECK(perm::for_call(3)==perm::None&&perm::for_call(17)==perm::None&&perm::for_call(0)==perm::None);
  CHECK(perm::for_call(22)==perm::Files&&perm::for_call(23)==perm::Files&&perm::for_call(11)==perm::Files);

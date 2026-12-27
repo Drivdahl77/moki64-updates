@@ -15,7 +15,7 @@ enum Kind:uint32_t{
  Network=1u<<4,        // 56 to 63: names, web pages
  HomeNetwork=1u<<5,    // 70 to 75: devices at home
  ServerFiles=1u<<6,    // 91 to 96: files on the Z: server
- Sound=1u<<7,          // 38 to 43, 49 to 52: the sound card
+ Sound=1u<<7,          // 38 to 43, 49 to 52, 117, 118: the sound card
  Memory=1u<<8,         // 44 to 48, 55: big blocks of memory for sound
  Settings=1u<<9,       // 76 to 81, 84 to 87, 102 to 104: the settings pages and Ruth
  Background=1u<<10,    // 88 to 90: a second thread that runs while the window waits
@@ -35,7 +35,7 @@ constexpr uint32_t for_call(unsigned n){
  if((n>=56&&n<=63)||n==106)return Network;
  if(n>=70&&n<=75)return HomeNetwork;
  if(n>=91&&n<=96)return ServerFiles;
- if((n>=38&&n<=43)||(n>=49&&n<=52))return Sound;
+ if((n>=38&&n<=43)||(n>=49&&n<=52)||n==117||n==118)return Sound;   // 117, 118: the Player's equalizer
  if((n>=44&&n<=48)||n==55)return Memory;
  if((n>=76&&n<=81)||(n>=84&&n<=87)||(n>=102&&n<=104))return Settings;
  if(n>=88&&n<=90)return Background;
