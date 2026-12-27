@@ -1,3 +1,8 @@
+## 0.96.0 - OldTimer
+
+- Drives set up as FAT16 work as drive B:, to read and to write: older and small thumb drives and cards (up to 2 GB), and Zip disks in a USB Zip drive. The tiny FAT12 ones too. MOKI now uses FAT12, FAT16, FAT32 and exFAT; only NTFS is left out.
+- On these drives the top folder has a fixed size (mostly 512 places; a long name takes several). When it is full MOKI says so; folders have no such limit.
+
 ## 0.95.0 - HomeMade
 
 - Moki Code: write programs in C and run them, all on MOKI. Start menu, Moki Code. Run (F5) compiles and starts the program; a mistake is shown at its line, and so is the place where a program crashed. With examples, a list of everything a program can use, colors, undo and find.

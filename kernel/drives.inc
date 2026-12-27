@@ -16,7 +16,7 @@ unsigned part_kind(const uint8_t* b){
  if(is(3,"NTFS    "))return 4;
  if(b[510]!=0x55||b[511]!=0xaa||(b[0]!=0xeb&&b[0]!=0xe9))return 0;
  if(is(82,"FAT32"))return 1;
- if(is(54,"FAT1"))return 2;
+ if(is(54,"FAT1")||(!b[11]&&b[12]==2&&b[13]&&b[16]&&b[16]<3&&(b[17]|b[18])&&(b[22]|b[23])))return 2;
  return !(b[17]|b[18]|b[22]|b[23])&&(b[36]|b[37]|b[38])&&b[13]&&b[16]?1:0;
 }
 bool part_mount(usbx::Stick& s,uint64_t from,uint64_t sectors,bool ex){
@@ -82,11 +82,11 @@ void drive_mount(unsigned i){
   if(n>s.sectors-from)n=s.sectors-from;
   uint8_t v[512];if(!usbx::stick_read(&s,from,v))return;
   const unsigned k=part_kind(v);if(k)seen|=1u<<k;
-  if(k==1||k==3){ok=part_mount(s,from,n,k==3);if(!ok)why=exchange.error;}
+  if(k>=1&&k<=3){ok=part_mount(s,from,n,k==3);if(!ok)why=exchange.error;}
  };
  if(!usbx::stick_read(&s,0,b)){drive_say(name," was plugged in, but it could not be read. Pull it out and try it again, perhaps in another port.","");return;}
  const unsigned whole=part_kind(b);
- if(whole){seen|=1u<<whole;if(whole==1||whole==3){ok=part_mount(s,0,s.sectors,whole==3);if(!ok)why=exchange.error;}}
+ if(whole){seen|=1u<<whole;if(whole>=1&&whole<=3){ok=part_mount(s,0,s.sectors,whole==3);if(!ok)why=exchange.error;}}
  else if(b[510]==0x55&&b[511]==0xaa){
   bool gpt=false;for(unsigned p=0;p<4;++p)if(b[446+16*p+4]==0xee)gpt=true;
   const auto u32=[](const uint8_t* q){return uint32_t(q[0])|(uint32_t(q[1])<<8)|(uint32_t(q[2])<<16)|(uint32_t(q[3])<<24);};
@@ -111,8 +111,7 @@ void drive_mount(unsigned i){
  }
  exchange.leave("NO DRIVE IN B:.");
  if(why)drive_say(name," was plugged in, but there is something wrong with how it is set up. Nothing on it was changed. ",why);
- else if(seen&(1u<<4))drive_say(name," was plugged in. It is set up as NTFS, which belongs to Windows. MOKI uses FAT32 and exFAT drives. Nothing on it was changed.","");
- else if(seen&(1u<<2))drive_say(name," was plugged in. It is set up as FAT16, an older kind. MOKI uses FAT32 and exFAT drives. Nothing on it was changed.","");
+ else if(seen&(1u<<4))drive_say(name," was plugged in. It is set up as NTFS, which belongs to Windows. MOKI uses FAT16, FAT32 and exFAT drives. Nothing on it was changed.","");
  else drive_say(name," was plugged in, but MOKI did not find anything on it that it can read. Nothing on it was changed.","");
  if(!s.locked)drive_news|=16;
 }

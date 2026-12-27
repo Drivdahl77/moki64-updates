@@ -18,7 +18,10 @@ struct Disk{FILE* f;uint64_t n;long left=-1,writes=0;
  static bool ww(void* c,uint64_t s,unsigned k,const void* p){auto& d=*static_cast<Disk*>(c);if(s+k>d.n)return false;d.writes++;if(d.left==0)return true;           // the plug is out: nothing more arrives
   if(d.left>0)--d.left;fseeko(d.f,off_t(s*512),0);return fwrite(p,512,k,d.f)==k;}
  static bool fl(void*){return true;}};
-static BDrive b;static bool twice_ok=false;                              // after a cut a file may be there under its name twice, old and new
+static BDrive b;
+// Which kind of drive it is, as kernel/drives.inc sees it: FAT16 and FAT32 go through the same tests (0.96.0)
+static bool again(const fat32::Device& d){uint8_t s[512];return d.read(d.context,0,s)&&!memcmp(s+3,"EXFAT   ",8)?b.mount_ex(d):b.mount(d);}
+static bool twice_ok=false;                              // after a cut a file may be there under its name twice, old and new
 static uint64_t mix(uint64_t h,const uint8_t* p,size_t n){for(size_t i=0;i<n;++i)h=(h^p[i])*1099511628211ull;return h;}
 constexpr uint64_t h0=1469598103934665603ull;
 struct Want{bool dir;uint64_t size,sum;};
@@ -40,7 +43,7 @@ static std::string dos(const std::string& p){std::string q="B:"+p;for(auto& c:q)
 int main(int,char** a){
  Disk d{fopen(a[1],"r+b"),0};fseeko(d.f,0,2);d.n=uint64_t(ftello(d.f))/512;
  const fat32::Device dev{&d,d.n,Disk::r,Disk::w,Disk::fl,Disk::rr,Disk::ww};
- if(!b.mount_ex(dev))DIE("MOUNT: %s",b.error);
+ if(!again(dev))DIE("MOUNT: %s",b.error);
  const std::string k=a[2];
  if(k=="tree"){Tree t;if(!tree(t,b.root,""))return 1;print(t,stdout);return 0;}
  if(k=="get"){fat32::Entry e;if(!b.resolve(a[3],e))DIE("%s",b.error);FILE* f=fopen(a[4],"wb");if(!b.file(e,[&](const uint8_t* q,unsigned n){return fwrite(q,1,n,f)==n;}))DIE("%s",b.error);fclose(f);return 0;}
@@ -83,16 +86,16 @@ int main(int,char** a){
    if(ok&&q!=p){Tree t;for(auto it=m.begin();it!=m.end();)if(it->first==p||it->first.rfind(p+"/",0)==0){t[q+it->first.substr(p.size())]=it->second;have.erase(low(it->first));it=m.erase(it);}else ++it;for(auto& x:t){m.insert(x);have.insert(low(x.first));}}
   }else if(what<99&&!cut){const std::string p=pick(0);if(p.empty())continue;const std::string q="/copy "+name();if(have.count(low(q)))continue;
    if(!b.copy_file(dos(p).c_str(),dos(q).c_str())){if(strstr(b.error,"FULL")){++full;continue;}DIE("COPY %s: %s",p.c_str(),b.error);}m[q]=m[p];have.insert(low(q));
-  }else{if(!b.settle())DIE("SETTLE %s",b.error);if(R(2)){const bool dirty=b.ex.was_dirty;if(!b.mount_ex(dev)||(b.ex.was_dirty&&!dirty&&d.left<0))DIE("AGAIN: %s",b.error);}}
+  }else{if(!b.settle())DIE("SETTLE %s",b.error);if(R(2)){const bool dirty=b.ex.was_dirty;if(!again(dev)||(b.ex.was_dirty&&!dirty&&d.left<0))DIE("AGAIN: %s",b.error);}}
   ++done;
   if(cut&&d.left==0)break;                                          // the step in which the plug was pulled: old is before it, m after it
   if(!cut&&R(60)==0){Tree t;if(!tree(t,b.root,""))return 1;if(t.size()!=m.size())DIE("STEP %d: %zu things instead of %zu",i,t.size(),m.size());for(auto& x:m){auto y=t.find(x.first);if(y==t.end()||y->second.size!=x.second.size||y->second.sum!=x.second.sum||y->second.dir!=x.second.dir)DIE("STEP %d: %s is wrong",i,x.first.c_str());}
-   uint64_t f1,f2;if(!b.free_bytes(f1))return 1;b.ex.free_count=0xffffffff;b.free_bytes(f2);if(f1!=f2)DIE("FREE SPACE COUNTED WRONG");}
+   uint64_t f1,f2;if(!b.free_bytes(f1))return 1;b.ex.free_count=b.fat.free_count=0xffffffff;b.free_bytes(f2);if(f1!=f2)DIE("FREE SPACE COUNTED WRONG");}
  }
- if(!cut){if(!b.settle())DIE("%s",b.error);FILE* f=fopen(a[5],"w");print(m,f);fclose(f);printf("%u steps, %zu things, full %u times, %ld writes, clusters %u of %u sectors\n",done,m.size(),full,d.writes,b.ex.clusters,b.ex.spc);return 0;}
+ if(!cut){if(!b.settle())DIE("%s",b.error);FILE* f=fopen(a[5],"w");print(m,f);fclose(f);printf("%u steps, %zu things, full %u times, %ld writes, clusters %u of %u sectors\n",done,m.size(),full,d.writes,b.is_ex?b.ex.clusters:b.fat.clusters,b.is_ex?b.ex.spc:b.fat.spc);return 0;}
  // after the cut: what was not touched is there, and what was is old or new
  if(d.left<0)return 0;
- if(!b.mount_ex(dev))DIE("AFTER THE CUT: %s",b.error);
+ if(!again(dev))DIE("AFTER THE CUT: %s",b.error);
  d.left=-1;twice_ok=true;Tree t;if(!tree(t,b.root,""))return 1;
  const auto eq=[](const Want& x,const Want& y){return x.dir==y.dir&&x.size==y.size&&x.sum==y.sum;};
  for(auto& x:old){const bool stays=m.count(x.first)&&eq(m[x.first],x.second);auto y=t.find(x.first);if(stays){if(y==t.end()||!eq(y->second,x.second))DIE("LOST %s",x.first.c_str());}else if(y!=t.end()&&!eq(y->second,x.second)&&!(m.count(x.first)&&eq(m[x.first],y->second)))DIE("DAMAGED %s",x.first.c_str());

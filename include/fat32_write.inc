@@ -24,7 +24,6 @@ bool wsec(uint64_t n,const void*p){
  if(!writable||!dev.write)return fail("B: IS READ-ONLY ON THIS COMPUTER.");
  return n<dev.sectors&&dev.write(dev.context,n,p)?true:fail("FAT32 WRITE FAILED OR OUT OF BOUNDS.");
 }
-uint64_t clba(uint32_t c)const{return uint64_t(base)+data+uint64_t(c-2)*spc;}
 uint64_t fat_lba(unsigned copy_index,uint32_t index)const{return uint64_t(base)+reserved+uint64_t(copy_index)*fatsize+index;}
 
 // ---- one-sector FAT cache, written to every FAT copy ---------------------------------------
@@ -42,11 +41,17 @@ bool fat_load(uint32_t index){
 }
 bool fat_get(uint32_t c,uint32_t&v){
  if(c<2||c>=clusters+2)return fail("FAT32 CLUSTER OUT OF RANGE.");
+ if(bits!=32){uint8_t v2[2];const uint32_t at=bits==16?c*2:c+c/2;for(unsigned i=0;i<2;++i){if(!fat_load((at+i)/512))return false;v2[i]=fc[(at+i)%512];}v=small_value(c,u16(v2));return true;}
  if(!fat_load(c/128))return false;
  v=u32(fc+(c%128)*4)&0x0fffffff;return true;
 }
 bool fat_put(uint32_t c,uint32_t v){
  if(c<2||c>=clusters+2)return fail("FAT32 CLUSTER OUT OF RANGE.");
+ if(bits==16){if(!fat_load(c/256))return false;p16(fc+(c%256)*2,uint16_t(v));fc_dirty=true;return true;}
+ if(bits==12){                                                           // one and a half bytes each: the other half belongs to the neighbor
+  const uint32_t at=c+c/2;v&=0xfff;if(!fat_load(at/512))return false;
+  uint8_t*a=fc+at%512;*a=c&1?uint8_t((*a&0x0f)|v<<4):uint8_t(v);fc_dirty=true;if(!fat_load((at+1)/512))return false;
+  a=fc+(at+1)%512;*a=c&1?uint8_t(v>>4):uint8_t((*a&0xf0)|v>>8);fc_dirty=true;return true;}
  if(!fat_load(c/128))return false;
  uint8_t*p=fc+(c%128)*4;p32(p,(u32(p)&0xf0000000)|(v&0x0fffffff));fc_dirty=true;return true;
 }
@@ -128,7 +133,7 @@ template<class F> bool walk(uint32_t dir,F fn){
  reset();uint32_t c=dir;
  while(c){
   if(!visit(c))return false;
-  for(unsigned s=0;s<spc;++s){
+  for(unsigned s=0;s<secs(c);++s){
    uint8_t b[512];const uint64_t lba=clba(c)+s;if(!read(lba,b))return false;
    for(unsigned off=0;off<512;off+=32){const int r=fn(b+off,lba,off);if(r)return r>0;}
   }
@@ -142,10 +147,10 @@ static void short_text(const uint8_t*p,char*out){
  out[n]=0;
 }
 static uint8_t checksum(const uint8_t*p){uint8_t c=0;for(unsigned i=0;i<11;++i)c=uint8_t((c>>1)|(c<<7))+p[i];return c;}
-static void fill_entry(const uint8_t*p,Entry&e){
+void fill_entry(const uint8_t*p,Entry&e)const{
  short_text(p,e.alias);e.attributes=p[11];e.created_time=u16(p+14);e.created_date=u16(p+16);
  e.modified_time=u16(p+22);e.modified_date=u16(p+24);e.directory=p[11]&16;
- e.cluster=(uint32_t(u16(p+20))<<16)|u16(p+26);e.size=u32(p+28);
+ e.cluster=(bits==32?uint32_t(u16(p+20))<<16:0)|u16(p+26);e.size=u32(p+28);
 }
 // Finds `want` (long or short name) in `dir`. ok=false only for a disk problem.
 bool lookup(uint32_t dir,const char*want,Found&f,bool&hit){
@@ -188,6 +193,7 @@ bool reserve(uint32_t dir,unsigned need,Slot*out){
   if(!p[0]||p[0]==0xe5){out[run++]={lba,uint16_t(off)};return run==need?1:0;}
   run=0;return 0;
  }))return false;
+ if(run<need&&bits!=32&&dir==root)return fail("THE TOP FOLDER OF THIS DRIVE IS FULL. PUT IT IN A FOLDER.");
  while(run<need){
   uint32_t last,c;
   if(!last_cluster(dir,last))return false;
@@ -359,7 +365,7 @@ bool inside(uint32_t dir,uint32_t ancestor){
   if(dir==root||dir<2)return false;
   uint8_t b[512];if(!read(clba(dir),b))return true;   // unsure: refuse the move
   if(b[32]!='.'||b[33]!='.')return false;
-  dir=(uint32_t(u16(b+32+20))<<16)|u16(b+32+26);if(!dir)dir=root;
+  dir=(bits==32?uint32_t(u16(b+32+20))<<16:0)|u16(b+32+26);if(!dir)dir=root;
  }
  return true;
 }

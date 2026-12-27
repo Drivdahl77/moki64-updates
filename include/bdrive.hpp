@@ -10,7 +10,7 @@ struct BDrive{
  bool mount(fat32::Device d){is_ex=false;ex.mounted=false;fat.stamp=stamp;return taken_in(fat.mount(d));}
  bool mount_ex(fat32::Device d){is_ex=true;fat.mounted=false;ex.stamp=stamp;return taken_in(ex.mount(d));}
  void leave(const char* why){mounted=writable=fat.mounted=ex.mounted=false;error=why;}
- const char* kind()const{return is_ex?"EXFAT":"FAT32";}
+ const char* kind()const{return is_ex?"EXFAT":fat.kind();}
  uint64_t file_most()const{return is_ex?~0ull>>1:0xffffffffull;}
  uint64_t total_bytes()const{return is_ex?uint64_t(ex.clusters)*ex.cluster_bytes():uint64_t(fat.clusters)*fat.spc*512;}
  bool settle(){return !mounted||!is_ex||working||say(ex.settle());}            // the "in use" mark of exFAT goes away
@@ -22,7 +22,7 @@ struct BDrive{
  template<class F> bool mine(F call){error=nullptr;const bool ok=call();const char* own=error;say(ok);if(!ok&&own)error=own;return ok;}
  template<class F> bool write_stream(const char* p,uint64_t size,F fn){
   if(!mounted)return false;
-  if(size>file_most())return fail("A FAT32 DRIVE CANNOT HOLD A FILE OF 4 GB OR MORE.");
+  if(size>file_most())return fail("THIS KIND OF DRIVE CANNOT HOLD A FILE OF 4 GB OR MORE.");
   working=true;const bool ok=mine([&]{return is_ex?ex.write_stream(p,size,fn):fat.write_stream(p,uint32_t(size),fn);});working=false;return ok;}
  bool write_file(const char* p,const void* b,uint32_t n){return say(is_ex?ex.write_file(p,b,n):fat.write_file(p,b,n));}
  bool make_dir(const char* p){return say(is_ex?ex.make_dir(p):fat.make_dir(p));}
