@@ -32,7 +32,7 @@ int main(int n,char** v){
   if(sscanf(l,"click %d %d",&x,&y)==2){c.pointer(uint32_t(x),uint32_t(y),0);c.pointer(uint32_t(x),uint32_t(y),1);c.pointer(uint32_t(x),uint32_t(y),0);}
   else if(!strncmp(l,"type ",5))for(char* p=l+5;*p;++p){c.key(uint8_t(*p),true);c.key(uint8_t(*p),false);pump(20);}
   else if(sscanf(l,"key %i",&x)==1){c.key(uint32_t(x),true);c.key(uint32_t(x),false);}
-  else if(sscanf(l,"wheel %d %d",&x,&y)==2){c.pointer(uint32_t(x),uint32_t(y),16);c.pointer(uint32_t(x),uint32_t(y),0);}
+  else if(sscanf(l,"wheel %d %d",&x,&y)==2){for(int i=0;i<5;++i){c.pointer(uint32_t(x),uint32_t(y),16);c.pointer(uint32_t(x),uint32_t(y),0);}}
   else if(sscanf(l,"wait %d",&x)==1)pump(x);
   else if(sscanf(l,"size %d %d",&x,&y)==2){link_.size(uint32_t(x),uint32_t(y));pump(300);}
   else if(!strncmp(l,"shot ",5))ppm(l+5,c.w,c.h);}

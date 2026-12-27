@@ -149,7 +149,7 @@ def main():
     os.makedirs(DIR, mode=0o700, exist_ok=True); sys.stderr = open(os.path.join(DIR, 'moki.log'), 'a', buffering=1)
     screen = find(['Xvfb']); share = find(['x11vnc']); web = find(['google-chrome', 'google-chrome-stable', 'chromium', 'chromium-browser', 'brave-browser', 'firefox', 'firefox-esr'])
     missing = [n for n, p in (('xvfb', screen), ('x11vnc', share)) if not p]
-    if missing: stop('The Dell still needs: ' + ' and '.join(missing) + '.')
+    if missing: stop('The Dell needs ' + ' and '.join(missing) + ' first. Type this on the Dell: sudo apt install ' + ' '.join(missing))
     if not web: stop('There is no Firefox, Chrome or Chromium on the Dell.')
     auth = os.path.join(DIR, 'screen.key'); env = dict(os.environ, DISPLAY=DISPLAY, XAUTHORITY=auth, NO_AT_BRIDGE='1', GDK_BACKEND='x11', MOZ_ENABLE_WAYLAND='0')
     env.pop('WAYLAND_DISPLAY', None); os.environ['XAUTHORITY'] = auth
@@ -186,7 +186,7 @@ def main():
         if not m.managed: stop('The browser on the Dell did not start. See moki-browser/web.log there.')
     def sharing():
         a, b = socket.socketpair()
-        v = subprocess.Popen([share, '-inetd', '-display', DISPLAY, '-auth', auth, '-nopw', '-noxrecord', '-nobell', '-wait', '10', '-defer', '10', '-o', os.path.join(DIR, 'share.log')], stdin=b, stdout=b, stderr=subprocess.DEVNULL, env=env)
+        v = subprocess.Popen([share, '-inetd', '-display', DISPLAY, '-auth', auth, '-nopw', '-noxrecord', '-nobell', '-noprimary', '-nosetprimary', '-wait', '10', '-defer', '10', '-o', os.path.join(DIR, 'share.log')], stdin=b, stdout=b, stderr=subprocess.DEVNULL, env=env)
         b.close(); a.setblocking(False); return a, v
     relay(sharing, m)
 

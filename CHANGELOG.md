@@ -1,3 +1,11 @@
+## 0.99.0 - Open Door
+
+- Dell Browser, in the Start menu: Firefox, Chrome or Chromium runs on the Dell, and you see and use it in a window on MOKI. Real web sites, mail pages, forms, menus and pop-ups work. Make the window any size; the browser follows.
+- Everything goes through SSH, encrypted, with your name and password on the Dell. The password is not kept. The first time, the Dell's key is shown and remembered.
+- Close the window or turn MOKI off, and the browser keeps running on the Dell; connect again and the page is still there.
+- Copy and paste work both ways between the browser and MOKI (text).
+- The Dell needs xvfb, x11vnc and python3; the window says what is missing. No sound yet.
+
 ## 0.98.0 - Ask Away
 
 - The Browser's address box searches: type words such as Amazon or apple pie recipes and press Enter. A web address (amazon.com) still goes straight there. The search is FrogFind, the one Ruth uses; its pages are plain and open the results as simple pages.

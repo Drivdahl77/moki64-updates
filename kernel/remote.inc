@@ -198,8 +198,8 @@ void remote_mouse(bool held){rw_place();if(!held){rw.held=false;rw_buttons(0);}}
 void remote_hover(){if(rw.state==RwState::On&&focus==remote_window&&window_at_pointer()==remote_window)rw_place();}
 bool remote_context(){if(rw.state!=RwState::On)return false;if(rw_place()){rw_buttons(0);rw_buttons(4);rw_buttons(0);}return true;}
 void remote_wheel(int ticks){
- if(!ticks||rw.state!=RwState::On||window_at_pointer()!=remote_window||!rw_place())return;
- for(int i=0;i<(ticks<0?-ticks:ticks)&&i<8;++i){rw_buttons(ticks<0?8:16);rw_buttons(0);}}
+ if(!ticks||rw.state!=RwState::On||menu||ctx_open()||window_at_pointer()!=remote_window||!rw_place())return;
+ for(int i=0;i<(ticks<0?-ticks:ticks)&&i<8;++i){rw_buttons(ticks>0?8:16);rw_buttons(0);}}
 void remote_key(char c){
  if(rw.state!=RwState::On){
   dirty=true;
