@@ -40,13 +40,15 @@ uint32_t aic_net_receive(uint8_t* out,uint32_t cap){
 }
 uint64_t aic_counter(unsigned w){return w==0?aic_rx_count:w==1?aic_rx_drop:w==2?aic_tx_count:aic_tx_fail;}
 bool aic_net_link(){return aic_link.up;}
-// Every 6 seconds Linux sends the card a small "still here" message; so do we.
+// Every 6 seconds Linux asks the card how the link to the router is; so do we.
 void aic_tick(){
  if(!aic_link.up||!aio.ready)return;
  const uint64_t now=perf::ticks(),per=tsc_per_ms?tsc_per_ms:1000000;
  if(now-aic_last_ka<per*6000)return;
  aic_last_ka=now;
- if(aic_send_p(aic_p75_idx,[](uint8_t* m){m[0]=uint8_t(aic_link.ap_idx);}))aic_recv(200);
+ if(aic_send_p(aic_p75_idx,[](uint8_t* m){m[0]=uint8_t(aic_link.ap_idx);}))
+  for(unsigned i=0;i<3;++i){                                                     // 0.105.0: the answer has the signal in it. Something else the card had to tell can come first
+   const unsigned id=aic_recv(200);if(id==118)aic_air.answer(virt(aio.inbuf)+16,aio.in_len-16);if(!id||id==118)break;}
 }
 #ifdef USB_HOST_TEST
 void aic_watchdog(){}

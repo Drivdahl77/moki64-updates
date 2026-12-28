@@ -387,7 +387,8 @@ void wifi_card(){
  // a whole TCP window (32 pieces) during one long drawing
  lost=0;for(int k=0;k<32;++k)if(!deliver(1,true))++lost;CHECK(!lost);drain(1000);CHECK(got==sent);
  for(int k=0;k<60;++k)if(!deliver(1,true))++lost;CHECK(lost==12);drain(1000);CHECK(got==sent&&aio.line.most==48);     // 48 is the end of it
- lag_wifi(false);CHECK(output.find("UP TO 48 OF 48")!=std::string::npos);lag_wifi(true);CHECK(!aio.line.most);
+ {const uint8_t r[9]={0,0,0,0,7,0,0,0,uint8_t(-63)};aic_air.answer(r,9);}
+ lag_wifi(false);CHECK(output.find("MAY DOZE; SIGNAL -63, WEAKEST -63 (-40 STRONG, -80 WEAK); FAILED 7, MOST 7")!=std::string::npos);CHECK(output.find("UP TO 48 OF 48")!=std::string::npos);lag_wifi(true);CHECK(!aio.line.most);
  sim::slots[5].used=false;aio.ready=false;wifi_hook=nullptr;wf.ok=false;aic_link.up=false;
  printf("Wi-Fi card: %u frames, none lost\n",got);
 }

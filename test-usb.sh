@@ -5,6 +5,8 @@ cd "$(dirname "$0")"
 mkdir -p build
 g++ -std=c++20 -g -fsanitize=address,undefined -Wall -Wextra -Wno-misleading-indentation -Itests/btfw -Iinclude tests/usb.cpp -o build/usb-test
 ASAN_OPTIONS=detect_leaks=0 ./build/usb-test
+g++ -std=c++20 -g -fsanitize=address,undefined -Wall -Wextra -Wno-misleading-indentation -Iinclude tests/aicset.cpp -o build/aicset-test
+./build/aicset-test
 g++ -std=c++20 -g -fsanitize=address,undefined -Wall -Wextra -Iinclude tests/disks.cpp -o build/disks-test
 ./build/disks-test
 g++ -std=c++20 -g -fsanitize=address,undefined -Wall -Wextra -Iinclude tests/power.cpp -o build/power-test

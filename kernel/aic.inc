@@ -1,6 +1,7 @@
 // AIC8800DC USB Wi-Fi card (0.42.0): wake it up by replaying what Linux sends, show its MAC, list networks.
 // Included inside namespace usbx. Everything has time-outs. UNVERIFIED on real hardware until Joe tries it.
 #include "aic_replay.inc"
+#include "../include/aicset.hpp"
 #include "../include/rxline.hpp"
 constexpr unsigned aic_rx_n=48;             // 0.102.0: buffers that lie ready for what the card receives; more than a whole TCP window (32 pieces)
 struct AicIo{
@@ -96,15 +97,17 @@ unsigned aic_recv(unsigned ms){
  const uint8_t* r=virt(aio.inbuf);
  return r[4]|(r[5]<<8);
 }
-uint8_t aic_mac[6]={0,0,0,0,0,0};
+uint8_t aic_mac[6]={0,0,0,0,0,0};aicset::Air aic_air;bool aic_awake=false;             // aic_awake: the card was told not to doze, and it answered
 void aic_hex2(unsigned v){char t[12];hex_text(v,2,t);say(t);}
 bool aic_wake(){
- unsigned bad=0,silent=0,shown=0;
+ unsigned bad=0,silent=0,shown=0;aic_awake=false;
  for(unsigned k=0;k<aic_startup_n;++k){
-  if(!aic_send(k)){say("COULD NOT SEND MESSAGE ");number(k);say(".\n");return false;}
+  bool woke=false;
+  if(!aic_send_p(k,[&](uint8_t* m){woke=aicset::stay_awake(aic_id[k],aic_len[k],m);})){say("COULD NOT SEND MESSAGE ");number(k);say(".\n");return false;}
   const unsigned id=aic_recv(aic_id[k]==0x69?1500:700);
   if(!id){++silent;if(silent>=3){say("THE CARD STOPPED ANSWERING AT MESSAGE ");number(k);say(" OF ");number(aic_startup_n);say(".\n");return false;}continue;}
   if(aic_expect[k]&&id!=aic_expect[k]){++bad;if(shown<3){++shown;say("   MESSAGE ");number(k);say(": EXPECTED ANSWER ");say_hex(aic_expect[k],4);say(", GOT ");say_hex(id,4);say("\n");}}
+  if(woke&&id==aic_expect[k])aic_awake=true;
   const uint8_t* r=virt(aio.inbuf);
   if(id==0x74&&aio.in_len>=22){for(unsigned i=0;i<6;++i)aic_mac[i]=r[16+i];say("   CARD MAC ADDRESS: ");for(unsigned i=0;i<6;++i){if(i)say(":");aic_hex2(r[16+i]);}say("\n");}
   if(id==0x81&&aio.in_len>=36){say("   CARD SOFTWARE: ");say_text(r+16,32);say("\n");}

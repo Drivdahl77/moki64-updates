@@ -546,8 +546,11 @@ void usb_switch(){
 void usb_switch(){usbx::usb_switch();}
 void cmd_aic(unsigned what){usbx::aic_command(what);}
 void lag_wifi(bool reset){                                                     // 0.102.0: a part of LAG
- using namespace usbx;if(!aio.ready)return;if(reset){aio.line.count_again();return;}
+ using namespace usbx;if(!aio.ready)return;if(reset){aio.line.count_again();aic_air=aicset::Air();return;}
  say("  WI-FI: UP TO ");number(aio.line.most);say(" OF ");number(aic_rx_n);say(" DELIVERIES WAITED AT ONCE; NO ROOM LEFT ");number(aio.line.full);say(" TIMES; ");number(aic_rx_drop);say(" DROPPED; ");number(aic_tx_fail);say(" NOT SENT\n");
+ say("  WI-FI CARD: ");say(aic_awake?"STAYS AWAKE":"MAY DOZE");
+ if(aic_air.asked){const auto dbm=[](int v){if(v<0)say("-");number(unsigned(v<0?-v:v));};say("; SIGNAL ");dbm(aic_air.signal);say(", WEAKEST ");dbm(aic_air.weakest);say(" (-40 STRONG, -80 WEAK); FAILED ");number(aic_air.fail);say(", MOST ");number(aic_air.fail_most);}
+ say("\n");
 }
 void cmd_bt(unsigned mode){usbx::quiet=false;usbx::bt_command(mode);}
 

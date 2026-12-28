@@ -1,3 +1,8 @@
+## 0.105.0 - Wide Awake
+
+- Wi-Fi: the card no longer saves power. It could doze for a moment, and until it woke the router kept what was meant for MOKI; that can make a video in the Dell Browser stand still. The battery may last a little shorter.
+- LAG tells whether the Wi-Fi card stays awake, how strong the signal is, how weak it has been, and how many frames the card could not deliver.
+
 ## 0.104.0 - Say It Again
 
 - Dell Browser: when MOKI asks the Dell for the next picture and the Dell does not confirm it, MOKI now asks again after about 0.04 to 0.2 seconds. Before, it took 0.2 to 0.8 seconds, and the video stood still for that long.
