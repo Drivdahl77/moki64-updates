@@ -1,3 +1,9 @@
+## 0.104.0 - Say It Again
+
+- Dell Browser: when MOKI asks the Dell for the next picture and the Dell does not confirm it, MOKI now asks again after about 0.04 to 0.2 seconds. Before, it took 0.2 to 0.8 seconds, and the video stood still for that long.
+- Wi-Fi: a frame of exactly 512, 1024 or 1536 bytes could get stuck in the card together with the one after it. It gets one extra byte now, as Linux does.
+- LAG also tells how often MOKI had to ask the Dell again, and how many Wi-Fi frames could not be handed to the card.
+
 ## 0.103.0 - Ask Again
 
 - Network: when a piece that MOKI sent gets lost, it is sent again after 0.2 to 0.3 seconds. Before, that took 1 to 1.5 seconds, and a video in the Dell Browser stood still for that long whenever MOKI's question for the next picture got lost.

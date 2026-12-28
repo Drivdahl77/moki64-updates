@@ -764,9 +764,9 @@ void prog_waiting_paint(){
 }
 // 0.103.0: a part of LAG: did a video in the Dell Browser stand still, and why (include/waits.hpp)
 void lag_dell(bool reset){
- auto& w=gui::rw_waits;if(reset){w.reset(sys_now());return;}
+ auto& w=gui::rw_waits;if(reset){gui::rw_nudge.again=0;w.reset(sys_now());return;}
  if(!w.pictures)return;
- say("  DELL BROWSER: ");number(w.pictures);say(" PICTURES; LONGEST WAIT IN A VIDEO ");number(w.longest);say(" MS");if(w.longest){say(" (");say(gui::waits::names[w.why]);say(")");}
+ say("  DELL BROWSER: ");number(w.pictures);say(" PICTURES, ASKED AGAIN ");number(gui::rw_nudge.again);say(" TIMES; LONGEST WAIT IN A VIDEO ");number(w.longest);say(" MS");if(w.longest){say(" (");say(gui::waits::names[w.why]);say(")");}
  say("\n  WAITS OVER ");number(gui::waits::slow_ms);say(" MS:\n");for(unsigned k=0;k<gui::waits::kinds;++k){say("    ");number(w.slow[k]);say("  ");say(gui::waits::names[k]);say("\n");}
 }
 void desktop_once(){

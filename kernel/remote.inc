@@ -8,6 +8,8 @@
 // The computer and the name typed last are in the person's own DELLWEB.TXT.
 #include "../include/rfb.hpp"
 #include "../include/waits.hpp"
+#include "../include/nudge.hpp"
+#include "lwip/priv/tcp_priv.h"
 extern "C" const uint8_t dell_web_start[],dell_web_end[];
 enum class RwState:uint8_t{Form,Lookup,Connect,Trust,Login,Start,On,Again};      // Again: the link broke, and it waits a little before the next try
 rfb::Room rw_room;rfb::Client rw_c;rfb::Link rw_l;ssh2::Client rw_ssh;
@@ -20,7 +22,7 @@ struct RemoteWin{
  bool held=false,moved=false;int mx=-1,my=-1;uint32_t clip_known=0;bool pieces=false,fresh=false;      // fresh (0.102.0): only the picture is new; rw_show() draws that part
 };
 RemoteWin rw{};
-waits::Waits rw_waits;uint32_t rw_counted=0;                                                     // 0.103.0: why a video stood still, for LAG
+waits::Waits rw_waits;nudge::Nudge rw_nudge;uint32_t rw_counted=0;                                                     // 0.103.0: why a video stood still, for LAG
 bool rw_sizing();                                                                               // desktop.inc: the edge of a window is being dragged
 int rw_cw(const Window& w){return w.w-8;}int rw_ch(const Window& w){return w.h-35;}
 void rw_note(const char* t,bool bad){copystr(rw.note,t,sizeof rw.note);rw.bad=bad;dirty=true;}
@@ -159,6 +161,8 @@ void rw_tick(){
     if((rw.w!=rw.said_w||rw.h!=rw.said_h)&&sys_now()-rw.size_at>250){rw.said_w=rw.w;rw.said_h=rw.h;rw_l.size(uint32_t(rw.w),uint32_t(rw.h));}}
    while(rw_c.out_n){const size_t k=rw_ssh.write(rw_c.out,rw_c.out_n);if(!k)break;rw_c.sent(uint32_t(k));}}
   if(rw.state==RwState::Start&&sys_now()-rw.since>60000){rw_broke("The Dell took too long. Try once more.");return;}
+  // 0.104.0: the question for the next picture is not confirmed: say it again soon
+  if(rw.pcb&&rw_nudge.look(sys_now(),rw.pcb->unacked!=nullptr)&&tcp_rexmit(rw.pcb)==ERR_OK)tcp_output(rw.pcb);
  }else if(rw.state==RwState::Login&&sys_now()-rw.since>20000){rw_broke("The Dell stopped answering.");return;}
  rw_send();
 }

@@ -31,7 +31,10 @@ unsigned aic_ask(const char* label,char* out,unsigned max,bool secret){
 // Sends one Ethernet frame (see aicframe.inc for the card's own header).
 bool aic_tx(const uint8_t* dst,uint16_t ethertype,const uint8_t* payload,unsigned plen,uint32_t status_addr){
  if(plen>1500)return false;
- const unsigned total=aic_build_tx(virt(aio.txbuf),dst,aic_mac,ethertype,payload,plen,status_addr,aic_link.ap_idx);
+ unsigned total=aic_build_tx(virt(aio.txbuf),dst,aic_mac,ethertype,payload,plen,status_addr,aic_link.ap_idx);
+ // 0.104.0: a USB transfer ends with a packet that is not full. At exactly 512, 1024 or 1536 bytes the card would wait for more, and take the next frame
+ // for the rest of this one: both are lost. One byte extra ends it; Linux does the same.
+ if(total%512==0)virt(aio.txbuf)[total++]=0;
  aio.d_out_done=false;
  aio.ro1.push(aio.txbuf,total,(1u<<10)|(1u<<5)|(1u<<2));
  wr(X.db,4*wf.dev.slot,AIC_DCI_O1);

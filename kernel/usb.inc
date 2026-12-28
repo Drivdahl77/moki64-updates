@@ -547,7 +547,7 @@ void usb_switch(){usbx::usb_switch();}
 void cmd_aic(unsigned what){usbx::aic_command(what);}
 void lag_wifi(bool reset){                                                     // 0.102.0: a part of LAG
  using namespace usbx;if(!aio.ready)return;if(reset){aio.line.count_again();return;}
- say("  WI-FI: UP TO ");number(aio.line.most);say(" OF ");number(aic_rx_n);say(" DELIVERIES WAITED AT ONCE; NO ROOM LEFT ");number(aio.line.full);say(" TIMES; ");number(aic_rx_drop);say(" DROPPED\n");
+ say("  WI-FI: UP TO ");number(aio.line.most);say(" OF ");number(aic_rx_n);say(" DELIVERIES WAITED AT ONCE; NO ROOM LEFT ");number(aio.line.full);say(" TIMES; ");number(aic_rx_drop);say(" DROPPED; ");number(aic_tx_fail);say(" NOT SENT\n");
 }
 void cmd_bt(unsigned mode){usbx::quiet=false;usbx::bt_command(mode);}
 
