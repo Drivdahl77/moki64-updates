@@ -65,7 +65,10 @@
 #define TCP_SND_BUF                 (48 * TCP_MSS)   /* 0.66.6: was 16; a whole 64 KB SMB write now fits at once (saving to Z:) */
 #define TCP_SND_QUEUELEN            ((4 * (TCP_SND_BUF) + (TCP_MSS - 1)) / (TCP_MSS))
 #define TCP_QUEUE_OOSEQ             1
-#define LWIP_TCP_SACK_OUT           0
+#define LWIP_TCP_SACK_OUT           1            /* 0.103.0: tell the other side exactly which pieces are missing */
+/* 0.103.0: lwIP looks at its clock only twice a second, so a lost piece of ours was sent again after 1 to 1.5 seconds: a video in the Dell Browser stood
+ * still that long whenever MOKI's question for the next picture got lost. Ten times a second makes it 0.2 to 0.3 seconds, as on Linux. */
+#define TCP_TMR_INTERVAL            50
 #define LWIP_WND_SCALE              1
 #define TCP_RCV_SCALE               2
 #define LWIP_TCP_KEEPALIVE          1

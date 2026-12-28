@@ -32,5 +32,10 @@ g++ -std=c++20 -O2 -fsanitize=address,undefined -Iinclude tests/html_fuzz.cpp -o
 ASAN_OPTIONS=detect_leaks=0 ./build/html-fuzz 20000
 ./build/rtw-tests
 ./build/web-gui build/web-shots
+# pictures over a bad connection (0.103.0), without the slow address checks
+mkdir -p build/net-loss-objects
+for f in third_party/lwip/src/core/*.c third_party/lwip/src/core/ipv4/*.c third_party/lwip/src/netif/ethernet.c; do gcc -std=c11 -O2 -Ithird_party/lwip-port/include -Ithird_party/lwip/src/include -c "$f" -o build/net-loss-objects/$(basename "$f").o; done
+g++ -std=c++20 -O2 -Wall -Wextra -Wno-misleading-indentation -Iinclude -Ithird_party/lwip-port/include -Ithird_party/lwip/src/include tests/net_loss.cpp build/net-loss-objects/*.o -o build/net-loss
+[ "$(id -u)" = 0 ] && [ -e /dev/net/tun ] && python3 scripts/net_loss.py "$PWD/build/net-loss"
 python3 scripts/net_tap_test.py build/net-host build/net-shell "build/web-gui build/web-shots"
 echo "Browser screenshots (PPM) are in build/web-shots/"

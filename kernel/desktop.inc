@@ -762,6 +762,13 @@ void prog_waiting_paint(){
   return;}
  tu_text(prog_ox+24,prog_oy+72,tuey::default_style,"Working...",0x506070);}
 }
+// 0.103.0: a part of LAG: did a video in the Dell Browser stand still, and why (include/waits.hpp)
+void lag_dell(bool reset){
+ auto& w=gui::rw_waits;if(reset){w.reset(sys_now());return;}
+ if(!w.pictures)return;
+ say("  DELL BROWSER: ");number(w.pictures);say(" PICTURES; LONGEST WAIT IN A VIDEO ");number(w.longest);say(" MS");if(w.longest){say(" (");say(gui::waits::names[w.why]);say(")");}
+ say("\n  WAITS OVER ");number(gui::waits::slow_ms);say(" MS:\n");for(unsigned k=0;k<gui::waits::kinds;++k){say("    ");number(w.slow[k]);say("  ");say(gui::waits::names[k]);say("\n");}
+}
 void desktop_once(){
  userland::drawing_flag=&gui::prog_drawing;userland::finished_hook=&gui::prog_finished;userland::waiting_paint=&gui::prog_waiting_paint;userland::paused_hook=&gui::prog_paused;
  using namespace gui;

@@ -1,3 +1,9 @@
+## 0.103.0 - Ask Again
+
+- Network: when a piece that MOKI sent gets lost, it is sent again after 0.2 to 0.3 seconds. Before, that took 1 to 1.5 seconds, and a video in the Dell Browser stood still for that long whenever MOKI's question for the next picture got lost.
+- MOKI also tells the other computer exactly which pieces are missing, so that it can send just those again.
+- LAG tells how long a video in the Dell Browser had to wait for a picture, and why: a piece got lost, the Dell did not confirm, the rest of a picture did not come, or the Dell sent nothing.
+
 ## 0.102.0 - Steady Hand
 
 - Dell Browser: only the part of the page that changed is drawn, and only where you can see it. Before, every picture of a video had MOKI draw the whole desktop again, with every open window.

@@ -453,15 +453,15 @@ void net_tick(){
  else{if(a-l.last>l.whole){l.whole=a-l.last;l.worst_at=a;}if(tsc_per_ms&&a-l.last>50*tsc_per_ms)++l.slow;}
  l.last=d;most(l.net,b-a);most(l.usb,c-b);most(l.pad,d-c);
 }
-void lag_wifi(bool reset);
+void lag_wifi(bool reset);void lag_dell(bool reset);
 void cmd_lag(bool reset){
- if(reset){lagstat=Lag{};lag_wifi(true);say("LAG: COUNTING FROM NOW.\n");return;}
+ if(reset){lagstat=Lag{};lag_wifi(true);lag_dell(true);say("LAG: COUNTING FROM NOW.\n");return;}
  const Lag l=lagstat;const uint64_t per=tsc_per_ms?tsc_per_ms:1000000,now=perf::ticks();
  const auto line=[&](const char* s,uint64_t v){say(s);number(v/per);say(" MS\n");};
  say("LONGEST PAUSES IN THE LAST ");number((now-l.start)/per/1000);say(" SECONDS:\n");
  say("  BETWEEN TWO ROUNDS   ");number(l.whole/per);say(" MS (");number((now-l.worst_at)/per/1000);say(" S AGO)\n");
  line("  NETWORK              ",l.net);line("  USB AND WI-FI CARD   ",l.usb);line("  TOUCHPAD             ",l.pad);
- say("  PAUSES OVER 50 MS    ");number(l.slow);say("\n");lag_wifi(false);say("TYPE LAG RESET TO START COUNTING AGAIN.\n");
+ say("  PAUSES OVER 50 MS    ");number(l.slow);say("\n");lag_wifi(false);lag_dell(false);say("TYPE LAG RESET TO START COUNTING AGAIN.\n");
 }
 #include "usb.inc"
 #include "i2c.inc"

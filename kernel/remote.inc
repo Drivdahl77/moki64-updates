@@ -7,6 +7,7 @@
 // window is closed, the browser over there is closed, or something says no.
 // The computer and the name typed last are in the person's own DELLWEB.TXT.
 #include "../include/rfb.hpp"
+#include "../include/waits.hpp"
 extern "C" const uint8_t dell_web_start[],dell_web_end[];
 enum class RwState:uint8_t{Form,Lookup,Connect,Trust,Login,Start,On,Again};      // Again: the link broke, and it waits a little before the next try
 rfb::Room rw_room;rfb::Client rw_c;rfb::Link rw_l;ssh2::Client rw_ssh;
@@ -19,6 +20,7 @@ struct RemoteWin{
  bool held=false,moved=false;int mx=-1,my=-1;uint32_t clip_known=0;bool pieces=false,fresh=false;      // fresh (0.102.0): only the picture is new; rw_show() draws that part
 };
 RemoteWin rw{};
+waits::Waits rw_waits;uint32_t rw_counted=0;                                                     // 0.103.0: why a video stood still, for LAG
 bool rw_sizing();                                                                               // desktop.inc: the edge of a window is being dragged
 int rw_cw(const Window& w){return w.w-8;}int rw_ch(const Window& w){return w.h-35;}
 void rw_note(const char* t,bool bad){copystr(rw.note,t,sizeof rw.note);rw.bad=bad;dirty=true;}
@@ -147,6 +149,9 @@ void rw_tick(){
    if(rw_c.changed){rw_c.changed=false;if(w.hidden)rw_c.fresh();else if(rw_c.resized||rw.state!=RwState::On){rw_c.resized=false;dirty=true;}else rw.fresh=true;}
    if(rw_c.clip_new){rw_c.clip_new=false;if(rw_c.clip_n){clip_put(-1,rw_c.clip,rw_c.clip_n);rw.clip_known=clip_serial;}}
    if(rw.moved&&rw_c.out_n<2000){rw.moved=false;rw_c.pointer(uint32_t(rw.mx),uint32_t(rw.my),rw.held?1:0);}
+   if(rw.state!=RwState::On||w.hidden){rw_waits.skip();rw_counted=rw_c.updates;}
+   else if(rw_c.updates!=rw_counted){rw_counted=rw_c.updates;rw_waits.picture(sys_now());}
+   else rw_waits.waiting(sys_now(),!rw.pcb||rw.pcb->ooseq?waits::Missing:rw.pcb->unacked||rw.pcb->unsent||rw_ssh.out_n?waits::Asked:rw_c.rects||rw_c.n!=rw_c.at||rw_l.left||rw_l.head_n?waits::Half:waits::Nothing);
    if(!rw_c.asked&&!w.hidden)rw_c.ask(rw_c.whole);}
   if(rw.script>=n){
    if(rw_l.sharings&&!rw_sizing()&&!w.hidden){                                              // the window has another size: once it stays that way, the browser gets it too
