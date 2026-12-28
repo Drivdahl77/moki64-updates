@@ -1,3 +1,12 @@
+## 0.101.0 - Lookout
+
+- Task Manager: which programs are running, how much of the processor and the memory each one uses, new every second. Press Ctrl+Shift+Esc, or right-click the taskbar, or use the Start menu.
+- End Task closes a program that hangs. It asks first, because what was not saved is lost. The memory comes back at once, and the program can be opened again.
+- Performance shows a graph for every core of the processor and one for the memory, over the last minute.
+- MOKI itself has a line too, with what it is busy with: drawing the screen, the network, the Dell Browser, or something else.
+- Percentages are of the whole computer: on a computer with four cores, a program that keeps one core busy shows 25%.
+- Repaired: when Moki Studio crashed or was ended while it played or recorded, the sound chip went on using memory that was no longer Studio's. The sound chip is stopped first now.
+
 ## 0.100.0 - Loudspeaker
 
 - An equalizer in the Player. Click "EQ" at the top right: six sliders from deep bass to treble, each with a meter behind it that shows how loud that part of the music is right now. You hear a change at once, while the song plays.

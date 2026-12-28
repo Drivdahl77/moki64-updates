@@ -91,7 +91,7 @@ void fit(Window&){}
 int window_at_pointer(){for(int id:{settings_window,book_window,tuey_window,console_window}){const auto& w=windows[id];if(w.open&&!w.hidden&&hit(w.x,w.y,w.w,w.h))return id;}return -1;}
 std::vector<int> launched;
 void launch(int id){launched.push_back(id);menu=false;}
-void rw_launch(){}bool remote_context(){return false;}
+void rw_launch(){}void tm_launch(){}const uint8_t* taskman_icon(){static uint8_t p[1024];return p;}bool remote_context(){return false;}
 void my_programs(){}bool code_open(const char*){return true;}
 void web_launch(){}
 bool spp_use(){return false;}bool spp_page(){return false;}void spp_open(){}void spp_paint(const Window&){}void spp_click(const Window&){}void spp_key(char){}void spp_wheel(int){}
@@ -277,8 +277,8 @@ int main(int argc,char**argv){
  {const char* t="DIR /W\tC:\\\nsecond line";clip_put(-1,t,uint32_t(strlen(t)));}pointer_x=300;pointer_y=250;
  CHECK(open_context_menu()&&ctx.owner==CTX_CONSOLE);click_item("Paste");CHECK(console_typed=="DIR /W C:\\");
  clip_text_len=0;pointer_x=300;pointer_y=250;CHECK(open_context_menu()&&!ctx.items[0].enabled);click_item("Paste");CHECK(console_typed=="DIR /W C:\\");
- // a taskbar right-click opens nothing
- pointer_y=height-10;CHECK(!open_context_menu()&&!ctx_open());
+ // a right-click on the taskbar offers the Task Manager (0.101.0)
+ pointer_y=height-10;CHECK(open_context_menu()&&ctx_open()&&ctx.items[0].cmd==DC_TASKS);
  printf("Clipboard and right-click tests passed: %u checks\n",checks);
  return 0;
 }

@@ -60,6 +60,17 @@ bool stp_syscall(uint64_t* r){
  if(n==55){uint64_t b=0;r[14]=st_b_free(b)?b:~0ull;return true;}                 // room left on B:
  return false;
 }
+// 0.101.0: Studio's memory is about to be taken away (it crashed, or was ended while it played or recorded). The sound chip reads and writes
+// that memory by itself, so it is stopped first; otherwise a recording would go on into pages that belong to somebody else by then.
+void stp_silence(){
+ if(!stp_nabm)return;
+ StudioIo io;
+ for(unsigned k=0;k<2;++k){
+  const uint16_t cr=uint16_t(stp_nabm+(k?0x1b:0x0b));                  // recording, then playing
+  if(!(io.in8(cr)&1))continue;
+  io.out8(cr,0);if(st_hda_mode)continue;
+  io.out8(cr,2);for(unsigned n=0;n<2000&&(io.in8(cr)&2);++n)io.pause();}
+}
 // ---- the window host -------------------------------------------------------------------------------------------------
 // Moki Studio's window (studio_window) is the program's picture. The kernel draws the frame, sends keys and the mouse as events
 // and calls the program on every pass of the desktop loop while sound is playing or recording. The program stays loaded when the
@@ -99,7 +110,7 @@ bool stp_load(){
  if(from_file&&!userland::load(img,fsize)){log("STUDIO: C:\\APPS\\STUDIO.APP did not load; using the built-in copy\n");from_file=false;img=app_studio_start;fsize=size_t(app_studio_end-app_studio_start);}
  if(!from_file&&!userland::load(img,fsize))return false;
  log(from_file?"STUDIO PROGRAM LOADED FROM C:\\APPS\\STUDIO.APP\n":"STUDIO PROGRAM LOADED FROM THE BUILT-IN COPY\n");
- userland::procs[stp_slot].gui_call=&stp_gui_call;sth.program=true;sth.capture=false;sth.fast=false;sth.tick_at=0;
+ userland::before_release=&stp_silence;userland::procs[stp_slot].gui_call=&stp_gui_call;sth.program=true;sth.capture=false;sth.fast=false;sth.tick_at=0;
  return true;
 }
 // Opens Moki Studio's window with the program. False when the program could not start (the built-in Studio is used then).

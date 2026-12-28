@@ -1,12 +1,12 @@
 extern "C" const uint8_t ruth_icon_16[];
 // The start menu (0.18.0): the MOKI64 button at the left of the taskbar opens it.
 // Every program is here, with its icon. Included by desktop.inc after settings.inc.
-enum StartAction:uint8_t{SA_FILES,SA_TUEY,SA_BOOK,SA_CALC,SA_RUTH,SA_CONSOLE,SA_BROWSER,SA_LAN,SA_CONTROL,SA_SEPARATOR,SA_ABOUT,SA_EXIT,SA_RESTART,SA_SHUTDOWN,SA_PLAYER,SA_STUDIO,SA_SOLITAIRE,SA_LOGOUT,SA_PRINTQ,SA_HEARTS,SA_FLIGHT,SA_MINE,SA_CODE,SA_DELLWEB};   // (new ones go last: the numbers are saved in DESKTOP.TXT)
+enum StartAction:uint8_t{SA_FILES,SA_TUEY,SA_BOOK,SA_CALC,SA_RUTH,SA_CONSOLE,SA_BROWSER,SA_LAN,SA_CONTROL,SA_SEPARATOR,SA_ABOUT,SA_EXIT,SA_RESTART,SA_SHUTDOWN,SA_PLAYER,SA_STUDIO,SA_SOLITAIRE,SA_LOGOUT,SA_PRINTQ,SA_HEARTS,SA_FLIGHT,SA_MINE,SA_CODE,SA_DELLWEB,SA_TASKS};   // (new ones go last: the numbers are saved in DESKTOP.TXT)
 struct StartItem{const char* name;const char* hint;StartAction action;};
 constexpr StartItem start_items[]={
  {"Files","Browse drives C: and B:",SA_FILES},{"Wordsmith","Word processor",SA_TUEY},{"Bookkeeper","Spreadsheet",SA_BOOK},{"Calculator","Basic and scientific",SA_CALC},{"Ruth","Your assistant (Ctrl+Space)",SA_RUTH},
  {"Console","Commands",SA_CONSOLE},{"Browser","Web pages (http://)",SA_BROWSER},{"Dell Browser","Firefox or Chrome, on the Dell",SA_DELLWEB},{"My Network","Printers and devices at home",SA_LAN},{"Print Queue","Jobs waiting to print",SA_PRINTQ},{"Player","Play WAV music",SA_PLAYER},{"Moki Studio","Record and mix music",SA_STUDIO},{"Solitaire","Card game",SA_SOLITAIRE},{"Hearts","Card game for four",SA_HEARTS},{"Moki Flight","Fly for a living",SA_FLIGHT},{"Moki Code","Write your own programs",SA_CODE},{"My Programs","Programs in C:\\PROGRAMS",SA_MINE},{"Control Panel","Clock, desktop, mouse",SA_CONTROL},
- {"","",SA_SEPARATOR},{"About MOKI 64","",SA_ABOUT},{"Exit to Console","Full-screen console",SA_EXIT},
+ {"Task Manager","What is running (Ctrl+Shift+Esc)",SA_TASKS},{"","",SA_SEPARATOR},{"About MOKI 64","",SA_ABOUT},{"Exit to Console","Full-screen console",SA_EXIT},
  {"Log Out","Switch to another person",SA_LOGOUT},{"Restart","Save and restart the computer",SA_RESTART},{"Shut Down","Save and power off",SA_SHUTDOWN}};
 StartAction power_arm=SA_SEPARATOR;   // 0.47.0: the first click on Restart or Shut Down arms it; a second click does it
 constexpr int start_count=sizeof start_items/sizeof start_items[0];
@@ -24,6 +24,7 @@ int start_item_at(){
  return -1;
 }
 // 0.66.46: Solitaire has no picture file: a playing card with a red heart, drawn with boxes at 1x (Start menu) or 2x (desktop).
+const uint8_t* taskman_icon();                                            // taskman.inc
 void solitaire_art(int x,int y,int s){
  const uint32_t red=0xc0392b;
  box(x,y,16*s,22*s,0x8a97a1);box(x+s,y+s,14*s,20*s,0xffffff);
@@ -57,6 +58,7 @@ void start_icon(StartAction a,int x,int y){
   case SA_BROWSER:tu_rgba(x+4,y+4,web_icon_16,16);break;
   case SA_DELLWEB:box(x+1,y+3,22,15,0x7d8b96);box(x+3,y+5,18,11,0x101820);box(x+9,y+18,6,2,0x7d8b96);box(x+6,y+20,12,1,0x7d8b96);tu_rgba(x+4,y+2,web_icon_16,16);break;
   case SA_LAN:tu_rgba(x+4,y+4,lan_icon_16,16);break;
+  case SA_TASKS:tu_rgba(x+4,y+4,taskman_icon(),16);break;
   case SA_PRINTQ:box(x+7,y+3,10,6,0xffffff);box(x+3,y+8,18,9,0xd5e6ee);box(x+6,y+14,12,7,0xffffff);box(x+6,y+14,12,1,0x7d8b96);box(x+17,y+10,2,2,0x6fd38c);break;
   case SA_ABOUT:box(x+3,y+3,18,18,0x3d718a);box(x+11,y+6,2,2,0xffffff);box(x+11,y+10,2,8,0xffffff);break;
   case SA_EXIT:box(x+3,y+4,12,16,0x7d8b96);box(x+5,y+6,8,12,0x23303b);box(x+12,y+11,9,2,0xf3d283);box(x+18,y+9,2,6,0xf3d283);break;
@@ -99,10 +101,10 @@ void start_activate(int i){
  power_arm=SA_SEPARATOR;menu=false;dirty=true;
  start_launch(start_items[i].action);
 }
-void rw_launch();bool code_open(const char* path);void my_programs();                                              // desktop.inc
+void tm_launch();void rw_launch();bool code_open(const char* path);void my_programs();                                              // desktop.inc
 void start_launch(StartAction a){
  switch(a){
-  case SA_FILES:launch(0);break;case SA_BROWSER:web_launch();break;case SA_DELLWEB:rw_launch();break;case SA_LAN:lan_launch();break;case SA_PRINTQ:pw_launch();break;case SA_CONSOLE:launch(2);break;
+  case SA_FILES:launch(0);break;case SA_BROWSER:web_launch();break;case SA_DELLWEB:rw_launch();break;case SA_TASKS:tm_launch();break;case SA_LAN:lan_launch();break;case SA_PRINTQ:pw_launch();break;case SA_CONSOLE:launch(2);break;
   case SA_ABOUT:launch(3);break;case SA_EXIT:launch(4);break;
   case SA_TUEY:wordsmith_open(nullptr);break;case SA_BOOK:bookkeeper_open(nullptr);break;case SA_CALC:calc_launch_program();break;case SA_PLAYER:player_launch();break;case SA_STUDIO:studio_launch();break;case SA_SOLITAIRE:solitaire_launch();break;case SA_HEARTS:hearts_launch();break;case SA_FLIGHT:flight_launch();break;case SA_MINE:my_programs();break;case SA_CODE:code_open(nullptr);break;case SA_RUTH:ruth_launch();break;case SA_CONTROL:cp_launch(-1);break;
   default:break;

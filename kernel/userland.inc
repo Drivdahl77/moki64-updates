@@ -12,7 +12,7 @@ extern "C" uint64_t user_continue(void* ctx,const uint64_t* frame);
 extern "C" void isr_syscall();
 namespace gui{void cp_launch(int page);void lan_launch();void web_launch();void studio_launch();void player_launch();void calc_launch_program();void solitaire_launch();void hearts_launch();void flight_launch();bool edit_launch(const char* path);bool ws_launch(const char* path);bool bkp_launch(const char* path);bool my_open_console(const char* path);}
 
-namespace smp{bool ready();void fetch(unsigned i,bool keep);int core_of(unsigned i);uint64_t so_far(unsigned i);void tick();bool command(int argc,char** a);}   // 0.73.0: cores.inc
+namespace smp{bool ready();void fetch(unsigned i,bool keep);int core_of(unsigned i);uint64_t so_far(unsigned i);uint64_t fine_so_far(unsigned i);void tick();bool command(int argc,char** a);}   // 0.73.0: cores.inc
 namespace userland{
 struct Ctx{uint64_t rsp,rbx,rbp,r12,r13,r14,r15,flags;};
 constexpr uint64_t budget_ticks=300;
@@ -38,7 +38,8 @@ struct Proc{
  // 0.72.0: a call that takes too long is paused by the timer (its registers go in psaved) and finished a slice at a time by the desktop loop,
  // so one slow program no longer stops the others. What happens to it meanwhile (keys, clicks) waits in evq.
  alignas(16) uint8_t pfx[512]{},wfx[512]{};                       // 0.73.0: the math unit's registers of the paused call and of the worker
- bool pending=false;uint64_t psaved[22]{},psince=0,cpu=0;struct Ev{uint64_t type,a,b,c,d;}evq[32]{};unsigned evn=0;
+ bool pending=false;uint64_t psaved[22]{},psince=0,cpu=0,fine=0;      // 0.101.0: fine: the same time as cpu, in the processor's own fast ticks (Task Manager)
+ struct Ev{uint64_t type,a,b,c,d;}evq[32]{};unsigned evn=0;
  unsigned slot=1;uint64_t base=1ull<<39,limit=(1ull<<39)+(1ull<<30),stack_top=(1ull<<39)+0x40000000ull-0x1000,mail_addr=(1ull<<39)+0x10000000ull;
 };
 constexpr unsigned parts_n=18;Proc procs[parts_n];Proc* cur=&procs[0];   // 0.66.40: 14 parts; part 13 (index 12) is the second background program; 0.66.48: part 14 (index 13) is the Console
@@ -60,6 +61,10 @@ constexpr uint64_t first_slice=5,pend_slice=2;
 bool* drawing_flag=nullptr;void (*finished_hook)(unsigned slot)=nullptr;void (*waiting_paint)()=nullptr;void (*paused_hook)(unsigned slot)=nullptr;
 unsigned whole=0;struct Whole{Whole(){++whole;}~Whole(){--whole;}};
 bool can_pause=false;uint64_t pause_at=0,ran_from=0;
+// 0.101.0: the fine count for the Task Manager. first_core: what all programs together used of the first core, which MOKI shares with them.
+uint64_t fine_from=0,first_core=0;
+void fine_done(){const uint64_t t=perf::ticks()-fine_from;cur->fine+=t;first_core+=t;}
+void (*before_release)()=nullptr;                                  // 0.101.0: Studio is about to lose its memory: the sound chip must let go of it first (kernel/stp.inc)
 bool drawing(){return drawing_flag&&*drawing_flag;}
 struct Mail{uint64_t type,a,b,c,d,ret;};
 Mail* mail(){return reinterpret_cast<Mail*>(cur->mail_addr);}
@@ -106,6 +111,7 @@ uint64_t efer(){uint32_t lo,hi;asm volatile("rdmsr":"=a"(lo),"=d"(hi):"c"(0xC000
 // Gives back everything the program had.
 void release(){
  uint64_t cr3;asm volatile("mov %%cr3,%0":"=r"(cr3));
+ if(cur==&procs[heap_slot]&&before_release)before_release();
  uint64_t* top=table_at(cr3&ADDR);top[cur->slot]=0;
  for(unsigned i=0;i<cur->owned_n;++i)if(cur->owned[i])give_back(cur->owned[i]);
  cur->owned_n=0;flush_tlb();
@@ -206,7 +212,7 @@ bool load(const uint8_t* image,size_t size){
   }}
  if(!ok){say("NOT ENOUGH MEMORY TO START THE PROGRAM.\n");say("(PROGRAM PART ");say_number(cur->slot);say(": HAS ");say_number(cur->owned_n);say(" OF ");say_number(cur->owned_cap);say(" PAGES; THE KERNEL HAS ");say_number(pages.available);say(" FREE)\n");release();return false;}
  flush_tlb();
- cur->entry_point=plan.entry;cur->has_saved=false;cur->resident=true;cur->terminated=false;cur->exit_code=0;cur->pending=false;cur->evn=0;cur->cpu=0;
+ cur->entry_point=plan.entry;cur->has_saved=false;cur->resident=true;cur->terminated=false;cur->exit_code=0;cur->pending=false;cur->evn=0;cur->cpu=cur->fine=0;
  return true;
 }
 void unload(){if(!cur->resident)return;smp::fetch(unsigned(cur-procs),false);cur->worker_active=false;cur->worker_stack_ready=false;cur->has_saved=false;cur->pending=false;cur->evn=0;cur->lazy_from=cur->lazy_to=0;release();cur->resident=false;}
@@ -303,7 +309,7 @@ void fpu_store(uint8_t* x){asm volatile("fxsave64 (%0)"::"r"(x):"memory");}
 }
 // What is left to do when a program stops running for whatever reason. True while the program is still there.
 bool after_run(uint64_t result){
- running=false;can_pause=false;cur->cpu+=timer_ticks-ran_from;
+ running=false;can_pause=false;cur->cpu+=timer_ticks-ran_from;fine_done();
  if(result==3){fpu_store(cur->pfx);if(!cur->pending){cur->psince=timer_ticks;if(paused_hook)paused_hook(unsigned(cur-procs));}cur->pending=true;return true;}
  cur->pending=false;
  if(result!=0){
@@ -317,7 +323,7 @@ bool after_run(uint64_t result){
 bool busy(){return cur->resident&&cur->pending;}
 // Carries on with a paused call for `ticks` ticks.
 bool pend_step(uint64_t ticks){
- cur->background=false;cur->terminated=false;can_pause=true;ran_from=timer_ticks;pause_at=timer_ticks+ticks;deadline=timer_ticks+cur->budget;running=true;
+ cur->background=false;cur->terminated=false;can_pause=true;ran_from=timer_ticks;fine_from=perf::ticks();pause_at=timer_ticks+ticks;deadline=timer_ticks+cur->budget;running=true;
  fpu_load(cur->pfx);
  return after_run(user_continue(&cur->ctx,cur->psaved));
 }
@@ -339,7 +345,7 @@ bool call(uint64_t type,uint64_t a=0,uint64_t b=0,uint64_t c=0,uint64_t d=0){
  if(smp::core_of(unsigned(cur-procs))>=0){smp::fetch(unsigned(cur-procs),true);if(!cur->resident)return false;}   // its worker is on another core: the two never run at once
  Mail* m=mail();m->type=type;m->a=a;m->b=b;m->c=c;m->d=d;m->ret=0;
  cur->background=false;cur->terminated=false;fpu_load(clean_fx);deadline=timer_ticks+cur->budget;
- can_pause=!whole&&!drawing()&&finished_hook;pause_at=timer_ticks+first_slice;ran_from=timer_ticks;running=true;
+ can_pause=!whole&&!drawing()&&finished_hook;pause_at=timer_ticks+first_slice;ran_from=timer_ticks;fine_from=perf::ticks();running=true;
  return after_run(user_enter(cur->entry_point,cur->stack_top,0,&cur->ctx));
 }
 // A paused call is over: what waited for the program is handed over, and its window is told.
@@ -351,7 +357,7 @@ void deliver(unsigned i,bool alive){
  if((!alive||!cur->pending)&&finished_hook)finished_hook(i);
 }
 // The same, when it ended on another core (result 0: it answered or finished, 1: it crashed).
-void pend_done(unsigned i,uint64_t result){select(i);ran_from=timer_ticks;deliver(i,after_run(result));}
+void pend_done(unsigned i,uint64_t result){select(i);ran_from=timer_ticks;fine_from=perf::ticks();deliver(i,after_run(result));}
 // One slice for a program with a paused call. When the call is done, what waited for it is handed over.
 void pend_run(unsigned i){
  if(running||!procs[i].pending)return;
@@ -364,10 +370,10 @@ bool bg_slice(unsigned i=2){
  if(!procs[i].resident||running)return false;
  select(i);cur->background=true;
  const bool worker=cur->worker_active;
- slice_end=timer_ticks+(worker?cur->slice:slice_ticks);cur->terminated=false;ran_from=timer_ticks;running=true;
+ slice_end=timer_ticks+(worker?cur->slice:slice_ticks);cur->terminated=false;ran_from=timer_ticks;fine_from=perf::ticks();running=true;
  fpu_load(cur->has_saved?cur->wfx:clean_fx);
  const uint64_t result=cur->has_saved?user_continue(&cur->ctx,cur->saved):worker?user_enter(cur->worker_entry,cur->worker_stack,cur->worker_arg,&cur->ctx):user_enter(cur->entry_point,cur->stack_top,0,&cur->ctx);
- running=false;cur->cpu+=timer_ticks-ran_from;
+ running=false;cur->cpu+=timer_ticks-ran_from;fine_done();
  if(worker)cur->background=false;
  if(result==2){fpu_store(cur->wfx);return true;}                                // paused by the timer; it carries on next slice
  if(result!=0){say("A BACKGROUND PROGRAM CRASHED AND WAS STOPPED. THE SYSTEM IS FINE.\n");unload();return false;}

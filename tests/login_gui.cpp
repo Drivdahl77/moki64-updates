@@ -90,7 +90,7 @@ void fit(Window&){}
 int window_at_pointer(){for(int id:{settings_window,book_window}){const auto& w=windows[id];if(w.open&&!w.hidden&&hit(w.x,w.y,w.w,w.h))return id;}return -1;}
 std::vector<int> launched;
 void launch(int id){launched.push_back(id);menu=false;}
-void rw_launch(){}
+void rw_launch(){}void tm_launch(){}const uint8_t* taskman_icon(){static uint8_t p[1024];return p;}
 void my_programs(){}bool code_open(const char*){return true;}
 void web_launch(){launched.push_back(100);menu=false;}
 bool spp_use(){return false;}bool spp_page(){return false;}void spp_open(){}void spp_paint(const Window&){}void spp_click(const Window&){}void spp_key(char){}void spp_wheel(int){}

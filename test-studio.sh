@@ -37,3 +37,6 @@ ASAN_OPTIONS=detect_leaks=0 ./build/studio-ac97
 g++ -std=c++20 -O1 -g -fsanitize=address,undefined -Wall -Wextra -Werror -Wno-misleading-indentation -Iinclude tests/studio_gui.cpp -o build/studio-gui
 ASAN_OPTIONS=detect_leaks=0 ./build/studio-gui build/studio-shots
 echo "Screenshots (PPM) are in build/studio-shots/"
+# 0.101.0: ended in the middle of a recording
+sed -n '/^void stp_silence(){/,/^}/p' kernel/stp.inc > build/stp_silence.inc
+g++ -std=c++20 -O1 -g -fsanitize=address,undefined -Wall -Wextra -Wno-misleading-indentation -Iinclude tests/studio_silence.cpp -o build/studio-silence && ASAN_OPTIONS=detect_leaks=0 ./build/studio-silence

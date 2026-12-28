@@ -148,6 +148,13 @@ from the 0.66.90 source and rebuilds what is missing, then goes further.
       A program now gets a drag (6) and a release (7) in the Player window. userland::text_from_user: a path is read only up to its end (progfs_path read 512 bytes, past the top of a program's stack: a kernel panic).
       Tests: tests/player_eq.cpp, tests/player_app_host.cpp. In QEMU with moki-alc257.c what reached the DAC was measured: Beats Pill -3.7 dB at 80 Hz, a slider dragged during a song, flat and off exact.
       QEMU 9.2 builds without gitlab.com: subprojects keycodemapdb and dtc from github.com/qemu and github.com/dgibson, tests/fp left out. NOT tried: the laptop, real speakers.
+- [x] 0.101.0: the Task Manager (kernel/taskman.inc: read its first lines; include/taskview.hpp has the sums, tests/taskview.cpp). In `source` only, NOT on `main` until Joe says yes. If it fails there: put the 0.100.0 latest.txt (commit 7d5d075) back.
+      The kernel draws it, so that it opens when a program hangs. Measured with the processor's own clock: Proc::fine and Core::fine (all of a program's time), userland::first_core (programs on the first core), tm_round (the first core
+      never sleeps, so a round of the desktop in which nothing was done is not counted). A new part of the kernel gets its own line with a TmPart around it and a name in tmk_names. tm_end knows how to close each program: a new program slot needs a case there, and a name in tm_name.
+      userland::before_release: stp_silence stops the sound chip before Studio's pages are given back (tests/studio_silence.cpp, in a pretend AC'97 card).
+      Tested in Bochs with 1 and 4 cores: programs in the list, a program on another core, a hung program ended with keys, Calculator with the mouse, Files, Browser, Player and Studio ended, Files and Studio opened again. NOT tried: the laptop, ending Studio while a real sound chip plays, Wi-Fi and the Dell Browser in the list.
+      Joe does not want a mail program: he reads his mail in the Dell Browser (2026-12-28). Next idea: services (a program without a window that may use the network and is started again when it crashes), and then the Dell Browser out of the kernel.
+      Bochs of December 2026 does not know `cpu: model=ryzen` in this build; the tests ran with its standard processor.
 - [ ] Ideas: FAT16 and exFAT drives.
 
 ## Reusing finished programs

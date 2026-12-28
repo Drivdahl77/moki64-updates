@@ -415,7 +415,7 @@ char key(){
  if(sc==42){left=!up;key_shift=left||right;return 0;}if(sc==54){right=!up;key_shift=left||right;return 0;}
  if(sc==58){if(!up&&!caps_down){caps=!caps;kbd_set_leds(caps?4:0);}caps_down=!up;return 0;}
  if(up)return 0;
- if(sc==1)return key_ctrl?14:27;
+ if(sc==1)return key_ctrl&&key_shift&&desktop_key_input?22:key_ctrl?14:27;   // 22: Ctrl+Shift+Esc, the Task Manager
  if(sc==15&&key_alt)return 15;
  if(sc==20&&key_alt&&key_ctrl)return 16;
  if(sc==0x3f)return desktop_key_input?17:0; // F5, handled by Navigator.

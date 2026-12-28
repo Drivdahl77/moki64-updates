@@ -1,6 +1,6 @@
 // What the right-click menus hold, and what their items do (0.19.0). Included by desktop.inc
 // after every program, since it reaches into each of them.
-enum DesktopCmd{DC_CONTROL,DC_BACKGROUND,DC_FILES,DC_ABOUT,DC_CONSOLE_PASTE};
+enum DesktopCmd{DC_CONTROL,DC_BACKGROUND,DC_FILES,DC_ABOUT,DC_CONSOLE_PASTE,DC_TASKS};void tm_launch();
 void studio_right_click();                 // apps/studio/studio.inc (0.32.0), included after this
 #ifndef MOKI_USERLAND
 #include "ctx_tuey.inc"
@@ -57,7 +57,7 @@ bool console_context(){
 bool remote_context();                                                  // remote.inc
 bool open_context_menu(){
  ctx_close();
- if(pointer_y>=height-panel)return false;
+ if(pointer_y>=height-panel){ctx_clear(CTX_DESKTOP);ctx_add("Task Manager","Ctrl+Shift+Esc",DC_TASKS);ctx_add("Control Panel","",DC_CONTROL);ctx_show();return true;}   // 0.101.0: the taskbar
  const int id=window_at_pointer();
  if(id<0){menu=false;return desktop_context();}
  const Window& w=windows[id];
@@ -96,7 +96,7 @@ void ctx_run(int i){
 #endif
   case CTX_DESKTOP:
    if(it.cmd==DC_CONTROL)cp_launch(-1);else if(it.cmd==DC_BACKGROUND)cp_launch(CP_DESKTOP);
-   else if(it.cmd==DC_FILES)launch(0);else if(it.cmd==DC_ABOUT)launch(3);
+   else if(it.cmd==DC_FILES)launch(0);else if(it.cmd==DC_ABOUT)launch(3);else if(it.cmd==DC_TASKS)tm_launch();
    break;
   case CTX_DRIVE:if(it.cmd==1)navigate("B:\\");else if(it.cmd==4)navigate("D:\\");else if(it.cmd==5)optical::eject();else if(it.cmd==2)eject_drive();else format_ask();break;
   case CTX_WEB:web_context_run(it.cmd);break;
