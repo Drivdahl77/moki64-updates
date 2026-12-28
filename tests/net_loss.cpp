@@ -24,7 +24,11 @@ extern "C" u32_t sys_now(void){return u32_t(now());}
 extern "C" void moki_lwip_assert(const char* m,const char*,int){fprintf(stderr,"lwIP: %s\n",m);abort();}
 static int fd;static unsigned loss=0;static const bool ours=getenv("OURS_ONLY")!=nullptr;static double dead=0,every=1e18,air=0;static unsigned lost=0,frames=0;
 struct F{double at;std::vector<uint8_t> d;};static std::deque<F> in,out;
-static bool gone(bool mine){if(ours&&!mine)return false;++frames;const double t=now();if((loss&&unsigned(rand())%1000<loss)||(dead>0&&std::fmod(t,every)<dead)){++lost;return true;}return false;}
+// BURST=ms: all of ours is gone for that long, every 1.5 to 4 s, and small pieces go out besides the questions (the script throws them away): several lost at once
+static const double burst=getenv("BURST")?atof(getenv("BURST")):0;
+static bool gone(bool mine){
+ if(burst>0){static double till=0,next=now()+3000;const double n=now();if(!mine)return false;if(n>next&&rand()%12==0){till=n+burst;next=n+1500+rand()%2500;}++frames;if(n<till){++lost;return true;}return false;}
+ if(ours&&!mine)return false;++frames;const double t=now();if((loss&&unsigned(rand())%1000<loss)||(dead>0&&std::fmod(t,every)<dead)){++lost;return true;}return false;}
 static void pump(){                                                                              // 40 Mbit a second, 1.5 ms on the way
  uint8_t b[2048];for(ssize_t n;(n=read(fd,b,sizeof b))>0;){const double t=now();air=std::max(air,t)+double(n)*8/40000;if(!gone(false))in.push_back({air+1.5,{b,b+n}});}
  while(!out.empty()&&out.front().at<=now()){if(write(fd,out.front().d.data(),out.front().d.size())<0){}out.pop_front();}}
@@ -37,7 +41,7 @@ int main(int,char** v){
  net::Driver d;d.send=tx;d.receive=rx;d.link=[]{return true;};const uint8_t mac[6]={2,0,0,0,9,2};memcpy(d.mac,mac,6);d.name="test";net::start(d);dhcp_release_and_stop(&net::nif);
  ip4_addr_t a,m,g;IP4_ADDR(&a,10,9,0,2);IP4_ADDR(&m,255,255,255,0);IP4_ADDR(&g,10,9,0,3);netif_set_addr(&net::nif,&a,&m,&g);netif_set_link_up(&net::nif);
  tcp_pcb* p=tcp_new_ip_type(IPADDR_TYPE_V4);tcp_nagle_disable(p);ip_addr_t to;IP_ADDR4(&to,10,9,0,1);
- tcp_recv(p,[](void*,tcp_pcb* q,pbuf* b,err_t)->err_t{if(!b){bad=true;return ERR_OK;}got+=b->tot_len;tcp_recved(q,b->tot_len);pbuf_free(b);return ERR_OK;});tcp_err(p,[](void*,err_t){bad=true;});
+ tcp_recv(p,[](void*,tcp_pcb* q,pbuf* b,err_t)->err_t{if(!b){bad=true;return ERR_OK;}got+=b->tot_len;tcp_recved(q,b->tot_len);if(burst>0){static uint32_t w=0;w+=b->tot_len;if(w>=28000){w-=28000;static uint8_t z[64]={1};tcp_write(q,z,64,TCP_WRITE_FLAG_COPY);tcp_output(q);}}pbuf_free(b);return ERR_OK;});tcp_err(p,[](void*,err_t){bad=true;});
  tcp_connect(p,&to,7171,[](void*,tcp_pcb*,err_t)->err_t{up=true;return ERR_OK;});
  while(!up&&!bad)net::poll();if(bad){puts("no connection");return 3;}
  loss=unsigned(atoi(v[3]));dead=atof(v[4]);if(dead>0)every=atof(v[5]);
@@ -46,7 +50,7 @@ int main(int,char** v){
  while(now()-t0<secs*1000&&!bad){net::poll();
   if(got>=size){got-=size;const double t=now();gaps.push_back(t-last);last=t;const uint32_t gap=sys_now()-w.last;calls.wit.end(sys_now(),gap,w.mostly(),w.video()&&gap>=300);w.picture(sys_now());ask();}
   else{if(w.video()&&calls.wit.look(sys_now(),w.last,!p->unacked))calls.call(to);w.waiting(sys_now(),p->ooseq?waits::Missing:p->unacked?waits::Asked:got?waits::Half:waits::Nothing);}
-  if(nudging&&again.look(sys_now(),p->unacked!=nullptr)&&tcp_rexmit(p)==ERR_OK)tcp_output(p);
+  if(nudging&&again.look(sys_now(),p->unacked!=nullptr,p->lastack))nudge::all(p);
   usleep(100);}
  std::sort(gaps.begin(),gaps.end());int n3=0;for(double x:gaps)n3+=x>300;
  printf("%5.1f pictures a second, lost %4.1f%% | wait: usual %4.0f ms, 95%% %4.0f, longest %5.0f, over 0.3 s: %d | MOKI says: longest %u (%s); over 0.3 s: missing %u, asked %u, half %u, nothing %u\n",

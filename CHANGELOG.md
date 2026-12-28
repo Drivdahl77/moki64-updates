@@ -1,3 +1,7 @@
+## 0.107.0 - All At Once
+
+- Dell Browser: when several small pieces that MOKI sent get lost, all of them are sent again at once, after 0.03 to 0.06 seconds. Before, it was one piece at a time, each after a longer wait, and a video stood still for 0.3 to 0.6 seconds.
+
 ## 0.106.0 - Who Is There
 
 - LAG finds out where a video in the Dell Browser gets stuck. When a picture is late, MOKI calls the router and the Dell until it comes, and LAG tells who answered: both, only the router, or nobody. It also shows the last six waits one by one.

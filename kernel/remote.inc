@@ -8,9 +8,9 @@
 // The computer and the name typed last are in the person's own DELLWEB.TXT.
 #include "../include/rfb.hpp"
 #include "../include/waits.hpp"
+#include "lwip/priv/tcp_priv.h"
 #include "../include/nudge.hpp"
 #include "../include/witness_net.hpp"
-#include "lwip/priv/tcp_priv.h"
 extern "C" const uint8_t dell_web_start[],dell_web_end[];
 enum class RwState:uint8_t{Form,Lookup,Connect,Trust,Login,Start,On,Again};      // Again: the link broke, and it waits a little before the next try
 rfb::Room rw_room;rfb::Client rw_c;rfb::Link rw_l;ssh2::Client rw_ssh;
@@ -166,8 +166,8 @@ void rw_tick(){
     if((rw.w!=rw.said_w||rw.h!=rw.said_h)&&sys_now()-rw.size_at>250){rw.said_w=rw.w;rw.said_h=rw.h;rw_l.size(uint32_t(rw.w),uint32_t(rw.h));}}
    while(rw_c.out_n){const size_t k=rw_ssh.write(rw_c.out,rw_c.out_n);if(!k)break;rw_c.sent(uint32_t(k));}}
   if(rw.state==RwState::Start&&sys_now()-rw.since>60000){rw_broke("The Dell took too long. Try once more.");return;}
-  // 0.104.0: the question for the next picture is not confirmed: say it again soon
-  if(rw.pcb&&rw_nudge.look(sys_now(),rw.pcb->unacked!=nullptr)&&tcp_rexmit(rw.pcb)==ERR_OK)tcp_output(rw.pcb);
+  // 0.104.0: what we sent is not confirmed: say it again soon. 0.107.0: all of it at once
+  if(rw.pcb&&rw_nudge.look(sys_now(),rw.pcb->unacked!=nullptr,rw.pcb->lastack))nudge::all(rw.pcb);
  }else if(rw.state==RwState::Login&&sys_now()-rw.since>20000){rw_broke("The Dell stopped answering.");return;}
  rw_send();
 }
