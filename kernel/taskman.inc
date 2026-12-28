@@ -167,7 +167,7 @@ void paint_taskman(const Window& w){
   copystr(t,"End ",sizeof t);append(t,sizeof t,tm.row[at].name);append(t,sizeof t,"? Unsaved work will be lost.");
   tu_text(v.x+12,y+28,tuey::with_size(tuey::default_style,3),t,0xffffff,v.w-254);button(v.x+v.w-230,y+8,120,"End Task",true);button(v.x+v.w-104,y+8,96,"Cancel");return;}
  if(tm.note[0])copystr(t,tm.note,sizeof t);
- else{copystr(t,"Processor ",sizeof t);taskview::percent_text(n,sizeof n,tm.all.get(0));append(t,sizeof t,n);append(t,sizeof t,"   Memory ");taskview::percent_text(n,sizeof n,tm.memory.get(0)/10*10);append(t,sizeof t,n);}
+ else{copystr(t,"Processor ",sizeof t);taskview::percent_text(n,sizeof n,tm.all.get(0));append(t,sizeof t,n);append(t,sizeof t,"   Memory ");taskview::percent_text(n,sizeof n,tm.memory.get(0));append(t,sizeof t,n);}
  label(v.x+10,y+13,t,0xd5dde3,(v.w-150)/10);
  if(!tm.graphs){if(at>=0)button(v.x+v.w-128,y+8,120,"End Task",true);else{box(v.x+v.w-128,y+8,120,30,0x2f3c47);label(v.x+v.w-120,y+13,"End Task",0x6b7a86);}}
 }

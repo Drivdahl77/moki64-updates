@@ -3,23 +3,18 @@
 // Received frames wait in a small queue; the card is polled without ever waiting. UNVERIFIED on real hardware.
 void aic_command(unsigned);
 struct RxFrame{uint16_t len;uint8_t d[1536];};
-RxFrame aic_q[16];unsigned aic_qh=0,aic_qt=0;
+constexpr unsigned aic_q_n=64;RxFrame aic_q[aic_q_n];unsigned aic_qh=0,aic_qt=0;
 uint64_t aic_rx_count=0,aic_rx_drop=0,aic_tx_count=0,aic_tx_fail=0,aic_last_ka=0;
 // Looks at the data channel once, without waiting, and queues whatever frames arrived.
 void aic_data_poll(){
  if(!aio.ready||!aic_link.up)return;
- if(!aio.d_in_pending&&!aio.d_in_done){
-  aio.d_in_pending=true;
-  aio.ri1.push(aio.databuf,4096,(1u<<10)|(1u<<5)|(1u<<2));
-  wr(X.db,4*wf.dev.slot,AIC_DCI_I1);
- }
- aic_pump(0,[]{return aio.d_in_done;});
- if(!aio.d_in_done)return;
- aio.d_in_done=false;
- if(!(aio.d_in_code==1||aio.d_in_code==13))return;
- aic_rx_frames(virt(aio.databuf),aio.d_in_len,[&](const uint8_t* dst,const uint8_t* src,unsigned type,const uint8_t* pay,unsigned len){
+ aic_rx_ready();
+ aic_pump(0,[]{return true;});
+ // a delivery can also be without a frame for us (an answer of the card, or damaged): then the next one
+ for(int got;aic_qh==aic_qt&&(got=aio.line.next())>=0;){
+ if(aio.line.good[got])aic_rx_frames(virt(aio.rx[got]),aio.line.len[got],[&](const uint8_t* dst,const uint8_t* src,unsigned type,const uint8_t* pay,unsigned len){
   if(len+14>sizeof(RxFrame::d)){++aic_rx_drop;return;}
-  const unsigned next=(aic_qt+1)%16;
+  const unsigned next=(aic_qt+1)%aic_q_n;
   if(next==aic_qh){++aic_rx_drop;return;}                                      // queue full: drop (TCP will resend)
   RxFrame& f=aic_q[aic_qt];
   for(unsigned i=0;i<6;++i){f.d[i]=dst[i];f.d[6+i]=src[i];}
@@ -27,6 +22,7 @@ void aic_data_poll(){
   for(unsigned i=0;i<len;++i)f.d[14+i]=pay[i];
   f.len=uint16_t(14+len);aic_qt=next;++aic_rx_count;
  });
+ aio.line.back(unsigned(got));aic_rx_ready();}
 }
 bool aic_net_send(const uint8_t* f,uint32_t n){
  if(n<14||!aic_link.up)return false;
@@ -37,7 +33,7 @@ bool aic_net_send(const uint8_t* f,uint32_t n){
 uint32_t aic_net_receive(uint8_t* out,uint32_t cap){
  if(aic_qh==aic_qt)aic_data_poll();
  if(aic_qh==aic_qt)return 0;
- const RxFrame& f=aic_q[aic_qh];aic_qh=(aic_qh+1)%16;
+ const RxFrame& f=aic_q[aic_qh];aic_qh=(aic_qh+1)%aic_q_n;
  if(f.len>cap)return 0;
  for(unsigned i=0;i<f.len;++i)out[i]=f.d[i];
  return f.len;

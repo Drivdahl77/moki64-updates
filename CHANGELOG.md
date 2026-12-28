@@ -1,3 +1,10 @@
+## 0.102.0 - Steady Hand
+
+- Dell Browser: only the part of the page that changed is drawn, and only where you can see it. Before, every picture of a video had MOKI draw the whole desktop again, with every open window.
+- Wi-Fi: 48 buffers lie ready for the card instead of one, so it can go on receiving while MOKI is drawing. What came at the wrong moment could get lost before, and had to be sent again; that can make a video stand still.
+- LAG also tells how many Wi-Fi deliveries waited at once, and whether there was ever no room left for them.
+- Task Manager: the percentage for the memory is no longer rounded down (1.0% was 1.9%).
+
 ## 0.101.0 - Lookout
 
 - Task Manager: which programs are running, how much of the processor and the memory each one uses, new every second. Press Ctrl+Shift+Esc, or right-click the taskbar, or use the Start menu.

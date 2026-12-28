@@ -365,6 +365,32 @@ void init_registers(){
 }
 void usbx::sim_wrote(uint64_t base,uint32_t off,uint32_t v){sim::wrote(base,off,v);}
 
+// 0.102.0: a pretend Wi-Fi card that keeps sending while MOKI does something else. It takes the buffers from the ring by itself, as the controller does.
+void wifi_card(){
+ using namespace usbx;using usbx::aio;
+ CHECK(X.running);output.clear();                                                 // the controller of the test before
+ CHECK(aio.ro1.init(16)&&aio.ri1.init(128));for(auto& b:aio.rx)b=page();sim::slots[5].used=true;wf.dev.slot=5;wf.ok=true;aio.ready=true;wifi_hook=aic_event;aic_link.up=true;aic_qh=aic_qt=0;
+ uint64_t at=aio.ri1.phys;uint32_t cycle=1;uint32_t sent=0,got=0,lost=0;
+ const auto deliver=[&](unsigned frames,bool good){                                  // one delivery with some frames in it; false: no buffer
+  Trb* t=reinterpret_cast<Trb*>(at);if((t->control&1)!=cycle)return false;
+  if(((t->control>>10)&63)==6){cycle^=1;at=aio.ri1.phys;t=reinterpret_cast<Trb*>(at);if((t->control&1)!=cycle)return false;}
+  uint8_t* b=reinterpret_cast<uint8_t*>(uint64_t(t->p0)|uint64_t(t->p1)<<32);unsigned n=0;
+  for(unsigned k=0;k<frames;++k){const unsigned pay=46+unsigned(rand())%900,l=32+pay;uint8_t* f=b+n+60;memset(b+n,0,60+l);b[n]=uint8_t(l);b[n+1]=uint8_t(l>>8);f[0]=8;f[1]=2;f[24]=f[25]=0xaa;f[26]=3;f[30]=8;const uint32_t v=good?sent++:0;memcpy(f+32,&v,4);n+=(60+l+3)&~3u;}
+  sim::post(uint32_t(at),uint32_t(at>>32),(good?13u:4u)<<24|(4096-n),32u<<10|5u<<24|uint32_t(AIC_DCI_I1)<<16);at+=16;return true;};
+ uint8_t out[1600];const auto drain=[&](unsigned most){for(unsigned i=0;i<most;++i){const uint32_t n=aic_net_receive(out,sizeof out);if(!n)return;uint32_t v;memcpy(&v,out+14,4);CHECK(n>=60&&out[12]==8&&v==got);++got;}};
+ drain(1);CHECK(aio.line.out==48);
+ for(int round=0;round<30000;++round){
+  for(int k=rand()%30;k--;)if(!deliver(1+unsigned(rand())%4,rand()%50))++lost;           // meanwhile nobody listens
+  aic_last_ka=perf::ticks();if(!(rand()%3))usb_tick();                                                             // the mouse's turn collects them too
+  drain(unsigned(rand())%200);}
+ drain(100000);CHECK(got==sent&&!aic_rx_drop&&aio.line.most>20&&aio.line.out==48);
+ // a whole TCP window (32 pieces) during one long drawing
+ lost=0;for(int k=0;k<32;++k)if(!deliver(1,true))++lost;CHECK(!lost);drain(1000);CHECK(got==sent);
+ for(int k=0;k<60;++k)if(!deliver(1,true))++lost;CHECK(lost==12);drain(1000);CHECK(got==sent&&aio.line.most==48);     // 48 is the end of it
+ lag_wifi(false);CHECK(output.find("UP TO 48 OF 48")!=std::string::npos);lag_wifi(true);CHECK(!aio.line.most);
+ sim::slots[5].used=false;aio.ready=false;wifi_hook=nullptr;wf.ok=false;aic_link.up=false;
+ printf("Wi-Fi card: %u frames, none lost\n",got);
+}
 int main(){
  {// the driver starts itself at boot, without printing a word
   usbx::X=usbx::Controller();output.clear();sim::ctx_size=64;sim::init_registers();pointer_x=100;pointer_y=100;pointer_buttons=0;pointer_generation=0;
@@ -373,6 +399,7 @@ int main(){
   CHECK(output.empty());CHECK(usbx::X.running&&usbx::X.mouse);
   uint8_t rq[3]={0,4,4};CHECK(sim::mouse_report(rq,3));usb_tick();CHECK(pointer_x==104&&pointer_y==104);
   output.clear();cmd_usb();CHECK(output.find("ALREADY RUNNING")!=std::string::npos);
+  wifi_card();
   // no controller at all: boot goes on quietly
   usbx::X=usbx::Controller();output.clear();pci_count=0;usb_boot();CHECK(output.empty()&&!usbx::X.running);
  }

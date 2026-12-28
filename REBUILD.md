@@ -156,6 +156,10 @@ from the 0.66.90 source and rebuilds what is missing, then goes further.
       Tested in Bochs with 1 and 4 cores: programs in the list, a program on another core, a hung program ended with keys, Calculator with the mouse, Files, Browser, Player and Studio ended, Files and Studio opened again. NOT tried: the laptop, ending Studio while a real sound chip plays, Wi-Fi and the Dell Browser in the list.
       Joe does not want a mail program: he reads his mail in the Dell Browser (2026-12-28). Next idea: services (a program without a window that may use the network and is started again when it crashes), and then the Dell Browser out of the kernel.
       The published file was also booted AMD-strict (2 and 4 cores): Bochs with --enable-avx --enable-evex --enable-svm and tools/bochs/patches/amd-efer.patch, and `cpu: model=ryzen, ...` in run.sh. Without those three options Bochs does not know model=ryzen.
+- [x] 0.102.0: rw_show in kernel/remote.inc draws only what is new of the Dell Browser's picture (rfb::Client::hurt says where) and puts back the shadows and round corners of the windows in front (tu_shadow and tu_frame_color in kernel/tuey.inc: change a frame there and both follow).
+      include/rxline.hpp and aic_rx_ready: 48 buffers of 4 KB for the Wi-Fi card. In `source` only, NOT on `main` until Joe says yes. If it fails there: put the 0.101.0 latest.txt (commit 645bf96) back.
+      Joe's laptop (2026-12-28, 0.101.0): Task Manager works, 4 cores, 13.9 GB; a YouTube video in the Dell Browser takes 36% of core 1 and stops now and then for about a second, with core 1 idle meanwhile; ping to the Dell 1 to 13 ms, none lost. Whether the Wi-Fi buffers or the Dell are the cause is NOT known.
+      Tested: tests/rxline.cpp, wifi_card in tests/usb.cpp (a pretend card that sends while nobody listens), tests/rfb_hurt.cpp, and in Bochs a made-up picture under three windows, every partial drawing compared with a full one, pixel by pixel. NOT tried: the real card, a real Dell.
 - [ ] Ideas: FAT16 and exFAT drives.
 
 ## Reusing finished programs

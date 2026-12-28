@@ -16,7 +16,7 @@ struct RemoteWin{
  char print[65]={},shown[48]={};uint32_t since=0,script=0;
  int w=0,h=0,said_w=0,said_h=0;uint32_t size_at=0;
  char pass[128]={};bool back=false;unsigned tries=0;uint32_t again_at=0,heard=0,pinged=0,heard_seq=0;int pic_w=0,pic_h=0;      // back: this is not the first time; pic: the last picture is still there
- bool held=false,moved=false;int mx=-1,my=-1;uint32_t clip_known=0;bool pieces=false;
+ bool held=false,moved=false;int mx=-1,my=-1;uint32_t clip_known=0;bool pieces=false,fresh=false;      // fresh (0.102.0): only the picture is new; rw_show() draws that part
 };
 RemoteWin rw{};
 bool rw_sizing();                                                                               // desktop.inc: the edge of a window is being dragged
@@ -144,7 +144,7 @@ void rw_tick(){
   if(rw_c.state==rfb::Client::Running){
    if(rw.state==RwState::Start&&rw_c.updates){rw.state=RwState::On;rw.back=false;rw.pic_w=rw.pic_h=0;dirty=true;log("DELL BROWSER: on\n");}
    if(rw.pic_w)rw.pic_w=rw.pic_h=0,dirty=true;                                                  // the new picture is being drawn over the old one
-   if(rw_c.changed){rw_c.changed=false;if(!w.hidden)dirty=true;}
+   if(rw_c.changed){rw_c.changed=false;if(w.hidden)rw_c.fresh();else if(rw_c.resized||rw.state!=RwState::On){rw_c.resized=false;dirty=true;}else rw.fresh=true;}
    if(rw_c.clip_new){rw_c.clip_new=false;if(rw_c.clip_n){clip_put(-1,rw_c.clip,rw_c.clip_n);rw.clip_known=clip_serial;}}
    if(rw.moved&&rw_c.out_n<2000){rw.moved=false;rw_c.pointer(uint32_t(rw.mx),uint32_t(rw.my),rw.held?1:0);}
    if(!rw_c.asked&&!w.hidden)rw_c.ask(rw_c.whole);}
@@ -179,6 +179,7 @@ void paint_remote(const Window& w){
  const int x=w.x+4,y=w.y+31,cw=rw_cw(w),ch=rw_ch(w);
  if(rw.state==RwState::On){
   const int a=int(rw_c.w)<cw?int(rw_c.w):cw,b=int(rw_c.h)<ch?int(rw_c.h):ch;
+  rw.fresh=false;rw_c.fresh();
   for(int j=0;j<b;++j){if(y+j<0||y+j>=height)continue;const uint32_t* s=rw_room.px+uint32_t(j)*rw_c.w;uint32_t* d=buffer+(y+j)*width;for(int i=0;i<a;++i)if(x+i>=0&&x+i<width)d[x+i]=s[i];}
   if(a<cw)box(x+a,y,cw-a,ch,0x202b34);
   if(b<ch)box(x,y+b,cw,ch-b,0x202b34);
@@ -216,6 +217,36 @@ void paint_remote(const Window& w){
   else center(w.y+330,text,"The password is the one for the Dell itself. MOKI never saves it.",0xb7c7d1);
  }
  tu_clip=saved;
+}
+// 0.102.0: only the part of the picture that is new, and of that only what no other window hides. During a video everything on the desktop was
+// drawn again for every picture. What the windows in front leave behind on it (their shadows, the soft pixels at their round corners) is put back
+// the way tu_paint_frame does it. False: something is open that this does not know about, so all has to be drawn.
+extern int drawn_x,drawn_y;void restore_pointer();void present_pointer();
+bool rw_show(){
+ const Window& w=windows[remote_window];rw.fresh=false;
+ if(dirty||!w.open||w.hidden||rw.state!=RwState::On)return false;
+ if(menu||file_menu||ctx_open()||gauge.open||press_active||drag>=0||rw_sizing()||file_dialog!=FileDialog::None||start_dragging||desk_drag>=0)return false;
+ if(rw_c.hx1<=rw_c.hx0||rw_c.hy1<=rw_c.hy0)return true;
+ const int left=w.x+4,top=w.y+31;const auto least=[](int a,int b){return a<b?a:b;};const auto most=[](int a,int b){return a>b?a:b;};
+ const int x0=most(0,left+int(rw_c.hx0)),x1=least(least(width,left+rw_cw(w)),left+int(rw_c.hx1)),y0=most(0,top+int(rw_c.hy0)),y1=least(least(height-panel,top+rw_ch(w)),top+int(rw_c.hy1));
+ rw_c.fresh();if(x0>=x1||y0>=y1)return true;
+ int front[window_count],n=0;bool above=false;
+ for(int k=0;k<window_count;++k){const int id=order[k];if(id==remote_window){above=true;continue;}const Window& f=windows[id];
+  if(above&&f.open&&!f.hidden&&f.x<x1&&f.y<y1&&f.x+f.w+6>x0&&f.y+f.h+6>y0)front[n++]=id;}
+ const TuRect saved=tu_clip;static uint8_t hidden[maxw];const bool point=drawn_x>=0&&drawn_x-40<x1&&drawn_x+64>x0&&drawn_y-40<y1&&drawn_y+64>y0;
+ fb=&canvas;tu_clip={x0,y0,x1-x0,y1-y0};
+ for(int y=y0;y<y1;++y){
+  for(int x=x0;x<x1;++x)hidden[x]=0;
+  const auto inset=[&](const Window& f,unsigned& edge){edge=0;if(f.max)return 0;const int yy=y-f.y,k=yy<tu_corner_rows?yy:f.h-1-yy<tu_corner_rows?f.h-1-yy:-1;if(k<0)return 0;edge=tu_corner_edge[k];return tu_corner_inset[k];};
+  for(int k=0;k<n;++k){const Window& f=windows[front[k]];if(y<f.y||y>=f.y+f.h)continue;unsigned e;const int i=inset(f,e);for(int x=most(x0,f.x+i),end=least(x1,f.x+f.w-i);x<end;++x)hidden[x]=1;}
+  const uint32_t* s=rw_room.px+uint32_t(y-top)*rw_c.w-left;uint32_t* d=buffer+y*width;for(int x=x0;x<x1;++x)if(!hidden[x])d[x]=s[x];
+  for(int k=0;k<n;++k){const Window& f=windows[front[k]];if(f.max)continue;
+   TuShadow r[tu_shadow_n];tu_shadow(f,r);for(const auto& q:r)if(y>=q.y&&y<q.y+q.h)for(int x=most(x0,q.x),end=least(x1,q.x+q.w);x<end;++x)if(!hidden[x])tu_mix(x,y,0x0a1218,q.a);
+   if(y<f.y||y>=f.y+f.h)continue;unsigned e;const int i=inset(f,e);if(!e)continue;const uint32_t c=tu_frame_color(y-f.y,focus==front[k]);
+   for(int j=0;j<2;++j){const int x=j?f.x+f.w-i:f.x+i-1;if(x>=x0&&x<x1&&!hidden[x])tu_mix(x,y,c,e);}}
+  auto* to=reinterpret_cast<volatile uint32_t*>(reinterpret_cast<uintptr_t>(screen->address)+uint64_t(y)*screen->pitch);for(int x=x0;x<x1;++x)if(!hidden[x])to[x]=d[x];
+ }
+ tu_clip=saved;fb=screen;if(point){restore_pointer();present_pointer();}return true;
 }
 bool rw_place(){const Window& w=windows[remote_window];int x=pointer_x-w.x-4,y=pointer_y-w.y-31;const bool in=x>=0&&y>=0&&x<int(rw_c.w)&&y<int(rw_c.h);if(x<0)x=0;if(y<0)y=0;if(x>=int(rw_c.w))x=int(rw_c.w)-1;if(y>=int(rw_c.h))y=int(rw_c.h)-1;const bool other=x!=rw.mx||y!=rw.my;rw.mx=x;rw.my=y;rw.moved=rw.moved||other;return in;}
 void rw_buttons(unsigned b){rw.moved=false;rw_c.pointer(uint32_t(rw.mx),uint32_t(rw.my),b);}

@@ -788,7 +788,7 @@ void desktop_once(){
  static uint64_t sampled=0;uint64_t ticks=perf::ticks();if(ticks-sampled>1000000000ull){sampled=ticks;uint64_t now=clock_now()/60;if(now!=last_clock){last_clock=now;dirty=true;}}if(running){
  if(file_dialog==FileDialog::NewFolder)advance_new_folder();
  saver_tick();
- if(sv_on()){}else if(dirty){busy=true;TmPart p(TK_SCREEN);paint();}else if(moved){busy=true;move_pointer();}
+ if(sv_on()){}else if(dirty){busy=true;TmPart p(TK_SCREEN);paint();}else{if(rw.fresh){busy=true;TmPart p(TK_SCREEN);if(!rw_show())paint();}if(moved){busy=true;move_pointer();}}
  if(file_dialog==FileDialog::NewFolder)update_folder_caret();
  tuey_tick();ws_tick();bkp_tick();
  {TmPart p(TK_NET);::net_tick();}

@@ -38,17 +38,13 @@ bool aic_tx(const uint8_t* dst,uint16_t ethertype,const uint8_t* payload,unsigne
  if(!aic_pump(1000,[]{return aio.d_out_done;}))return false;
  return aio.d_out_code==1||aio.d_out_code==13;
 }
-// Waits up to `ms` for one transfer on the data channel. Returns its length (0 = none). Data is in aio.databuf.
-unsigned aic_data_wait(unsigned ms){
- if(!aio.d_in_pending&&!aio.d_in_done){
-  aio.d_in_pending=true;
-  aio.ri1.push(aio.databuf,4096,(1u<<10)|(1u<<5)|(1u<<2));
-  wr(X.db,4*wf.dev.slot,AIC_DCI_I1);
- }
- if(!aic_pump(ms,[]{return aio.d_in_done;}))return 0;
- aio.d_in_done=false;
- if(!(aio.d_in_code==1||aio.d_in_code==13))return 0;
- return aio.d_in_len;
+// Waits up to `ms` for one transfer on the data channel. Returns its buffer (-1 = none), to be given back with aio.line.back(); aio.line.len says how long it is.
+int aic_data_wait(unsigned ms){
+ aic_rx_ready();
+ if(!aic_pump(ms,[]{return aio.line.done>0;}))return -1;
+ const int i=aio.line.next();if(i<0)return -1;
+ if(aio.line.good[i]&&aio.line.len[i])return i;
+ aio.line.back(unsigned(i));return -1;
 }
 // ---- the join ------------------------------------------------------------------------------------------
 uint32_t aic_eapol_tx_count=0;
@@ -149,9 +145,9 @@ bool aic_join_core(const Net& net,const uint8_t* pmkin){
  {
   const uint64_t per=tsc_per_ms?tsc_per_ms:1000000,start=perf::ticks();
   while(!have_m4&&perf::ticks()-start<per*8000){
-   const unsigned n=aic_data_wait(500);
-   if(!n)continue;
-   aic_rx_frames(virt(aio.databuf),n,[&](const uint8_t* dst,const uint8_t* src,unsigned type,const uint8_t* pay,unsigned len){
+   const int got=aic_data_wait(500);
+   if(got<0)continue;
+   aic_rx_frames(virt(aio.rx[got]),aio.line.len[got],[&](const uint8_t* dst,const uint8_t* src,unsigned type,const uint8_t* pay,unsigned len){
     (void)dst;
     if(type!=0x888e||wpa::cmp(src,net.bssid,6)!=0)return;
     uint8_t out[160];unsigned l;
@@ -164,6 +160,7 @@ bool aic_join_core(const Net& net,const uint8_t* pmkin){
      else{uint8_t o2[160];const unsigned l1=wpa::handle_msg1(h,pay,len,o2);if(l1){aic_tx(net.bssid,0x888e,o2,l1,0x80000000u+aic_eapol_tx_count++);say("   MESSAGE 1 AGAIN, MESSAGE 2 RESENT.\n");}}
     }
    });
+   aio.line.back(unsigned(got));
   }
  }
  if(!have_m4){say(have_m2?"THE HANDSHAKE DID NOT FINISH. THE PASSWORD IS PROBABLY WRONG (MESSAGE 3 NEVER ARRIVED OR FAILED ITS CHECK).\n":"THE ACCESS POINT NEVER STARTED THE HANDSHAKE.\n");return false;}

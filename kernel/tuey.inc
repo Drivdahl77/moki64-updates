@@ -1703,6 +1703,12 @@ uint32_t tu_lerp(uint32_t a,uint32_t b,int t,int n){
 TuRect tu_control_rect(const Window& w,int i){return {w.x+w.w-98+32*i,w.y+5,28,23};}
 // Rounded corners: for each of the 7 rows nearest a corner, how many pixels are left out
 // and how much of the pixel at the curve is covered (worked out for a radius of 7).
+uint32_t tu_frame_color(int yy,bool focused){                             // the frame's color in this row (0.102.0: remote.inc needs it too)
+ const uint32_t top=focused?0x5296b8:0x5c6973,bottom=focused?0x2c637e:0x3b4650;
+ if(yy==0)return focused?0x86bcd6:0x7a8790;                                // a light top edge
+ if(yy==30)return 0x17242d;                                               // under the title bar
+ return yy<30?tu_lerp(top,bottom,yy,29):0x23303b;
+}
 constexpr int tu_corner_rows=7;
 constexpr int tu_corner_inset[tu_corner_rows]={5,3,2,1,1,1,1};
 constexpr unsigned tu_corner_edge[tu_corner_rows]={153,84,92,16,137,214,250};
@@ -1744,20 +1750,16 @@ void tu_paint_control(const Window& w,int id,int i,int hover){
 // The frame of an application window (TUEY, Bookkeeper): shadow, rounded corners, shaded
 // title bar with a 16 px icon and a bold title, and the three buttons.
 // close_only: message boxes have just the close button.
+constexpr int tu_shadow_n=6;struct TuShadow{int x,y,w,h;unsigned a;};       // soft shadow, below and right; it is drawn in this order
+void tu_shadow(const Window& w,TuShadow* s){
+ s[0]={w.x+3,w.y+w.h,w.w-2,2,46};s[1]={w.x+5,w.y+w.h+2,w.w-6,2,26};s[2]={w.x+7,w.y+w.h+4,w.w-10,2,12};
+ s[3]={w.x+w.w,w.y+5,2,w.h-3,46};s[4]={w.x+w.w+2,w.y+7,2,w.h-7,26};s[5]={w.x+w.w+4,w.y+9,2,w.h-11,12};
+}
 void tu_paint_frame(const Window& w,int id,const char* title,const uint8_t* icon16,int hover,bool close_only=false){
  const bool focused=focus==id,round=!w.max;
  const TuRect saved=tu_clip;tu_clip={0,0,width,height};
- if(round){                                                            // soft shadow, below and right
-  tu_shade(w.x+3,w.y+w.h,w.w-2,2,46);tu_shade(w.x+5,w.y+w.h+2,w.w-6,2,26);tu_shade(w.x+7,w.y+w.h+4,w.w-10,2,12);
-  tu_shade(w.x+w.w,w.y+5,2,w.h-3,46);tu_shade(w.x+w.w+2,w.y+7,2,w.h-7,26);tu_shade(w.x+w.w+4,w.y+9,2,w.h-11,12);
- }
- const uint32_t top=focused?0x5296b8:0x5c6973,bottom=focused?0x2c637e:0x3b4650;
- for(int yy=0;yy<w.h;++yy){
-  uint32_t c=yy<30?tu_lerp(top,bottom,yy,29):0x23303b;
-  if(yy==0)c=focused?0x86bcd6:0x7a8790;                               // a light top edge
-  else if(yy==30)c=0x17242d;                                          // under the title bar
-  tu_frame_row(w,yy,c,round);
- }
+ if(round){TuShadow s[tu_shadow_n];tu_shadow(w,s);for(const auto& r:s)tu_shade(r.x,r.y,r.w,r.h,r.a);}
+ for(int yy=0;yy<w.h;++yy)tu_frame_row(w,yy,tu_frame_color(yy,focused),round);
  if(round){box(w.x,w.y+30,1,w.h-30-tu_corner_rows,0x3a4c58);box(w.x+w.w-1,w.y+30,1,w.h-30-tu_corner_rows,0x3a4c58);}
  // icon, title (bold Sans, with a soft shadow), buttons
  tu_rgba(w.x+9,w.y+7,icon16,16);

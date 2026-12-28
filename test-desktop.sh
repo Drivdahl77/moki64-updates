@@ -22,6 +22,10 @@ g++ -std=c++20 -O1 -g -fsanitize=address,undefined -Wno-misleading-indentation -
 echo "Screenshots (PPM) are in build/calc-shots/"
 # the engine sound of Moki Flight (0.78.0)
 g++ -std=c++20 -O2 -Wall -Wextra -Werror -fsanitize=address,undefined -Iinclude tests/synth.cpp -o build/synth-tests && ./build/synth-tests build/engine.wav
+# only the part of the Dell Browser's picture that is new (0.102.0)
+g++ -std=c++20 -O1 -g -fsanitize=address,undefined -Wall -Wextra -Wno-misleading-indentation -Iinclude tests/rfb_hurt.cpp -o build/rfb-hurt && ./build/rfb-hurt
+# the Wi-Fi card's buffers (0.102.0)
+g++ -std=c++20 -O1 -g -fsanitize=address,undefined -Wall -Wextra -Wno-misleading-indentation -Iinclude tests/rxline.cpp -o build/rxline && ./build/rxline
 # the Task Manager's sums (0.101.0)
 g++ -std=c++20 -O1 -g -fsanitize=address,undefined -Wall -Wextra -Wno-misleading-indentation -Iinclude tests/taskview.cpp -o build/taskview && ./build/taskview
 # the Wi-Fi watchdog (0.79.0)

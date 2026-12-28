@@ -1,11 +1,14 @@
 // AIC8800DC USB Wi-Fi card (0.42.0): wake it up by replaying what Linux sends, show its MAC, list networks.
 // Included inside namespace usbx. Everything has time-outs. UNVERIFIED on real hardware until Joe tries it.
 #include "aic_replay.inc"
+#include "../include/rxline.hpp"
+constexpr unsigned aic_rx_n=48;             // 0.102.0: buffers that lie ready for what the card receives; more than a whole TCP window (32 pieces)
 struct AicIo{
  bool ready=false;Ring ro1,ri1,ro2,ri2;uint64_t outbuf=0,inbuf=0;
  bool out_done=false,in_done=false,in_pending=false;unsigned out_code=0,in_code=0,in_len=0;
- uint64_t txbuf=0,databuf=0;                 // Wi-Fi data channel (endpoint 1): one page to send from, one to receive into
- bool d_out_done=false,d_in_done=false,d_in_pending=false;unsigned d_out_code=0,d_in_code=0,d_in_len=0;
+ uint64_t txbuf=0,rx[aic_rx_n]{};            // Wi-Fi data channel (endpoint 1): one page to send from, many to receive into
+ rxline::Line<aic_rx_n> line;uint8_t owner[256]{};      // owner: which buffer a place in the ring ri1 stands for
+ bool d_out_done=false;unsigned d_out_code=0;
 };
 AicIo aio;
 uint64_t aic_in_events=0;
@@ -17,9 +20,10 @@ bool aic_open(){
  if(aio.ready)return true;
  unsigned code=control(d,0x00,9,1,0,0);
  if(code!=1){say("SET CONFIGURATION FAILED (");number(code);say(").\n");return false;}
- if(!aio.ro1.init(16)||!aio.ri1.init(16)||!aio.ro2.init(16)||!aio.ri2.init(16)){say("OUT OF MEMORY.\n");return false;}
- aio.outbuf=page();aio.inbuf=page();aio.txbuf=page();aio.databuf=page();
- if(!aio.outbuf||!aio.inbuf||!aio.txbuf||!aio.databuf){say("OUT OF MEMORY.\n");return false;}
+ if(!aio.ro1.init(16)||!aio.ri1.init(128)||!aio.ro2.init(16)||!aio.ri2.init(16)){say("OUT OF MEMORY.\n");return false;}
+ aio.outbuf=page();aio.inbuf=page();aio.txbuf=page();
+ bool all=true;for(auto& b:aio.rx){b=page();all=all&&b;}
+ if(!aio.outbuf||!aio.inbuf||!aio.txbuf||!all){say("OUT OF MEMORY.\n");return false;}
  uint32_t* ic=ctx_at(d.in_ctx,0);for(unsigned i=0;i<X.ctx/4*33;++i)ic[i]=0;
  ic[1]=1u|(1u<<AIC_DCI_O1)|(1u<<AIC_DCI_I1)|(1u<<AIC_DCI_O2)|(1u<<AIC_DCI_I2);
  uint32_t* sl=ctx_at(d.in_ctx,1);
@@ -40,10 +44,16 @@ bool aic_event(const Trb& t){
  if(slot!=wf.dev.slot||!wf.ok)return false;
  if(dci==AIC_DCI_O2){aio.out_done=true;aio.out_code=code;}
  else if(dci==AIC_DCI_I2){aio.in_done=true;aio.in_pending=false;aio.in_code=code;aio.in_len=2048-(t.status&0xFFFFFF);}
- else if(dci==AIC_DCI_I1){++aic_in_events;aio.d_in_done=true;aio.d_in_pending=false;aio.d_in_code=code;aio.d_in_len=4096-(t.status&0xFFFFFF);}
+ else if(dci==AIC_DCI_I1){++aic_in_events;const uint64_t at=((uint64_t(t.p1)<<32|t.p0)-aio.ri1.phys)/16;const uint32_t left=t.status&0xFFFFFF;if(at<128)aio.line.filled(aio.owner[at],left<4096?4096-left:0,code==1||code==13);}
  else if(dci==AIC_DCI_O1){aio.d_out_done=true;aio.d_out_code=code;}
  else return false;
  return true;
+}
+// Gives the card every buffer that is free.
+void aic_rx_ready(){
+ bool any=false;
+ for(int i;(i=aio.line.give())>=0;any=true){aio.owner[aio.ri1.idx]=uint8_t(i);aio.ri1.push(aio.rx[i],4096,(1u<<10)|(1u<<5)|(1u<<2));}
+ if(any)wr(X.db,4*wf.dev.slot,AIC_DCI_I1);
 }
 // Collects transfer events for up to `ms`, until `stop()` says so.
 template<class F> bool aic_pump(unsigned ms,F stop){

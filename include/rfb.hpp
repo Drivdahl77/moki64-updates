@@ -86,6 +86,9 @@ struct Client{
  uint32_t rects=0;bool in_update=false;                                                                 // rectangles still to come of this update
  uint32_t raw_y=0;                                                                                      // rows done of a rectangle that comes plain
  bool changed=false,asked=false,resized=false,bell=false,whole=true;uint32_t updates=0;
+ uint32_t hx0=~0u,hy0=~0u,hx1=0,hy1=0;                                                                  // 0.102.0: the part that changed since fresh()
+ void hurt(uint32_t x,uint32_t y,uint32_t a,uint32_t b){if(!a||!b)return;if(x<hx0)hx0=x;if(y<hy0)hy0=y;if(x+a>hx1)hx1=x+a;if(y+b>hy1)hy1=y+b;}
+ void fresh(){hx0=hy0=~0u;hx1=hy1=0;}
  uint32_t want_w=0,want_h=0;                                                                            // the part that is asked for; 0: all
  Stream z[4];
  char clip[65536];uint32_t clip_n=0;bool clip_new=false;
@@ -140,7 +143,7 @@ struct Client{
     clip_n=0;for(uint32_t i=0;i<k&&clip_n+1<sizeof clip;++i){const uint8_t c=q[8+i];if(c=='\r')continue;clip[clip_n++]=c=='\n'||c=='\t'||(c>=32&&c<127)?char(c):'?';}clip[clip_n]=0;clip_new=true;at+=8+k;return true;}
    default:return fail("What came from the Dell was damaged.");
   }}
- bool size(uint32_t a,uint32_t b){if(!a||!b||a>max_w||b>max_h)return fail("The screen there is larger than MOKI can show.");w=a;h=b;for(uint32_t i=0;i<w*h;++i)r->px[i]=0;resized=whole=true;return true;}
+ bool size(uint32_t a,uint32_t b){if(!a||!b||a>max_w||b>max_h)return fail("The screen there is larger than MOKI can show.");w=a;h=b;for(uint32_t i=0;i<w*h;++i)r->px[i]=0;resized=whole=true;fresh();hurt(0,0,w,h);return true;}
  void done(){in_update=false;rects=0;changed=true;asked=false;++updates;}
  void next(){at+=0;raw_y=0;if(!--rects)done();}
  bool rect(){
@@ -150,6 +153,7 @@ struct Client{
   if(kind==-223){at+=12;if(!size(a,b))return false;next();return true;}
   if(kind==-239){const uint32_t k=a*b*4+(a+7)/8*b;if(a>256||b>256)return fail("What came from the Dell was damaged.");if(!have(12+k))return false;at+=12+k;next();return true;}   // the pointer's look: MOKI has its own
   if(x+a>w||y+b>h)return fail("What came from the Dell was damaged.");
+  hurt(x,y,a,b);
   if(kind==0){                                                                                               // plain, row by row
    if(!a||!b){at+=12;next();return true;}
    const uint32_t line=a*4;const uint32_t rows=(n-at-12)/line;if(!rows)return false;
