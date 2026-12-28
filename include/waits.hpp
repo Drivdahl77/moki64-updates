@@ -16,10 +16,12 @@ struct Waits{
  // Forget the wait that goes on now (the window was hidden, the link was new).
  void skip(){any=false;for(auto& t:time)t=0;at=0;for(auto& r:recent)r=0;pictures_before=0;}
  uint32_t pictures_before=0;
+ bool video()const{return any&&pictures_before>=8&&last-recent[at]<=2000;}                    // eight pictures in the two seconds before: a wait counts
+ unsigned mostly()const{unsigned most=0;for(unsigned k=1;k<kinds;++k)if(time[k]>time[most])most=k;return most;}
  void picture(uint32_t now){
   if(any){const uint32_t gap=now-last;
-   if(pictures_before>=8&&last-recent[at]<=2000){                                             // eight pictures in the two seconds before
-    unsigned most=0;for(unsigned k=1;k<kinds;++k)if(time[k]>time[most])most=k;
+   if(video()){
+    const unsigned most=mostly();
     if(gap>longest){longest=gap;why=most;}if(gap>=slow_ms)++slow[most];}
   }
   recent[at]=now;at=(at+1)%8;++pictures;++pictures_before;last=seen=now;any=true;for(auto& t:time)t=0;}

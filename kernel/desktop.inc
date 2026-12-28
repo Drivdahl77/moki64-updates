@@ -764,10 +764,15 @@ void prog_waiting_paint(){
 }
 // 0.103.0: a part of LAG: did a video in the Dell Browser stand still, and why (include/waits.hpp)
 void lag_dell(bool reset){
- auto& w=gui::rw_waits;if(reset){gui::rw_nudge.again=0;w.reset(sys_now());return;}
+ auto& w=gui::rw_waits;if(reset){gui::rw_nudge.again=0;w.reset(sys_now());gui::rw_calls.wit.reset();return;}
  if(!w.pictures)return;
  say("  DELL BROWSER: ");number(w.pictures);say(" PICTURES, ASKED AGAIN ");number(gui::rw_nudge.again);say(" TIMES; LONGEST WAIT IN A VIDEO ");number(w.longest);say(" MS");if(w.longest){say(" (");say(gui::waits::names[w.why]);say(")");}
  say("\n  WAITS OVER ");number(gui::waits::slow_ms);say(" MS:\n");for(unsigned k=0;k<gui::waits::kinds;++k){say("    ");number(w.slow[k]);say("  ");say(gui::waits::names[k]);say("\n");}
+ const auto& c=gui::rw_calls.wit;if(!c.seen)return;                                                  // 0.106.0: who answered MOKI's calls meanwhile
+ say("  CALLS DURING THOSE WAITS:\n");for(unsigned k=0;k<gui::witness::wheres;++k)if(k<3||c.count[k]){say("    ");number(c.count[k]);say("  ");say(gui::witness::names[k]);say("\n");}
+ say("  THE LAST ONES (ANSWERED/CALLED):\n");
+ for(unsigned k=c.seen>6?c.seen-6:0;k<c.seen;++k){const auto& s=c.last[k%6];say("    ");number(s.ms);say(" MS  ROUTER ");number(s.good[0]);say("/");number(s.of[0]);say("  DELL ");number(s.good[1]);say("/");number(s.of[1]);
+  if(s.confirm){say("  CONFIRMED AT ");number(s.confirm);}else say("  NOT CONFIRMED");say("\n");}
 }
 void desktop_once(){
  userland::drawing_flag=&gui::prog_drawing;userland::finished_hook=&gui::prog_finished;userland::waiting_paint=&gui::prog_waiting_paint;userland::paused_hook=&gui::prog_paused;

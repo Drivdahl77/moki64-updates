@@ -1,3 +1,8 @@
+## 0.106.0 - Who Is There
+
+- LAG finds out where a video in the Dell Browser gets stuck. When a picture is late, MOKI calls the router and the Dell until it comes, and LAG tells who answered: both, only the router, or nobody. It also shows the last six waits one by one.
+- LAG no longer counts the time in which SSH in the Console kept the Dell Browser waiting.
+
 ## 0.105.0 - Wide Awake
 
 - Wi-Fi: the card no longer saves power. It could doze for a moment, and until it woke the router kept what was meant for MOKI; that can make a video in the Dell Browser stand still. The battery may last a little shorter.

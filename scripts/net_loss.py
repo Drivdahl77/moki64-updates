@@ -4,7 +4,7 @@ python3 scripts/net_loss.py PROGRAM [PROGRAM...]      test-net.sh builds build/n
 import os, socket, subprocess, sys, threading
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import net_tap_test as tap
-tap.TAP, tap.HOST, tap.DEVICES = 'mokiloss0', '10.9.0.1', []
+tap.TAP, tap.HOST, tap.DEVICES = 'mokiloss0', '10.9.0.1', ['10.9.0.3']      # .3 is the router
 def serve():
     s = socket.socket(); s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1); s.bind((tap.HOST, 7171)); s.listen(5)
     def one(c):
