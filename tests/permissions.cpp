@@ -5,13 +5,13 @@
 static int fails=0;
 #define CHECK(x) do{if(!(x)){std::printf("FAIL line %d: %s\n",__LINE__,#x);++fails;}}while(0)
 int main(){
- // the calls the kernel has numbers for: 0 to 18, 20 to 113, 115 and 116 are used; 19, 114 and anything past 116 belong to nobody
- for(unsigned n=0;n<=116;++n){
+ // the calls the kernel has numbers for: 0 to 18, 20 to 113, 115 and 116 are used; 19, 114 and anything past 119 belong to nobody
+ for(unsigned n=0;n<=119;++n){
   const uint32_t k=perm::for_call(n);
   if(n==19||n==114){CHECK(k==perm::unknown);continue;}
   CHECK(k==perm::None||(k!=perm::unknown&&(k&(k-1))==0));   // none, or one kind exactly
  }
- CHECK(perm::for_call(114)==perm::unknown&&perm::for_call(117)==perm::Sound&&perm::for_call(118)==perm::Sound&&perm::for_call(119)==perm::unknown&&perm::for_call(115)==perm::FileManager&&perm::for_call(116)==perm::FileManager&&perm::for_call(1000)==perm::unknown);
+ CHECK(perm::for_call(114)==perm::unknown&&perm::for_call(117)==perm::Sound&&perm::for_call(118)==perm::Sound&&perm::for_call(119)==perm::DellLink&&perm::for_call(120)==perm::unknown&&perm::for_call(115)==perm::FileManager&&perm::for_call(116)==perm::FileManager&&perm::for_call(1000)==perm::unknown);
  // spot checks that say what each kind is for
  CHECK(perm::for_call(3)==perm::None&&perm::for_call(17)==perm::None&&perm::for_call(0)==perm::None);
  CHECK(perm::for_call(22)==perm::Files&&perm::for_call(23)==perm::Files&&perm::for_call(11)==perm::Files);
@@ -19,7 +19,7 @@ int main(){
  CHECK(perm::for_call(38)==perm::Sound&&perm::for_call(44)==perm::Memory&&perm::for_call(77)==perm::Settings);
  CHECK(perm::for_call(97)==perm::Console&&perm::for_call(105)==perm::Clock&&perm::for_call(89)==perm::Background);
  // every kind is used by some call, and the names line up
- for(unsigned b=0;b<perm::kind_count;++b){bool used=false;for(unsigned n=0;n<=105;++n)if(perm::for_call(n)==(1u<<b))used=true;CHECK(used&&perm::kind_names[b][0]);}
+ for(unsigned b=0;b<perm::kind_count;++b){bool used=false;for(unsigned n=0;n<=119;++n)if(perm::for_call(n)==(1u<<b))used=true;CHECK(used&&perm::kind_names[b][0]);}
  // the table: no duplicates, the Calculator cannot reach the network, the Browser cannot touch the sound card
  for(unsigned i=0;i<perm::table_count;++i)for(unsigned j=i+1;j<perm::table_count;++j)CHECK(std::strcmp(perm::table[i].name,perm::table[j].name)!=0);
  for(unsigned i=0;i<perm::table_count;++i){
@@ -33,6 +33,9 @@ int main(){
  CHECK(perm::allows(0,3)&&perm::allows(0,8)&&!perm::allows(0,22)&&!perm::allows(0,60)&&!perm::allows(0,76));
  CHECK(perm::allows(8,60)&&perm::allows(8,22)&&!perm::allows(8,38)&&!perm::allows(8,76)&&!perm::allows(8,97));
  CHECK(perm::allows(2,1)&&perm::allows(2,0)&&perm::allows(2,2)&&!perm::allows(2,22)&&!perm::allows(2,8)&&perm::allows(12,3)&&!perm::allows(12,23));
+ // 0.108.0: the Dell Browser (18) works on what comes from outside: its one connection and a second thread, no files, no network of its own, no clipboard; and nobody else gets that connection
+ CHECK(perm::allows(18,119)&&perm::allows(18,88)&&!perm::allows(18,22)&&!perm::allows(18,11)&&!perm::allows(18,60)&&!perm::allows(18,71)&&!perm::allows(18,92)&&!perm::allows(18,8)&&!perm::allows(18,97)&&!perm::allows(18,77));
+ for(unsigned i=0;i<18;++i)CHECK(!perm::allows(i,119));
  CHECK(perm::allows(13,97)&&perm::allows(13,100)&&!perm::allows(13,22)&&perm::allows(14,105)&&perm::allows(14,17)&&!perm::allows(14,22));
  CHECK(perm::allows(7,88)&&perm::allows(7,94)&&perm::allows(7,44)&&!perm::allows(7,60)&&perm::allows(6,38)&&!perm::allows(6,60));
  CHECK(perm::allows(11,77)&&perm::allows(11,102)&&!perm::allows(11,56)&&perm::allows(9,64)&&perm::allows(10,71)&&!perm::allows(10,64));
