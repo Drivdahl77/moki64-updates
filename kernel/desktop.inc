@@ -266,6 +266,7 @@ void desktop_power(bool restart){
 #include "stp.inc"
 #include "../apps/studio/studio.inc"
 #include "nightly.inc"
+#include "imager.inc"
 #include "../include/taskview.hpp"
 #include "taskman.inc"
 // Closes a window the way its X button does: a program with unsaved work asks first and the window stays open.
@@ -812,6 +813,7 @@ void desktop_once(){
  {TmPart p(TK_DELL);rw_tick();}       // 0.99.0: the browser on the Dell
  net_keep_tick(); // 0.99.1: the Wi-Fi sign above the clock, and Z: comes back by itself
  nb_tick();       // 0.109.0: the nightly backup
+ im_tick();       // 0.110.0: an image of drive C
  print_tick();
  lan_tick();
  ruth_tick();
@@ -826,7 +828,7 @@ void desktop_once(){
  desktop_tasks::tick();
 #endif
  }if(!busy)userland::background_tick();else userland::background_starved();tm_round(busy);tm_tick();asm volatile("pause");}
- nb_stop();       // 0.109.0: whoever logs in next goes on with it
+ im_stop();nb_stop();       // 0.109.0: whoever logs in next goes on with it
  studio_suspend();   // 0.29.0: no sound plays while the full-screen console is up
  hdax::pl_stop();   // 0.60.0: no music without the desktop to feed it
  settings_flush();ruth_flush();recent_flush();   // 0.27.0: anything changed in the last half second

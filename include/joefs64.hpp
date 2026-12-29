@@ -104,7 +104,8 @@ struct Fs {
  bool write_run(uint64_t b,unsigned n,const void* p){if(b+n>nb)return false;if(dev.write_n)return dev.write_n(dev.context,b,n,p);for(unsigned i=0;i<n;++i)if(!dev.write(dev.context,b+i,(const uint8_t*)p+size_t(i)*4096))return false;return true;}
  bool read_run(uint64_t b,unsigned n,void* p){if(b+n>nb)return false;if(dev.read_n)return dev.read_n(dev.context,b,n,p);for(unsigned i=0;i<n;++i)if(!dev.read(dev.context,b+i,(uint8_t*)p+size_t(i)*4096))return false;return true;}
  bool flush(){return dev.flush(dev.context);}
- bool ready(){return mounted&&!failed?true:fail("NO WRITABLE JOEFS 64 MOUNT. TYPE HELP.");}
+ bool frozen=false;   // 0.110.0: an image of the drive is being made; nothing may change meanwhile
+ bool ready(){return !mounted||failed?fail("NO WRITABLE JOEFS 64 MOUNT. TYPE HELP."):frozen?fail("DRIVE C HOLDS STILL WHILE ITS IMAGE IS MADE. TRY AGAIN IN A MOMENT."):true;}
  unsigned entry_limit()const{return big?capacity:small_capacity;}               // how many entries this drive has (the root is one)
  unsigned recovery_limit()const{return big?recovery_capacity:small_recovery;}
  unsigned tomb_limit()const{return big?tomb_capacity:small_tombs;}

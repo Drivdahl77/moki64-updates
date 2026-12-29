@@ -35,6 +35,8 @@ uint64_t map_mmio(uint64_t,uint64_t){return uint64_t(mmio);}
 #include "../include/joefs64.hpp"
 #include "../kernel/usb.inc"
 #include "../kernel/disks.inc"
+#include "../include/fat32.hpp"
+#include "../include/diskimg.hpp"
 #include "../kernel/ahci.inc"
 
 // ---- the simulated controller port ------------------------------------------------------------------
@@ -78,23 +80,23 @@ void wrote(uint64_t,uint32_t off,uint32_t v){
   if((hdr[0]&(1u<<6))&&t[2]!=0x35)++write_flag;
   uint32_t* prd=reinterpret_cast<uint32_t*>(t+0x80);
   uint64_t dba=(uint64_t(prd[1])<<32)|prd[0];
-  const bool fis=t[0]==0x27&&t[1]==0x80&&(hdr[0]&31)==5;const unsigned prdtl=hdr[0]>>16;const bool shape=fis&&prdtl==1;
+  const bool fis=t[0]==0x27&&t[1]==0x80&&(hdr[0]&31)==5;const unsigned prdtl=hdr[0]>>16;const bool shape=fis&&prdtl>=1&&prdtl<=16;
+  unsigned all=0;for(unsigned i=0;shape&&i<prdtl;++i)all+=(prd[i*4+3]&0x3fffff)+1;       // several pages in one command since the drive moves 64 KB at a time
   if(shape&&t[2]==0xEC)++identify_cmds;
   else if(shape&&t[2]==0x25){
    ++read_cmds;if(t[7]!=0x40)++bad_dev;
    const uint64_t lba=uint64_t(t[4])|(uint64_t(t[5])<<8)|(uint64_t(t[6])<<16)|(uint64_t(t[8])<<24)|(uint64_t(t[9])<<32)|(uint64_t(t[10])<<40);
-   const unsigned bytes=(prd[3]&0x3fffff)+1;
-   uint8_t* out=reinterpret_cast<uint8_t*>(dba);memset(out,0,bytes);
-   const uint64_t off=lba*512;
-   for(unsigned i=0;i<bytes;++i)if(off+i<image.size())out[i]=image[off+i];
+   uint64_t off=lba*512;if(all!=unsigned(t[12]|(t[13]<<8))*512)++bad_write_hdr;
+   for(unsigned k=0;k<prdtl;++k){const unsigned bytes=(prd[k*4+3]&0x3fffff)+1;uint8_t* out=reinterpret_cast<uint8_t*>((uint64_t(prd[k*4+1])<<32)|prd[k*4]);memset(out,0,bytes);
+    for(unsigned i=0;i<bytes;++i)if(off+i<image.size())out[i]=image[off+i];off+=bytes;}
   }else if(shape&&t[2]==0x35){
    ++write_cmds;if(!(hdr[0]&(1u<<6)))++bad_write_hdr;if(t[7]!=0x40)++bad_dev;
    const uint64_t lba=uint64_t(t[4])|(uint64_t(t[5])<<8)|(uint64_t(t[6])<<16)|(uint64_t(t[8])<<24)|(uint64_t(t[9])<<32)|(uint64_t(t[10])<<40);
-   const unsigned sectors=t[12]|(t[13]<<8),bytes=(prd[3]&0x3fffff)+1;
+   const unsigned sectors=t[12]|(t[13]<<8),bytes=all;
    if(bytes!=sectors*512)++bad_write_hdr;
    if(lba<wr_min)wr_min=lba;if(lba+sectors-1>wr_max)wr_max=lba+sectors-1;
    const uint64_t off=lba*512;if(image.size()<off+bytes)image.resize(off+bytes);
-   memcpy(&image[off],reinterpret_cast<void*>(dba),bytes);
+   uint64_t to=off;for(unsigned k=0;k<prdtl;++k){const unsigned b=(prd[k*4+3]&0x3fffff)+1;memcpy(&image[to],reinterpret_cast<void*>((uint64_t(prd[k*4+1])<<32)|prd[k*4]),b);to+=b;}
   }else if(fis&&t[2]==0xEA&&prdtl==0)++flush_cmds;
   else ++other_cmds;
   if(answer){
@@ -192,6 +194,7 @@ int main(){
   auto p32=[](uint8_t* p,uint32_t v){for(int i=0;i<4;++i)p[i]=uint8_t(v>>(8*i));};
   auto p64=[](uint8_t* p,uint64_t v){for(int i=0;i<8;++i)p[i]=uint8_t(v>>(8*i));};
   const uint64_t total=976773168,moki_first=40000,moki_sectors=262144+1000;
+  const uint64_t win=moki_sectors/8*8,last=win/8-1;                          // since 0.63.0 the window is the whole partition
   const uint8_t esp[16]={0x28,0x73,0x2A,0xC1,0x1F,0xF8,0xD2,0x11,0xBA,0x4B,0x00,0xA0,0xC9,0x3E,0xC9,0x3B};
   const uint8_t lin[16]={0xAF,0x3D,0xC6,0x0F,0x83,0x84,0x72,0x47,0x8E,0x79,0x3D,0x69,0xD8,0x47,0x7D,0xE4};
   auto build=[&](std::vector<uint8_t>& img,const char* name,uint64_t size_sectors){
@@ -222,27 +225,27 @@ int main(){
   // lower-case name is fine; the real thing
   sim::init();build(sim::image,"moki64",moki_sectors);reset_active();
   CHECK(ahci_storage_init()&&ahci_active());
-  CHECK(ahcix::A.first==moki_first&&ahcix::A.s.can_write&&ahcix::A.s.w_first==moki_first&&ahcix::A.s.w_last==moki_first+262144-1);
+  CHECK(ahcix::A.first==moki_first&&ahcix::A.s.can_write&&ahcix::A.s.w_first==moki_first&&ahcix::A.s.w_last==moki_first+win-1);
   CHECK(!strcmp(ahci_model(),"MOKI TEST SSD 500GB"));
   // the guard: writes outside the window never reach the drive
   const unsigned w0=sim::write_cmds;
   CHECK(!ahcix::run(ahcix::A.s,0x35,0,8,4096));                                      // the start of the drive (the partition table)
   CHECK(!ahcix::run(ahcix::A.s,0x35,2048,8,4096));                                   // the EFI partition
   CHECK(!ahcix::run(ahcix::A.s,0x35,moki_first-1,8,4096));                           // one sector before
-  CHECK(!ahcix::run(ahcix::A.s,0x35,moki_first+262144-4,8,4096));                    // straddles the end of the window
-  CHECK(!ahcix::run(ahcix::A.s,0x35,moki_first+262144,8,4096));                      // just after the window
+  CHECK(!ahcix::run(ahcix::A.s,0x35,moki_first+win-4,8,4096));                    // straddles the end of the window
+  CHECK(!ahcix::run(ahcix::A.s,0x35,moki_first+win,8,4096));                      // just after the window
   CHECK(!ahcix::run(ahcix::A.s,0x35,~0ull-3,8,4096));                                // wrap-around
   CHECK(!ahcix::run(ahcix::A.s,0x35,moki_first,0,0));                                // nothing to write
   CHECK(sim::write_cmds==w0);
-  CHECK(!ahci_disk_write(nullptr,32768,sim::image.data())&&!ahci_disk_read(nullptr,32768,sim::image.data()));   // JoeFS never goes past block 32767
+  CHECK(!ahci_disk_write(nullptr,last+1,sim::image.data())&&!ahci_disk_read(nullptr,last+1,sim::image.data()));   // JoeFS never goes past the last block
   // a normal session (as DISKINFO and PARTITIONS open) can never write
   { ahcix::Session plain=ahcix::A.s;plain.can_write=false;CHECK(!ahcix::run(plain,0x35,moki_first,8,4096)); }
   // inside the window it works, and the first/last blocks are allowed
-  { std::vector<uint8_t> blk(4096,0x5A);CHECK(ahci_disk_write(nullptr,0,blk.data())&&ahci_disk_write(nullptr,32767,blk.data()));
+  { std::vector<uint8_t> blk(4096,0x5A);CHECK(ahci_disk_write(nullptr,0,blk.data())&&ahci_disk_write(nullptr,last,blk.data()));
     std::vector<uint8_t> back(4096,0);CHECK(ahci_disk_read(nullptr,0,back.data())&&back==blk);
-    CHECK(sim::wr_min==moki_first&&sim::wr_max==moki_first+262144-1);
+    CHECK(sim::wr_min==moki_first&&sim::wr_max==moki_first+win-1);
     // put it back to blank for the file system test
-    std::vector<uint8_t> zero(4096,0);CHECK(ahci_disk_write(nullptr,0,zero.data())&&ahci_disk_write(nullptr,32767,zero.data())); }
+    std::vector<uint8_t> zero(4096,0);CHECK(ahci_disk_write(nullptr,0,zero.data())&&ahci_disk_write(nullptr,last,zero.data())); }
   // a real file system on top: format, write a file, flush, and read it back through a fresh mount
   {
    auto fs=std::make_unique<jfs::Fs>();
@@ -253,8 +256,17 @@ int main(){
    auto again=std::make_unique<jfs::Fs>();CHECK(again->mount(ahci_device()));
    int id2=again->resolve("C:\\HELLO.TXT");CHECK(id2>0);char buf[64]={};CHECK(again->read_at(unsigned(id2),0,buf,sizeof text)&&!strcmp(buf,text));
   }
+  // 0.110.0: what putting an image back does to a real drive: pieces of 1 to 16 blocks, up to the very last one, each written, read back and compared
+  {
+   static di::Restorer rs;static uint8_t back[65536],data[65536];rs.dev=ahci_device();rs.back=back;const uint64_t n=ahci_blocks();std::vector<uint8_t> before=sim::image;before.resize((moki_first+n*8+64)*512);
+   srand(7);for(int k=0;k<400;++k){const unsigned c=1+unsigned(rand())%16;const uint64_t at=k==0?0:k==1?n-c:uint64_t(rand())%(n-c+1);for(auto& b:data)b=uint8_t(rand());
+    CHECK(rs.sure(at,c,data));memcpy(&before[(moki_first+at*8)*512],data,c*4096);}
+   sim::image.resize(before.size());CHECK(sim::image==before);                    // exactly there, and nowhere else
+   const unsigned w=sim::write_cmds;CHECK(!rs.sure(n,1,data)&&!rs.sure(n+5,16,data));CHECK(sim::write_cmds==w);
+   CHECK(!rs.sure(n-8,16,data)&&sim::wr_max<=moki_first+n*8-1);                   // over the end: refused there
+  }
   CHECK(sim::write_cmds>0&&sim::flush_cmds>=1);
-  CHECK(sim::wr_min>=moki_first&&sim::wr_max<=moki_first+262144-1);                  // every write landed inside the partition
+  CHECK(sim::wr_min>=moki_first&&sim::wr_max<=moki_first+win-1);                  // every write landed inside the partition
   CHECK(sim::other_cmds==0&&sim::write_flag==0&&sim::bad_write_hdr==0&&sim::bad_dev==0);
   // the partition list and the rest of the drive are byte-for-byte what they were
   { std::vector<uint8_t> ref;build(ref,"moki64",moki_sectors);

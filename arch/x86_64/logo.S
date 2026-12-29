@@ -145,3 +145,10 @@ fi_flight:
 .global fi_saver
 fi_saver:
 .incbin "assets/branding/fi-saver.rgba"
+
+# The boot loader for the rescue thumb drive (kernel/imager.inc)
+.global limine_efi
+.global limine_efi_end
+limine_efi:
+.incbin "third_party/limine/BOOTX64.EFI"
+limine_efi_end:

@@ -371,7 +371,7 @@ void keyboard_init(){
 #include "pointer.inc"
 #pragma GCC diagnostic pop
 // (desktop_key_input is declared above, with the console)
-void net_tick();void usb_boot();void wifi_autostart();void smb_autostart();void spare_boot_check();void touchpad_boot();
+bool rescue_boot();void net_tick();void usb_boot();void wifi_autostart();void smb_autostart();void spare_boot_check();void touchpad_boot();
 // Sets the keyboard's lights (bit 0 scroll, 1 num, 2 caps). Every wait is bounded, so this can never hang or stop boot.
 // Returns 0 = done, 1 = the controller never took the byte, 2 = no answer to the LED command, 3 = no answer to the light
 // pattern; `seen` gets the last byte the keyboard sent back (for the LEDS test command).
@@ -575,6 +575,7 @@ bool desktop_idle(){return !gui::running||(gui::sv.last&&timer_ticks-gui::sv.las
 void desktop_show(){if(gui::running&&!gui::sv_on())gui::paint();}
 #include "login.inc"
 #include "services.inc"
+#include "rescue.inc"
 #pragma GCC diagnostic pop
 // Restore the pixels beneath the arrow before any console paint or text shift.
 struct ConsolePointer {
@@ -598,6 +599,7 @@ struct ConsolePointer {
 constexpr int wheel_scroll_lines=3;
 [[noreturn]] void shell(){
  char line[1024]{},draft[1024]{};unsigned n=0,pos=0;bool overflow=false,insert=true;
+ if(rescue_boot())rescue::go();
  services::boot();say("TYPE HELP FOR COMMANDS. SHUTDOWN TO EXIT.\n");prompt();cursor(true);
  int anchor=int(cy*cols+cx);uint64_t scroll=console_scrolls;
  log("MOKIE64: READY\n");

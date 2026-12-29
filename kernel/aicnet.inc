@@ -100,7 +100,7 @@ void aic_machine_key(uint8_t out[20]){
 }
 void wifi_offer_save(const char* ssid,const uint8_t* pmk){
  char a[8];
- if(!aic_ask("SAVE THIS NETWORK SO WI-FI STARTS BY ITSELF AT BOOT? (Y/N): ",a,sizeof a,false)||(a[0]!='y'&&a[0]!='Y')){say("NOT SAVED.\n");return;}
+ if(!rescue_boot())if(!aic_ask("SAVE THIS NETWORK SO WI-FI STARTS BY ITSELF AT BOOT? (Y/N): ",a,sizeof a,false)||(a[0]!='y'&&a[0]!='Y')){say("NOT SAVED.\n");return;}
  unsigned slen=0;while(ssid[slen])++slen;
  uint8_t key[20],salt[8],blob[wifikey::SIZE];
  aic_machine_key(key);aic_random(salt,8,reinterpret_cast<const uint8_t*>(ssid),slen);

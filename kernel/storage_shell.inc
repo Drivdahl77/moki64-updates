@@ -35,7 +35,7 @@ void power_off();void power_reboot();
 // Saves what must be saved before power goes. nullptr = ready; otherwise the reason it is not.
 extern bool history_dirty;
 bool b_settle();                                                    // exchange.inc: an exFAT drive is put away properly
-const char* power_prepare(){history_save();if(!b_settle())return "The thumb drive did not answer. Wait a moment and try again, or pull it out.";if(history_dirty&&filesystem.mounted)return "The command history could not be saved. Nothing was changed.";if(data_present()&&!data_flush())return "The disk could not be flushed. Nothing was changed.";return nullptr;}
+const char* power_prepare(){filesystem.frozen=false;history_save();if(!b_settle())return "The thumb drive did not answer. Wait a moment and try again, or pull it out.";if(history_dirty&&filesystem.mounted)return "The command history could not be saved. Nothing was changed.";if(data_present()&&!data_flush())return "The disk could not be flushed. Nothing was changed.";return nullptr;}
 void exchange_init();
 bool exchange_prompt_active();
 bool exchange_command(int,char**);namespace optical{bool command(int,char**);}namespace burner{bool busy();}
@@ -111,6 +111,7 @@ const HelpItem help_items[]={
  {"DELL","Start the helper on the Dell","DELL"},
  {"BACKUP","Copy your folder to the Dell","BACKUP"},
  {"NIGHTLY","Back up drive C to the Dell every night","NIGHTLY 3:00 AM"},
+ {"IMAGE","Save the whole drive C on the Dell, or make the rescue thumb drive","IMAGE NOW"},
  {"LAG","Longest pauses in the system","LAG"},
  {"BATTERY","How full the battery is, and how long it lasts","BATTERY"},
  {"BRIGHT","Screen brightness, 5 to 100","BRIGHT 60"},
@@ -194,6 +195,7 @@ void filesystem_help(const char* topic){
  else if(jfs::same(topic,"DELL"))say("DELL - START THE HELPER ON THE DELL, WHEN IT IS NOT RUNNING. IT LOGS IN WITH SSH AND ASKS FOR THE DELL'S PASSWORD.\n");
  else if(jfs::same(topic,"BACKUP"))say("BACKUP [FOLDER] - COPY A FOLDER (YOUR OWN WHEN NONE IS NAMED) AND EVERYTHING IN IT TO THE DELL: Z:\\BACKUP\\NAME-YEAR-MONTH-DAY.\nZ: MUST BE CONNECTED. NOTHING IS DELETED. A SECOND BACKUP ON THE SAME DAY WRITES OVER THE FIRST. ESC STOPS IT.\n");
  else if(jfs::same(topic,"NIGHTLY"))say("NIGHTLY 3:00 AM - EVERY NIGHT AT THAT TIME, COPY WHAT IS NEW ON DRIVE C TO THE DELL. IF THE COMPUTER WAS OFF, IT HAPPENS AFTER YOU NEXT LOG IN.\nZ:\\BACKUP\\NIGHTLY\\LATEST IS DRIVE C AS IT WAS THEN. WHAT YOU CHANGED OR DELETED SINCE IS KEPT IN Z:\\BACKUP\\NIGHTLY\\OLDER, BY DATE.\nNIGHTLY - HOW IT WENT. NIGHTLY NOW - ONE RIGHT AWAY. NIGHTLY STOP. NIGHTLY OFF.\nPASSWORDS, SAVED LOGINS AND C:\\TEMP ARE NOT COPIED.\n");
+ else if(jfs::same(topic,"IMAGE"))say("IMAGE NOW - SAVE THE WHOLE DRIVE C AS ONE FILE IN Z:\\BACKUP\\IMAGES, AND CHECK IT. NOTHING CAN BE SAVED ON DRIVE C MEANWHILE.\nIMAGE STICK - MAKE A THUMB DRIVE THAT STARTS THE COMPUTER AND PUTS AN IMAGE BACK. IMAGE - THE IMAGES ON THE DELL.\nAN IMAGE HOLDS EVERYTHING, ALSO ACCOUNTS AND SAVED LOGINS. KEEP IT PRIVATE.\n");
  else if(jfs::same(topic,"FETCH"))say("FETCH ADDRESS [FILE] - GET A WEB PAGE AND SHOW IT, OR SAVE IT.\nSECURE https:// PAGES TOO: THE SITE HAS TO PROVE WHO IT IS.\nFOLLOWS UP TO 5 REDIRECTS. UP TO 4 MB. ESC STOPS. FETCH URL | MORE PAGES IT.\n");
  else if(jfs::same(topic,"NETSCAN"))say("NETSCAN [ADDRESS/BITS] - FIND THE DEVICES ON YOUR HOME NETWORK: PRINTERS, PHONES,\nCOMPUTERS, TVS. IT PINGS EVERY ADDRESS, CHECKS COMMON SERVICES, AND READS NAMES.\nIN QEMU, RUN.SH TELLS MOKI WHICH NETWORK IS YOURS; OR GIVE IT: NETSCAN 192.168.1.0/24.\nTHE DESKTOP'S MY NETWORK WINDOW DOES THE SAME. ESC STOPS.\n");
  else if(jfs::same(topic,"PARTITIONS"))say("PARTITIONS (OR PARTS) - SHOW THE PARTITION TABLE OF EACH SATA DRIVE (GPT OR MBR): WHAT WINDOWS OR LINUX PUT ON IT.\nREAD-ONLY: IT READS A FEW SECTORS AND WRITES NOTHING. THIRD STEP OF DISK SUPPORT.\n");

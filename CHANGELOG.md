@@ -1,3 +1,9 @@
+## 0.110.0 - The Whole Drive
+
+- IMAGE NOW saves the whole drive C as one file on the Dell, in Z:\BACKUP\IMAGES, reads it back and checks it. Deleted files that can still be brought back are in it too. Nothing can be saved on drive C while it is made. MOKI never deletes an image.
+- IMAGE STICK makes a thumb drive that starts the computer and puts an image back: choose one from the list, it is read and checked first, and only YES changes anything. Only MOKI's own part of the drive is written, and every block is read back. If the line to the Dell breaks it goes on where it was; if the power goes, start again.
+- An image holds everything, also accounts and saved logins. Keep it private.
+
 ## 0.109.0 - While You Sleep
 
 - NIGHTLY: MOKI backs up drive C to the Dell by itself, every night at the time you choose. NIGHTLY 3:00 AM turns it on. If the computer was off then, it happens after you next log in.
