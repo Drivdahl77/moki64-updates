@@ -14,6 +14,7 @@
 #include "lwip/priv/tcp_priv.h"
 #include "../include/nudge.hpp"
 #include "../include/witness_net.hpp"
+#include "../include/stuck.hpp"
 enum class RwState:uint8_t{Form,Lookup,Connect,Trust,Login,Start,On,Again};      // Again: the link broke, and it waits a little before the next try
 constexpr uint32_t rw_max_w=1920,rw_max_h=1080;uint32_t rw_px[rw_max_w*rw_max_h];          // the picture as it is shown, rw.pw pixels a row
 struct DellSide{                                                                                // what the program said last, and what waits for it
@@ -30,7 +31,7 @@ struct RemoteWin{
 };
 RemoteWin rw{};
 waits::Waits rw_waits;nudge::Nudge rw_nudge;uint32_t rw_counted=0;                                                     // 0.103.0: why a video stood still, for LAG
-rwcall::Calls rw_calls;uint32_t rw_round=0;                                                 // 0.106.0: calls to the router and the Dell while a video stands still
+stuck::Watch rw_stuck;rwcall::Calls rw_calls;uint32_t rw_round=0;                                                 // 0.106.0: calls to the router and the Dell while a video stands still
 bool rw_sizing();                                                                               // desktop.inc: the edge of a window is being dragged
 int rw_cw(const Window& w){return w.w-8;}int rw_ch(const Window& w){return w.h-35;}
 void rw_note(const char* t,bool bad){copystr(rw.note,t,sizeof rw.note);rw.bad=bad;dirty=true;}
@@ -102,16 +103,20 @@ bool rw_swap(uint64_t* r){
  if(rw.pcb&&s.out_n){uint32_t n=tcp_sndbuf(rw.pcb);if(n>s.out_n)n=s.out_n;if(n&&userland::there(s.out,n,false)&&tcp_write(rw.pcb,reinterpret_cast<const void*>(s.out),uint16_t(n),TCP_WRITE_FLAG_COPY)==ERR_OK){a.took=n;tcp_output(rw.pcb);}}
  rw_d.left=s.out_n-a.took;
  // the picture
+ if(s.got!=rw_d.s.got){rw_stuck.sign();rw_stuck.coming(sys_now());}
  if(s.changed&&s.w&&s.h){
+  bool differs=s.w!=rw.pw||s.h!=rw.ph;const bool answer=rw_stuck.state==stuck::Watch::Asked;     // 0.108.2: the whole picture that was asked for: is it the one on the screen?
   if(s.w!=rw.pw||s.h!=rw.ph){s.x0=s.y0=0;s.x1=s.w;s.y1=s.h;rw.pw=s.w;rw.ph=s.h;dirty=true;}
   if(rw.pic_w)rw.pic_w=rw.pic_h=0,dirty=true;
   if(s.x1>s.w)s.x1=s.w;if(s.y1>s.h)s.y1=s.h;
   const uint64_t row=uint64_t(s.w)*4;
   if(s.x0<s.x1&&s.y0<s.y1&&userland::there(s.px+s.y0*row,(s.y1-s.y0)*row,false)){
    const auto* from=reinterpret_cast<const uint32_t*>(s.px);
+   if(answer&&!differs)for(uint32_t y=s.y0;y<s.y1&&!differs;++y){const uint32_t* p=rw_px+y*s.w;const uint32_t* q=from+uint64_t(y)*s.w;for(uint32_t x=s.x0;x<s.x1;++x)if((p[x]^q[x])&0xe0e0e0){differs=true;break;}}
    for(uint32_t y=s.y0;y<s.y1;++y)__builtin_memcpy(rw_px+y*s.w+s.x0,from+uint64_t(y)*s.w+s.x0,(s.x1-s.x0)*4);
    if(s.x0<rw.hx0)rw.hx0=s.x0;if(s.y0<rw.hy0)rw.hy0=s.y0;if(s.x1>rw.hx1)rw.hx1=s.x1;if(s.y1>rw.hy1)rw.hy1=s.y1;
-   if(w.hidden)rw_seen();else if(rw.state!=RwState::On)dirty=true;else rw.fresh=true;}}
+   if(w.hidden)rw_seen();else if(rw.state!=RwState::On)dirty=true;else rw.fresh=true;}
+  rw_stuck.picture(differs);}
  if(s.said){copystr(rw_d.line,s.text,sizeof rw_d.line);rw_d.line_new=true;}
  if(s.clip_n&&userland::there(s.clip,s.clip_n,false)){clip_put(-1,reinterpret_cast<const char*>(s.clip),s.clip_n);rw.clip_known=clip_serial;}
  // from the Dell
@@ -128,6 +133,7 @@ bool rw_swap(uint64_t* r){
   while(rw_d.ev_n&&a.ev_n<s.room&&a.ev_n<dl::ev_max){
    dl::Event e=rw_d.ev[rw_d.ev_at];
    if(e.kind==dl::Paste){const uint32_t n=clip_text_len<dl::clip_in_cap?clip_text_len:dl::clip_in_cap;if(!userland::there(s.clip_in,n,true))e.kind=0;else{__builtin_memcpy(reinterpret_cast<void*>(s.clip_in),clip_text,n);e.a=n;}}
+   if(e.kind==dl::Key||(e.kind==dl::Pointer&&e.c))rw_stuck.input(sys_now());
    a.ev[a.ev_n++]=e;rw_d.ev_at=(rw_d.ev_at+1)%256;--rw_d.ev_n;}
  }else rw_d.ev_n=0;
  const bool same=w.hidden==rw_d.given_hidden&&uint32_t(rw.said_w)==rw_d.given_w&&uint32_t(rw.said_h)==rw_d.given_h;
@@ -194,11 +200,15 @@ void rw_tick(){
   if(said.running){
    if(rw.state==RwState::Start&&said.updates){rw.state=RwState::On;rw.back=false;rw.pic_w=rw.pic_h=0;dirty=true;log("DELL BROWSER: on\n");}
    const uint32_t round=sys_now(),since=round-rw_round;rw_round=round;                          // 0.106.0: SSH in the Console keeps this from running at all: not a wait of the video
-   if(rw.state!=RwState::On||w.hidden||since>1000){rw_waits.skip();rw_calls.wit.drop();rw_counted=said.updates;}
+   if(rw.state!=RwState::On||w.hidden||since>1000){rw_waits.skip();rw_calls.wit.drop();rw_stuck.drop();rw_counted=said.updates;}
    else if(said.updates!=rw_counted){rw_counted=said.updates;const uint32_t gap=round-rw_waits.last;rw_calls.wit.end(round,gap,rw_waits.mostly(),rw_waits.video()&&gap>=waits::slow_ms);rw_waits.picture(round);}
    else{if(rw_waits.video()&&rw.pcb&&rw_calls.wit.look(round,rw_waits.last,!rw.pcb->unacked&&!rw.pcb->unsent)){
      rw_calls.call(rw.to);}
     rw_waits.waiting(round,!rw.pcb||rw.pcb->ooseq?waits::Missing:rw.pcb->unacked||rw.pcb->unsent||rw_d.left?waits::Asked:said.half||rw.in?waits::Half:waits::Nothing);}}
+  if(rw.state==RwState::On&&said.running){                                                      // 0.108.2: clicked or typed, and no picture comes
+   const stuck::Do d=rw_stuck.look(sys_now(),said.asked!=0,said.seq);
+   if(d==stuck::Ask){log("DELL BROWSER: no picture after a click or key: asking for all of it\n");rw_d.order|=dl::Refresh|dl::Ping;}
+   else if(d==stuck::Reconnect){rw_broke("The Dell answers, but sends no pictures any more.");return;}}
   if(said.sharings&&!rw_sizing()&&!w.hidden){                                                  // the window has another size: once it stays that way, the browser gets it too
    const int a=rw_cw(w),b=rw_ch(w);if(a!=rw.w||b!=rw.h){rw.w=a;rw.h=b;rw.size_at=sys_now();}
    if((rw.w!=rw.said_w||rw.h!=rw.said_h)&&sys_now()-rw.size_at>250){rw.said_w=rw.w;rw.said_h=rw.h;}}

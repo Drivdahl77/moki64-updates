@@ -18,7 +18,7 @@ size_t strlen(const char* s){size_t n=0;while(s[n])++n;return n;}
 extern "C" const uint8_t dell_web_start[],dell_web_end[];
 static rfb::Room room;static rfb::Client screen;static rfb::Link link_;static ssh2::Client ssh;
 static dl::Say say;static dl::Answer answer;static uint8_t in_bytes[dl::in_cap];static uint32_t in_n=0,in_at=0;static char clip_in[dl::clip_in_cap];
-static uint32_t script=0,said_w=0,said_h=0;static bool pieces=false,dead=false,to_log_in=false;static int trust=0;
+static uint32_t got=0,script=0,said_w=0,said_h=0;static bool pieces=false,dead=false,to_log_in=false;static int trust=0;
 static void copy_text(char* d,const char* s,size_t cap){size_t i=0;for(;s[i]&&i+1<cap;++i)d[i]=s[i];d[i]=0;}
 static void add(char* d,size_t cap,const char* s){size_t n=ssh2::length(d);copy_text(d+n,s,cap-n);}
 static void add(char* d,size_t cap,uint32_t v){char t[12];int k=11;t[k]=0;do{t[--k]=char('0'+v%10);v/=10;}while(v);add(d,cap,t+k);}
@@ -36,7 +36,7 @@ static bool work(){
   const uint32_t seq=ssh.rx_seq;const auto step=ssh.step_;const size_t held=ssh.in_n;
   if(in_at<in_n)in_at+=uint32_t(ssh.feed(in_bytes+in_at,in_n-in_at));
   // one message at a time while pictures come, so that MOKI gets each picture as soon as it is whole
-  ssh.step([&](const uint8_t* p,size_t n){if(dead)return;pieces=true;if(!link_.take(p,uint32_t(n)))dead=true;});
+  ssh.step([&](const uint8_t* p,size_t n){if(dead)return;pieces=true;got+=uint32_t(n);if(!link_.take(p,uint32_t(n)))dead=true;});
   if(ssh.rx_seq==seq&&ssh.step_==step&&(in_at>=in_n||ssh.in_n==held))break;
   any=true;if(screen.updates!=pictures)break;}
  return any;}
@@ -46,6 +46,7 @@ static void orders(){
  if(answer.order&dl::Distrust)trust=-1;
  if(answer.order&dl::Login)to_log_in=true;
  if(answer.order&dl::Ping)ssh.ping();
+ if((answer.order&dl::Refresh)&&screen.state==rfb::Client::Running)screen.ask(true);
  if(trust&&ssh.step_==ssh2::Client::Trust){ssh.trust(trust>0);trust=0;}
  if(to_log_in&&ssh.step_==ssh2::Client::Login){to_log_in=false;ssh.login(answer.user,answer.pass);ssh2::wipe(answer.pass,sizeof answer.pass);}
  if(ssh.step_==ssh2::Client::Ready)run_there();
@@ -68,7 +69,7 @@ static void talk_back(){
 static void swap(bool idle){
  say.step=uint32_t(ssh.step_);say.error=uint32_t(ssh.error);say.seq=ssh.rx_seq;for(int i=0;i<32;++i)say.hash[i]=ssh.host_hash[i];
  say.updates=screen.updates;say.half=screen.rects||screen.n!=screen.at||link_.left||link_.head_n;say.sharings=link_.sharings;say.pieces=pieces;say.running=screen.state==rfb::Client::Running;
- say.over=say.failed=say.said=0;
+ say.over=say.failed=say.said=0;say.asked=screen.asked;say.got=got;
  if(link_.said){link_.said=false;say.said=1;copy_text(say.text,link_.text,sizeof say.text);}
  if(dead){if(link_.over){say.over=1;copy_text(say.text,link_.text,sizeof say.text);}else{say.failed=1;copy_text(say.text,screen.error?screen.error:"What came from the Dell was damaged.",sizeof say.text);}}
  say.w=screen.w;say.h=screen.h;say.changed=screen.changed;say.x0=screen.hx0;say.y0=screen.hy0;say.x1=screen.hx1;say.y1=screen.hy1;

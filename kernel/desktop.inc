@@ -764,10 +764,12 @@ void prog_waiting_paint(){
 }
 // 0.103.0: a part of LAG: did a video in the Dell Browser stand still, and why (include/waits.hpp)
 void lag_dell(bool reset){
- auto& w=gui::rw_waits;if(reset){gui::rw_nudge.again=0;w.reset(sys_now());gui::rw_calls.wit.reset();return;}
+ auto& w=gui::rw_waits;if(reset){gui::rw_nudge.again=0;w.reset(sys_now());gui::rw_calls.wit.reset();gui::rw_stuck.reset();return;}
  if(!w.pictures)return;
  say("  DELL BROWSER: ");number(w.pictures);say(" PICTURES, ASKED AGAIN ");number(gui::rw_nudge.again);say(" TIMES; LONGEST WAIT IN A VIDEO ");number(w.longest);say(" MS");if(w.longest){say(" (");say(gui::waits::names[w.why]);say(")");}
  say("\n  WAITS OVER ");number(gui::waits::slow_ms);say(" MS:\n");for(unsigned k=0;k<gui::waits::kinds;++k){say("    ");number(w.slow[k]);say("  ");say(gui::waits::names[k]);say("\n");}
+ const auto& k0=gui::rw_stuck;if(k0.asked){say("  NO PICTURE FOR 3 S AFTER A CLICK OR KEY: ");number(k0.asked);say(" TIMES. THE WHOLE PICTURE THEN:\n    ");
+  number(k0.same);say("  WAS THE SAME (NOTHING WRONG, OR THE BROWSER THERE HANGS)\n    ");number(k0.old);say("  WAS NEWER (IT WAS STUCK; REPAIRED). MOKI HAD FORGOTTEN TO ASK: ");number(k0.forgotten);say("\n    ");number(k0.again);say("  DID NOT COME: CONNECTED AGAIN\n");}
  const auto& c=gui::rw_calls.wit;if(!c.seen)return;                                                  // 0.106.0: who answered MOKI's calls meanwhile
  say("  CALLS DURING THOSE WAITS:\n");for(unsigned k=0;k<gui::witness::wheres;++k)if(k<3||c.count[k]){say("    ");number(c.count[k]);say("  ");say(gui::witness::names[k]);say("\n");}
  say("  THE LAST ONES (ANSWERED/CALLED):\n");

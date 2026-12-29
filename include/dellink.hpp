@@ -13,10 +13,11 @@ struct Say{
  uint32_t updates=0,half=0,sharings=0,pieces=0,running=0;                        // half: a part of a picture is here; running: RFB is past its greeting
  uint32_t over=0,failed=0,said=0;char text[200]={};                              // over: they said why (text); failed: damaged (text); said: a line for the person
  uint32_t w=0,h=0,changed=0,x0=0,y0=0,x1=0,y1=0;                                  // changed: the picture is whole again; this part of it is new
+ uint32_t asked=0,got=0;                                                        // asked: a question for a picture is out; got: grows with every byte of the shared screen
  uint32_t out_n=0,clip_n=0,idle=0,room=0;                                        // idle: nothing left to do here; room: how many events may come
  uint64_t px=0,out=0,in=0,clip=0,clip_in=0;                                      // where these are in the program: picture (w pixels a row), to send, space for what came (in_cap), copied there (clip_n), space for a paste (clip_in_cap)
 };
-enum Order:uint32_t{Start=1,Trust=2,Distrust=4,Login=8,Ping=16};
+enum Order:uint32_t{Start=1,Trust=2,Distrust=4,Login=8,Ping=16,Refresh=32};                    // Refresh: ask for the whole picture, whatever is out already
 struct Answer{
  uint32_t took=0,in_n=0,order=0,hidden=0,w=0,h=0,ev_n=0;                          // took: bytes of out that are on their way; w, h: the size the window has
  uint8_t seed[128]={};char user[96]={},pass[128]={};

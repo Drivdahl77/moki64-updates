@@ -1,3 +1,9 @@
+## 0.108.2 - Still There?
+
+- Dell Browser: when you click or type and no picture comes for 3 seconds, MOKI asks the Dell for the whole picture. If that does not come either, though the Dell answers otherwise, MOKI connects again by itself. Your pages stay open on the Dell.
+- LAG tells how often that happened and what it was.
+- The part that runs on the Dell no longer gives up after five changes of the window's size went wrong in one long session.
+
 ## 0.108.1 - Own Clock
 
 - Task Manager: a program on another core no longer shows 100% when it does next to nothing. Every core has its own clock, and MOKI took one core's time minus another's. The Dell Browser did not really use that much.

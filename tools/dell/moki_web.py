@@ -201,12 +201,12 @@ def farewell(a, v):                                                            #
     t = threading.Thread(target=wait); t.start()
 
 def relay(sharing, m):
-    xfd = m.x.XConnectionNumber(m.d); inq = b''; os.set_blocking(1, False); a = None; tomoki = b''; again = 0.0; asleep = 0
+    xfd = m.x.XConnectionNumber(m.d); inq = b''; os.set_blocking(1, False); a = None; tomoki = b''; again = 0.0; asleep = 0; born = 0.0
     try:
         while True:
             if not a or (again and time.time() >= again):
                 if a: farewell(a, v)
-                a, v = sharing(); again = 0.0; old = True; hello = 14; toserver = b''; tomoki += piece(1)     # old: what comes from MOKI is still for the last one
+                a, v = sharing(); born = time.time(); again = 0.0; old = True; hello = 14; toserver = b''; tomoki += piece(1)     # old: what comes from MOKI is still for the last one
             r, w, _ = select.select([0, xfd] + ([a] if len(tomoki) < 1 << 18 else []), ([a] if toserver else []) + ([1] if tomoki else []), [], max(0.0, again - time.time()) if again else 1.0)
             m.work()
             if 0 in r:
@@ -234,7 +234,8 @@ def relay(sharing, m):
                 except BlockingIOError: d = None
                 except OSError: d = b''
                 if d == b'':                                                     # x11vnc went away: once more, but not forever
-                    asleep += 1
+                    asleep = 1 if time.time() - born > 30 else asleep + 1          # a good while of work in between: that counts afresh
+                    print(time.strftime('%d %H:%M:%S'), 'x11vnc ended by itself', asleep, file=sys.stderr)
                     if asleep > 5: return
                     farewell(a, v); a = None; time.sleep(0.2); continue
                 if d: tomoki += piece(0, d)

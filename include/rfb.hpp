@@ -99,7 +99,8 @@ struct Client{
  // ---- what we say
  void say(const void* p,uint32_t k){if(k>sizeof out-out_n){out_full=true;return;}const uint8_t* q=static_cast<const uint8_t*>(p);for(uint32_t i=0;i<k;++i)out[out_n++]=q[i];}
  void sent(uint32_t k){for(uint32_t i=k;i<out_n;++i)out[i-k]=out[i];out_n-=k;}
- void ask(bool all){const uint32_t a=want_w&&want_w<w?want_w:w,b=want_h&&want_h<h?want_h:h;const uint8_t m[10]={3,uint8_t(!all),0,0,0,0,uint8_t(a>>8),uint8_t(a),uint8_t(b>>8),uint8_t(b)};say(m,10);asked=true;whole=false;}
+ void ask(bool all){if(sizeof out-out_n<10)return;                                                             // no room: it is still to be asked
+  const uint32_t a=want_w&&want_w<w?want_w:w,b=want_h&&want_h<h?want_h:h;const uint8_t m[10]={3,uint8_t(!all),0,0,0,0,uint8_t(a>>8),uint8_t(a),uint8_t(b>>8),uint8_t(b)};say(m,10);asked=true;whole=false;}
  void pointer(uint32_t x,uint32_t y,unsigned buttons){if(state!=Running||!w||!h)return;if(x>=w)x=w-1;if(y>=h)y=h-1;const uint8_t m[6]={5,uint8_t(buttons),uint8_t(x>>8),uint8_t(x),uint8_t(y>>8),uint8_t(y)};say(m,6);}
  void key(uint32_t sym,bool down){if(state!=Running)return;const uint8_t m[8]={4,uint8_t(down),0,0,uint8_t(sym>>24),uint8_t(sym>>16),uint8_t(sym>>8),uint8_t(sym)};say(m,8);}
  void clipboard(const char* t,uint32_t k){if(state!=Running||k+8>sizeof out-out_n)return;const uint8_t m[8]={6,0,0,0,uint8_t(k>>24),uint8_t(k>>16),uint8_t(k>>8),uint8_t(k)};say(m,8);say(t,k);}
