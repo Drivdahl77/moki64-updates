@@ -17,7 +17,8 @@ struct Link:smb::Transport{
 };
 // 0.89.0: while the desktop copies files, waiting for the Dell must not freeze the pointer, and Esc must not cut the connection: the copying looks at `esc` itself.
 void (*while_waiting)()=nullptr;bool esc=false;
-bool idle(){if(!while_waiting)return net_cancel_key();if(key()==27)esc=true;while_waiting();return false;}
+bool leave_keys=false;unsigned drops=0;   // 0.109.0: the nightly backup leaves the keys to the desktop, and wants to know when the link was a new one
+bool idle(){if(leave_keys)return false;if(!while_waiting)return net_cancel_key();if(key()==27)esc=true;while_waiting();return false;}
 Link link;uint8_t ring[ring_size];
 uint8_t work[70000];
 smb::Client cl;
@@ -28,6 +29,7 @@ bool up=false;char host[96],share[96],user[96],cwd[256];
 struct Keep{bool want=false,answered=false,no=false;unsigned bad=0;tcp_pcb* pcb=nullptr;uint32_t next=0,since=0;char host[96],share[96],user[96];uint8_t hash[16];};
 Keep keep;
 void drop(){
+ ++drops;
  if(link.pcb){tcp_arg(link.pcb,nullptr);tcp_recv(link.pcb,nullptr);tcp_sent(link.pcb,nullptr);tcp_err(link.pcb,nullptr);if(tcp_close(link.pcb)!=ERR_OK)tcp_abort(link.pcb);link.pcb=nullptr;}
  link.connected=link.failed=link.closed=false;link.head=link.count=0;up=false;
 }

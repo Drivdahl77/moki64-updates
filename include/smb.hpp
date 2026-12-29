@@ -296,6 +296,12 @@ struct Client{
   if(!sent)return false;
   close(id);if(status==0xffffffffu)return false;
   status=st;return st==ST_OK;}
+ // 0.109.0: the date of the last change (FileBasicInformation), so that a copy can carry the date of its original. The file has to be open for it (0x100).
+ bool set_written(const FileId& id,uint64_t when){
+  unsigned o=begin(SET_INFO);uint8_t* b=buf+o;for(unsigned i=0;i<32+40;++i)b[i]=0;
+  p16(b,33);b[2]=1;b[3]=4;p32(b+4,40);p16(b+8,uint16_t(H+32));for(unsigned i=0;i<16;++i)b[16+i]=id.b[i];
+  p64(b+32+16,when);                                                         // zero elsewhere: leave the other dates and the attributes alone
+  unsigned bo,bl;return transact(o+72,SET_INFO,bo,bl)&&status==ST_OK;}
  // 0.89.0: the server copies between two of its own files (FSCTL_SRV_COPYCHUNK), so nothing crosses the network. First the key of the open source.
  bool ioctl(const FileId& id,uint32_t code,const uint8_t* in,unsigned n,unsigned max_out,unsigned& off,unsigned& len){
   unsigned o=begin(IOCTL);uint8_t* b=buf+o;for(unsigned i=0;i<56;++i)b[i]=0;

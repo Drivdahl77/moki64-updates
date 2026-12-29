@@ -1,3 +1,10 @@
+## 0.109.0 - While You Sleep
+
+- NIGHTLY: MOKI backs up drive C to the Dell by itself, every night at the time you choose. NIGHTLY 3:00 AM turns it on. If the computer was off then, it happens after you next log in.
+- Z:\BACKUP\NIGHTLY\LATEST is drive C as it was at the last backup. Only what is new or changed is copied. What a file was before you changed or deleted it is kept in Z:\BACKUP\NIGHTLY\OLDER, by date. MOKI never removes anything there.
+- You can go on working while it runs. If the Dell does not answer, MOKI tries again every ten minutes, and tells you after the third time.
+- NIGHTLY shows how it went; NIGHTLY NOW, NIGHTLY STOP and NIGHTLY OFF do what they say. Passwords, saved logins and C:\TEMP are not copied.
+
 ## 0.108.2 - Still There?
 
 - Dell Browser: when you click or type and no picture comes for 3 seconds, MOKI asks the Dell for the whole picture. If that does not come either, though the Dell answers otherwise, MOKI connects again by itself. Your pages stay open on the Dell.

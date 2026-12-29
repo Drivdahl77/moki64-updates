@@ -17,11 +17,12 @@ def md4(data):
         a=(a+aa)&0xffffffff;b=(b+bb)&0xffffffff;c=(c+cc)&0xffffffff;d=(d+dd)&0xffffffff
     return struct.pack('<4I',a,b,c,d)
 STATUS_OK=0;MORE=0xC0000016;LOGON_FAIL=0xC000006D;NOT_FOUND=0xC0000034;NO_MORE=0x80000006;EOF=0xC0000011;DENIED=0xC0000022;EXISTS=0xC0000035;BADSHARE=0xC00000CC
-def ft(t):return int((t+11644473600)*10000000)
+def ft(t):return int(t*10000000)+116444736000000000
 class Server:
-    def __init__(self,root,user,password,share="files",require_sign=False,port=0,host="127.0.0.1",chunks=True,delay=0,cut_after=0,full_after=0):
+    def __init__(self,root,user,password,share="files",require_sign=False,port=0,host="127.0.0.1",chunks=True,delay=0,cut_after=0,full_after=0,no_dates=False):
         self.root,self.user,self.password,self.share,self.require_sign=root,user,password,share,require_sign
         self.sock=socket.socket();self.sock.setsockopt(socket.SOL_SOCKET,socket.SO_REUSEADDR,1);self.sock.bind((host,port));self.sock.listen(4)
+        self.no_dates=no_dates
         self.chunks,self.delay,self.cut_after,self.full_after=chunks,delay,cut_after,full_after;self.moved=self.copied=0   # 0.89.0: what a server may refuse, and bad luck
         self.port=self.sock.getsockname()[1];self.log=[];self.errors=[]
     def serve(self):
@@ -173,6 +174,13 @@ class Server:
         if cmd==17:                                                      # a new name (FileRenameInformation), as strict as Samba
             fid,f=getfile();size,typ,cls,ln,off=struct.unpack_from('<HBBIH',body,0)
             if not f:return bad(0xC0000008)
+            if cls==4:                                                   # dates (FileBasicInformation)
+                if size!=33 or typ!=1 or off!=96 or ln!=40:self.errors.append("strange dates");return bad(0xC000000D)
+                if not f[3]&0x100:self.errors.append("dates without the right");return bad(DENIED)
+                cr,ac,wr,ch,at,_=struct.unpack_from('<QQQQII',m,off)
+                if cr or ac or ch or at:self.errors.append("more than the date of the change")
+                if wr and not self.no_dates:os.utime(f[0],ns=(wr*100-11644473600*10**9,)*2)
+                return self.hdr(m,0,cmd)+struct.pack('<H',2)
             if size!=33 or typ!=1 or cls!=10 or off!=96 or ln<24:self.errors.append("strange rename");return bad(0xC000000D)
             if not f[3]&0x10000:return bad(DENIED)
             replace=m[off];nl=struct.unpack_from('<I',m,off+16)[0];name=m[off+20:off+20+nl].decode('utf-16le')

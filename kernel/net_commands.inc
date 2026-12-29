@@ -8,7 +8,7 @@ PciDevice pci_devices[64];unsigned pci_count=0;
 const PciDevice* nic_pci=nullptr;
 const char* net_problem="NO SUPPORTED NETWORK CARD WAS FOUND.";
 void pci_scan();
-unsigned kbd_leds_try(uint8_t mask,unsigned* seen);void cmd_smb(int,char**);void cmd_ssh(int,char**);void cmd_dell();void cmd_lag(bool);void cmd_battery();void cmd_bright(const char*);void cmd_backup(int,char**);void cmd_hda(int);void cmd_hda_tone(bool,int);void cmd_hda_mic(bool);void hda_mic_level(int);void cmd_play(const char*,int);void cmd_usb();void wifi_start(bool);void wifi_drop();void wifi_autostart();bool wifi_store_save(const uint8_t*,unsigned);unsigned wifi_store_load(uint8_t*,unsigned);void wifi_forget();void cmd_aic(unsigned);void cmd_bt(unsigned);void usb_switch();void cmd_touchpad();void touchpad_status();void cmd_nicinfo();void cmd_wifi(int mode);void cmd_disks();void cmd_diskinfo();void cmd_partitions();
+unsigned kbd_leds_try(uint8_t mask,unsigned* seen);void cmd_smb(int,char**);void cmd_ssh(int,char**);void cmd_dell();void cmd_lag(bool);void cmd_battery();void cmd_bright(const char*);void cmd_backup(int,char**);namespace gui{bool nb_command(int,char**);}void cmd_hda(int);void cmd_hda_tone(bool,int);void cmd_hda_mic(bool);void hda_mic_level(int);void cmd_play(const char*,int);void cmd_usb();void wifi_start(bool);void wifi_drop();void wifi_autostart();bool wifi_store_save(const uint8_t*,unsigned);unsigned wifi_store_load(uint8_t*,unsigned);void wifi_forget();void cmd_aic(unsigned);void cmd_bt(unsigned);void usb_switch();void cmd_touchpad();void touchpad_status();void cmd_nicinfo();void cmd_wifi(int mode);void cmd_disks();void cmd_diskinfo();void cmd_partitions();
 namespace mp3maker{void command(int,char**);}namespace masterer{void command(int,char**);}
 const char wifi_key_file[]="/WIFI.KEY";
 bool wifi_store_save(const uint8_t* b,unsigned n){
@@ -645,6 +645,7 @@ bool net_command(int argc,char** a){
  if(jfs::same(c,"SSH")){cmd_ssh(argc,a);return true;}
  if(jfs::same(c,"DELL")){if(argc!=1)say("USE DELL.\n");else cmd_dell();return true;}
  if(jfs::same(c,"BACKUP")){cmd_backup(argc,a);return true;}
+ if(jfs::same(c,"NIGHTLY"))return gui::nb_command(argc,a);
  if(jfs::same(c,"HTTPS")){                                                  // FETCH, for secure addresses only
   if(argc<2||argc>3)say("USE HTTPS ADDRESS [FILE]. EXAMPLE: HTTPS https://github.com/\n");
   else if(!(a[1][0]=='h'&&a[1][1]=='t'&&a[1][2]=='t'&&a[1][3]=='p'&&a[1][4]=='s'&&a[1][5]==':'))say("THE ADDRESS MUST START WITH https://\n");
