@@ -1,3 +1,8 @@
+## 0.108.1 - Own Clock
+
+- Task Manager: a program on another core no longer shows 100% when it does next to nothing. Every core has its own clock, and MOKI took one core's time minus another's. The Dell Browser did not really use that much.
+- Dell Browser: once in a while a delivery from the Dell ended at an unlucky place, and MOKI took it for damaged and connected again. Since the first Dell Browser (0.99.0).
+
 ## 0.108.0 - Own Two Feet
 
 - The Dell Browser's work is a program of its own now, outside the kernel, on another core of the processor: the encryption, the unpacking and the pictures. MOKI itself keeps the network connection, the password form and the window.

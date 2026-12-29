@@ -18,7 +18,7 @@ size_t strlen(const char* s){size_t n=0;while(s[n])++n;return n;}
 extern "C" const uint8_t dell_web_start[],dell_web_end[];
 static rfb::Room room;static rfb::Client screen;static rfb::Link link_;static ssh2::Client ssh;
 static dl::Say say;static dl::Answer answer;static uint8_t in_bytes[dl::in_cap];static uint32_t in_n=0,in_at=0;static char clip_in[dl::clip_in_cap];
-static uint32_t script=0,said_w=0,said_h=0;static bool sizes=false,pieces=false,dead=false,to_log_in=false;static int trust=0;
+static uint32_t script=0,said_w=0,said_h=0;static bool pieces=false,dead=false,to_log_in=false;static int trust=0;
 static void copy_text(char* d,const char* s,size_t cap){size_t i=0;for(;s[i]&&i+1<cap;++i)d[i]=s[i];d[i]=0;}
 static void add(char* d,size_t cap,const char* s){size_t n=ssh2::length(d);copy_text(d+n,s,cap-n);}
 static void add(char* d,size_t cap,uint32_t v){char t[12];int k=11;t[k]=0;do{t[--k]=char('0'+v%10);v/=10;}while(v);add(d,cap,t+k);}
@@ -81,13 +81,9 @@ static void swap(bool idle){
  if(answer.took&&answer.took<=ssh.out_n)ssh.sent(answer.took);
  if(answer.in_n&&!in_n){in_n=answer.in_n<=sizeof in_bytes?answer.in_n:0;in_at=0;}
 }
+static void turn(){const bool any=work();talk_back();swap(!any&&!screen.changed);orders();talk_back();}
 #ifndef HOST_SHIM
-static void worker(u64){
- for(;;){
-  const bool any=work();talk_back();
-  swap(!any&&!screen.changed);
-  orders();talk_back();}
-}
+static void worker(u64){for(;;)turn();}
 extern "C" void (*init_from[])();extern "C" void (*init_to[])();
 extern "C" void app_event(){
  if(mail()->type==9){for(auto f=init_from;f<init_to;++f)(*f)();}                  // what C++ wants done before anything else

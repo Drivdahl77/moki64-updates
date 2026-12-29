@@ -24,6 +24,8 @@ echo "Screenshots (PPM) are in build/calc-shots/"
 g++ -std=c++20 -O2 -Wall -Wextra -Werror -fsanitize=address,undefined -Iinclude tests/synth.cpp -o build/synth-tests && ./build/synth-tests build/engine.wav
 # only the part of the Dell Browser's picture that is new (0.102.0)
 g++ -std=c++20 -O1 -g -fsanitize=address,undefined -Wall -Wextra -Wno-misleading-indentation -Iinclude tests/rfb_hurt.cpp -o build/rfb-hurt && ./build/rfb-hurt
+# the Dell's pieces, cut anywhere (0.108.1)
+g++ -std=c++20 -O1 -g -fsanitize=address,undefined -Wall -Wextra -Wno-misleading-indentation -Iinclude tests/rfb_link.cpp -o build/rfb-link && ./build/rfb-link
 # who answers while a video stands still (0.106.0)
 g++ -std=c++20 -O1 -g -fsanitize=address,undefined -Wall -Wextra -Wno-misleading-indentation -Iinclude tests/witness.cpp -o build/witness && ./build/witness
 # when a question to the Dell is said again (0.104.0)

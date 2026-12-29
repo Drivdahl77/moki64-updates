@@ -212,7 +212,8 @@ struct Link{
     left=uint32_t(head[1])<<16|uint32_t(head[2])<<8|head[3];text_n=0;
     if(head[0]>3)return c->fail("What came from the Dell was damaged.");
     if(head[0]==1){c->start(room);++sharings;const uint8_t m[4]={0xf0,2,0,0};c->say(m,4);}
-    if(!left){head_n=0;continue;}}
+    if(!left){head_n=0;continue;}
+    if(!n)return true;}                                                                                  // 0.108.1: the head was the last of what came. That is no mistake: the rest comes next time
    uint32_t k=left<n?left:n;
    if(head[0]==0){if(!sharings)return c->fail("What came from the Dell was damaged.");k=c->feed(p,k);if(!c->step())return false;if(!k)return c->fail("What came from the Dell was damaged.");}
    else if(head[0]>=2)for(uint32_t i=0;i<k&&text_n+1<sizeof text;++i)text[text_n++]=p[i]>=32&&p[i]<127?char(p[i]):'?';

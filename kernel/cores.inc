@@ -15,7 +15,7 @@ struct alignas(64) Core{
  volatile uint32_t state=Idle,sleeping=0,alive=0,stop=0;volatile uint64_t why=0;
  uint32_t lapic=0;int proc=-1;bool pend=false;
  void (*volatile job)(uint64_t)=nullptr;uint64_t job_arg=0;
- userland::Ctx ctx{};uint64_t frame[22]{};uint64_t vec=0,cr2=0,since=0,used=0;volatile uint64_t from=0,to=0;uint64_t fine=0;      // 0.101.0: from, to, fine: the same in the processor's own fast ticks (Task Manager)
+ userland::Ctx ctx{};uint64_t frame[22]{};uint64_t vec=0,cr2=0,since=0,used=0;volatile uint64_t from=0,began=0,to=0;uint64_t fine=0;      // 0.101.0: fine: the same in the processor's own fast ticks (Task Manager). from: this core's clock when it was given its program; 0.108.1: began, to: ITS clock when it began and stopped
  alignas(16) uint8_t fx[512]{};
  Tss t{};uint64_t g[7]{};
 };
@@ -45,7 +45,8 @@ int core_of(unsigned proc){for(unsigned k=0;k<count;++k)if(cores[k].proc==int(pr
 uint64_t so_far(unsigned proc){const int k=core_of(proc);return k<0?0:timer_ticks-cores[k].since;}   // time not yet on the program's account
 bool ready(){if(!on)return false;for(unsigned k=0;k<count;++k)if(cores[k].alive)return true;return false;}
 // What the core has done since it was given its program. The time it then waits for the first core to answer is not counted.
-uint64_t fine_now(const Core& c){const uint64_t f=c.from,t=c.to?uint64_t(c.to):perf::ticks();return f&&t>f?t-f:0;}
+// 0.108.1: never one core's clock minus another's: on Joe's laptop they do not go alike, and every little thing a program did looked like a second of work.
+uint64_t fine_now(const Core& c){if(!c.from)return 0;const uint64_t f=c.to?uint64_t(c.began):uint64_t(c.from),t=c.to?uint64_t(c.to):perf::ticks();return t>f?t-f:0;}
 uint64_t fine_so_far(unsigned proc){const int k=core_of(proc);return k<0?0:fine_now(cores[k]);}
 uint64_t fine_total(const Core& c){return c.fine+(c.proc>=0?fine_now(c):0);}
 void account(Core& c){const uint64_t d=timer_ticks-c.since;c.used+=d;if(c.proc>=0)userland::procs[c.proc].cpu+=d;c.since=timer_ticks;const uint64_t f=fine_now(c);c.fine+=f;if(c.proc>=0)userland::procs[c.proc].fine+=f;c.from=0;}
@@ -137,6 +138,7 @@ Core* mine(){uint64_t sp;asm volatile("mov %%rsp,%0":"=r"(sp));return &cores[(sp
   }
   barrier();
   asm volatile("mov %0,%%cr3"::"r"(cr3_):"memory");              // forget old addresses: the kernel may have moved the program's memory
+  c.began=perf::ticks();
   if(c.job){c.job(c.job_arg);c.why=JobDone;}
   else{
    asm volatile("fxrstor64 %0"::"m"(c.fx));
