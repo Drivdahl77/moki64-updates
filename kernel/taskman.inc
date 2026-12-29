@@ -7,7 +7,7 @@ constexpr int tm_tabs=36,tm_row=26,tm_head=26,tm_foot=46;
 // MOKI's own work and the windows of the programs share that core. tm_round() is told after every round of the desktop whether something was done
 // for the person; a TmPart around a piece of work says whose it was. What a program does meanwhile (it paints its own window) is on the program's account.
 constexpr unsigned tmk_parts=3;enum TmkPart:unsigned{TK_SCREEN,TK_NET,TK_DELL};
-constexpr const char* tmk_names[tmk_parts]={"Drawing the screen","Network, Wi-Fi, drive Z:","Dell Browser"};
+constexpr const char* tmk_names[tmk_parts]={"Drawing the screen","Network, Wi-Fi, drive Z:","Dell Browser's window"};
 struct TmkState{taskview::Rounds rounds;uint64_t last=0,second=0,part_time[tmk_parts]{},round_time[tmk_parts]{};unsigned slot[userland::parts_n]{},part[tmk_parts]{},moki=0,rest=0;}tmk;
 struct TmPart{unsigned k;uint64_t t,p;TmPart(unsigned part):k(part),t(perf::ticks()),p(userland::first_core){}
  ~TmPart(){const uint64_t a=perf::ticks()-t,b=userland::first_core-p;tmk.round_time[k]+=a>b?a-b:0;}};
@@ -40,11 +40,11 @@ void tm_name(unsigned i,char* o,unsigned cap){
  const char* n="";
  switch(i){case 0:n="Calculator";break;case 1:n=gms.title;break;case 2:case 12:n="Test program";break;case 3:n="Edit";break;case ws_slot:n="Wordsmith";break;case bkp_slot:n="Bookkeeper";break;
   case plp_slot:n="Player";break;case stp_slot:n="Moki Studio";break;case wbp_slot:n="Browser";break;case userland::web2_slot:n="Browser (second window)";break;case fmp_slot:n="Files";break;
-  case lanp_slot:n="My Network";break;case spp_slot:n="Control Panel";break;case conp_slot:n="Console";break;case saver_slot:n="Screen saver";break;case my_slot:n=myhs[0].title;break;case code_slot:n="Moki Code";break;default:break;}
+  case lanp_slot:n="My Network";break;case spp_slot:n="Control Panel";break;case conp_slot:n="Console";break;case saver_slot:n="Screen saver";break;case my_slot:n=myhs[0].title;break;case code_slot:n="Moki Code";break;case dl::slot:n="Dell Browser";break;default:break;}
  copystr(o,n[0]?n:"Program",cap);
 }
 const char* tm_doing(unsigned i){
- const auto& p=userland::procs[i];if(p.pending)return "Busy";if(p.worker_active||p.background)return "Working";
+ const auto& p=userland::procs[i];if(p.pending)return "Busy";if(p.asleep)return "Waiting";if(p.worker_active||p.background)return "Working";
  const int id=slot_window(i);if(id<0||!windows[id].open)return "Closed, kept ready";return windows[id].hidden?"Minimized":"Open";
 }
 void tm_list(){                                                           // the programs that use the processor most come first
@@ -107,6 +107,7 @@ void tm_end(int slot){
   case spp_slot:settings_flush();spph.program=spph.failed=false;break;
   case conp_slot:conh.program=conh.failed=conh.capture=false;break;
   case saver_slot:sv.program=sv.failed=sv.on=false;break;
+  case dl::slot:rw_close();break;
   default:break;
  }
  userland::select(unsigned(slot));userland::unload();                      // those whose own code has not done it yet

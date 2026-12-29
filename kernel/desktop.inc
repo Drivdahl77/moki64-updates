@@ -746,7 +746,7 @@ void prog_finished(unsigned slot){
 alignas(4096) uint32_t kept_px[2][maxw*maxh];struct Kept{int slot=-1,w=0,h=0;};Kept kept[2];unsigned kept_next=0;
 int slot_window(unsigned s){
  switch(s){case 0:return calc_window;case 1:return game_window;case 3:return edit_window;case my_slot:return my_window;case code_slot:return code_window;case ws_slot:return ws_window;case bkp_slot:return bkp_window;case plp_slot:return player_window;case stp_slot:return studio_window;
-  case wbp_slot:return web_window;case userland::web2_slot:return web2_window;case fmp_slot:return navigator_window;case lanp_slot:return lan_window;case spp_slot:return settings_window;case conp_slot:return console_window;default:return -1;}
+  case wbp_slot:return web_window;case userland::web2_slot:return web2_window;case fmp_slot:return navigator_window;case lanp_slot:return lan_window;case spp_slot:return settings_window;case conp_slot:return console_window;case dl::slot:return remote_window;default:return -1;}
 }
 void prog_paused(unsigned s){
  const int id=slot_window(s);for(auto& k:kept)if(k.slot==int(s))k.slot=-1;

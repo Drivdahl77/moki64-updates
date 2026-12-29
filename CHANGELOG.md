@@ -1,3 +1,11 @@
+## 0.108.0 - Own Two Feet
+
+- The Dell Browser's work is a program of its own now, outside the kernel, on another core of the processor: the encryption, the unpacking and the pictures. MOKI itself keeps the network connection, the password form and the window.
+- When something from the Dell makes it crash, MOKI goes on, and the window connects again by itself to the same browser on the Dell.
+- It has its own line in the Task Manager, and End Task works on it.
+- It may do two things only: work beside the desktop, and use the one connection MOKI made for it. It cannot reach your files.
+- MOKI needs about 15 MB less memory for itself.
+
 ## 0.107.0 - All At Once
 
 - Dell Browser: when several small pieces that MOKI sent get lost, all of them are sent again at once, after 0.03 to 0.06 seconds. Before, it was one piece at a time, each after a longer wait, and a video stood still for 0.3 to 0.6 seconds.

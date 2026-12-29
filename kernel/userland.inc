@@ -5,7 +5,7 @@
 // All interrupts are off, so a program that never returns cannot be stopped yet: a timer is the next step.
 #include "elf64.hpp"
 #include "../include/permissions.hpp"
-extern "C" const uint8_t app_bg_start[],app_bg_end[],app_bg2_start[],app_bg2_end[],app_game_start[],app_game_end[],app_hearts_start[],app_hearts_end[],app_flight_start[],app_flight_end[],app_browser_start[],app_browser_end[],app_browser2_dif_start[],app_browser2_dif_end[],app_test_start[],app_test_end[],app_calc_start[],app_calc_end[],app_edit_start[],app_edit_end[],app_ws_start[],app_ws_end[],app_bk_start[],app_bk_end[],app_player_start[],app_player_end[],app_studio_start[],app_studio_end[],app_web_start[],app_web_end[],app_files_start[],app_files_end[],app_lan_start[],app_lan_end[],app_settings_start[],app_settings_end[],app_console_start[],app_console_end[],app_saver_start[],app_saver_end[];
+extern "C" const uint8_t app_bg_start[],app_bg_end[],app_bg2_start[],app_bg2_end[],app_game_start[],app_game_end[],app_hearts_start[],app_hearts_end[],app_flight_start[],app_flight_end[],app_browser_start[],app_browser_end[],app_browser2_dif_start[],app_browser2_dif_end[],app_dell_start[],app_dell_end[],app_test_start[],app_test_end[],app_calc_start[],app_calc_end[],app_edit_start[],app_edit_end[],app_ws_start[],app_ws_end[],app_bk_start[],app_bk_end[],app_player_start[],app_player_end[],app_studio_start[],app_studio_end[],app_web_start[],app_web_end[],app_files_start[],app_files_end[],app_lan_start[],app_lan_end[],app_settings_start[],app_settings_end[],app_console_start[],app_console_end[],app_saver_start[],app_saver_end[];
 extern "C" uint64_t user_enter(uint64_t entry,uint64_t stack,uint64_t arg,void* ctx);
 extern "C" [[noreturn]] void user_resume(void* ctx,uint64_t value);
 extern "C" uint64_t user_continue(void* ctx,const uint64_t* frame);
@@ -30,7 +30,7 @@ struct Proc{
  Ctx ctx{};uint64_t own_small[max_owned]{};uint64_t* owned=own_small;unsigned owned_cap=max_owned,owned_n=0;
  bool resident=false,terminated=false;uint64_t entry_point=0,exit_code=0;   // resident: stays loaded between calls
  bool background=false,has_saved=false;uint64_t saved[22]{};
- bool worker_active=false,worker_stack_ready=false;uint64_t worker_entry=0,worker_arg=0,worker_stack=0;uint64_t slice=1;   // 0.66.41: a worker is a second thread of this program (see syscalls 88 to 90)      // 0.65.3: a background program is paused by the timer and its registers kept here
+ bool worker_active=false,worker_stack_ready=false,asleep=false,nap=false;uint64_t worker_entry=0,worker_arg=0,worker_stack=0;uint64_t slice=1;   // 0.66.41: a worker is a second thread of this program (see syscalls 88 to 90)      // 0.65.3: a background program is paused by the timer and its registers kept here
  uint64_t lazy_from=0,lazy_to=0;bool high_mail=false;            // 0.75.0: zero memory between these is given page by page when the program first touches it; high_mail: a program of over 256 MB has its mail page near the top
  uint32_t extra_allowed=0;                                      // 0.74.0: kinds of calls the program in this part may make beyond its list (Flight keeps a pilot's log)
  uint64_t budget=budget_ticks;                                  // 0.66.27: how long one call may take (the Studio program is given a minute: a mixdown is one long call)
@@ -42,7 +42,7 @@ struct Proc{
  struct Ev{uint64_t type,a,b,c,d;}evq[32]{};unsigned evn=0;
  unsigned slot=1;uint64_t base=1ull<<39,limit=(1ull<<39)+(1ull<<30),stack_top=(1ull<<39)+0x40000000ull-0x1000,mail_addr=(1ull<<39)+0x10000000ull;
 };
-constexpr unsigned parts_n=18;Proc procs[parts_n];Proc* cur=&procs[0];   // 0.66.40: 14 parts; part 13 (index 12) is the second background program; 0.66.48: part 14 (index 13) is the Console
+constexpr unsigned parts_n=19;Proc procs[parts_n];Proc* cur=&procs[0];   // 0.66.40: 14 parts; part 13 (index 12) is the second background program; 0.66.48: part 14 (index 13) is the Console
 constexpr unsigned bg_slots[2]={2,12};unsigned bg_turn=0;
 // 0.66.27: the Studio program (slot 7, the last) may hold far more memory: up to 65536 pages (256 MB) one page at a time (call 44/45),
 // and runs of consecutive pages for whole WAV files (46/47). Everything it has is still freed when it is unloaded.
@@ -118,6 +118,14 @@ void release(){
  if(cur==&procs[heap_slot]){heap_next=heap_nfree=ofree_n=run_n=0;for(unsigned i=0;i<heap_pages;++i)heap_used[i]=0;}
 }
 bool in_program(uint64_t a,uint64_t n){return a>=cur->base&&a<cur->limit&&n<=cur->limit-a;}
+// 0.108.0: is all of this really the program's memory (not only its address), and may it be written? A gap in it would stop MOKI, not the program.
+bool lazy_fault(Proc& p,uint64_t addr);uint64_t* pte_of(uint64_t vaddr);
+bool there(uint64_t a,uint64_t n,bool write){
+ if(!n)return true;if(!in_program(a,n))return false;
+ for(uint64_t v=a&~0xfffull;v<a+n;v+=4096){
+  uint64_t* e=pte_of(v);if(!e||!(*e&P)){if(!lazy_fault(*cur,v))return false;e=pte_of(v);if(!e)return false;}
+  if(!(*e&US)||(write&&!(*e&RW)))return false;}
+ return true;}
 // Copies a program's memory into the kernel, only if every byte is inside its own part of the address space.
 bool from_user(void* out,uint64_t user,uint64_t n){if(!in_program(user,n))return false;const uint8_t* s=reinterpret_cast<const uint8_t*>(user);uint8_t* d=static_cast<uint8_t*>(out);for(uint64_t i=0;i<n;++i)d[i]=s[i];return true;}
 
@@ -161,13 +169,17 @@ void syscall(uint64_t* r){
    if(!ok){r[14]=~0ull;return;}
    flush_tlb();cur->worker_stack=top;cur->worker_stack_ready=true;
   }
-  cur->worker_entry=a;cur->worker_arg=b;cur->has_saved=false;cur->slice=worker_slice_ticks;cur->worker_active=true;next_bg=0;r[14]=0;
+  cur->worker_entry=a;cur->worker_arg=b;cur->has_saved=cur->asleep=false;cur->slice=worker_slice_ticks;cur->worker_active=true;next_bg=0;r[14]=0;
  }else if(n==89){r[14]=cur->worker_active?1:0;                                     // worker_state(): 1 while it is still running
  }else if(n==90){cur->worker_active=false;cur->has_saved=false;user_resume(&cur->ctx,0);   // worker_done(): the worker's function returned
  }else if(n==83){                                                                // docs_folder(buf,cap): the logged-in person's own DOCUMENTS folder (empty if none)
   const uint64_t cap=b;if(cap<8||cap>1024||!in_program(a,cap)){r[14]=~0ull;return;}
   char* d=reinterpret_cast<char*>(a);if(r[11]==1)user_studio_folder(d,unsigned(cap));else user_docs_folder(d,unsigned(cap));uint64_t k=0;while(d[k])++k;r[14]=k;
- }else if(cur->gui_call&&cur->gui_call(r)){}                                              // drawing, clipboard...
+ }else if(cur->gui_call&&cur->gui_call(r)){                                               // drawing, clipboard...
+  if(cur->nap){                                                                 // 0.108.0: nothing to do for this worker: it sleeps here until the desktop sets asleep to false
+   cur->nap=false;
+   if(cur->worker_active&&!cur->pending){cur->asleep=true;for(unsigned i=0;i<22;++i)cur->saved[i]=r[i];cur->has_saved=true;user_resume(&cur->ctx,6);}}
+ }
  else r[14]=~0ull;                                                            // unknown call
 }
 // A fault while a program was running (vector, error code, rip, flags): stop the program, keep the system.
@@ -215,7 +227,7 @@ bool load(const uint8_t* image,size_t size){
  cur->entry_point=plan.entry;cur->has_saved=false;cur->resident=true;cur->terminated=false;cur->exit_code=0;cur->pending=false;cur->evn=0;cur->cpu=cur->fine=0;
  return true;
 }
-void unload(){if(!cur->resident)return;smp::fetch(unsigned(cur-procs),false);cur->worker_active=false;cur->worker_stack_ready=false;cur->has_saved=false;cur->pending=false;cur->evn=0;cur->lazy_from=cur->lazy_to=0;release();cur->resident=false;}
+void unload(){if(!cur->resident)return;smp::fetch(unsigned(cur-procs),false);cur->worker_active=false;cur->worker_stack_ready=false;cur->asleep=cur->nap=false;cur->has_saved=false;cur->pending=false;cur->evn=0;cur->lazy_from=cur->lazy_to=0;release();cur->resident=false;}
 // ---- 0.66.27: pages for the Studio program, handed out and taken back while it runs --------------------------------------
 constexpr uint64_t heap_reserve_pages=8192;                    // 32 MB always stay free for the rest of MOKI 64
 bool heap_ok(){return cur==&procs[heap_slot]&&cur->resident;}
@@ -375,13 +387,13 @@ bool bg_slice(unsigned i=2){
  const uint64_t result=cur->has_saved?user_continue(&cur->ctx,cur->saved):worker?user_enter(cur->worker_entry,cur->worker_stack,cur->worker_arg,&cur->ctx):user_enter(cur->entry_point,cur->stack_top,0,&cur->ctx);
  running=false;cur->cpu+=timer_ticks-ran_from;fine_done();
  if(worker)cur->background=false;
- if(result==2){fpu_store(cur->wfx);return true;}                                // paused by the timer; it carries on next slice
+ if(result==2||result==6){fpu_store(cur->wfx);return true;}                                // paused by the timer; it carries on next slice
  if(result!=0){say("A BACKGROUND PROGRAM CRASHED AND WAS STOPPED. THE SYSTEM IS FINE.\n");unload();return false;}
  if(cur->terminated){unload();return false;}
  cur->has_saved=false;return true;
 }
 // 0.66.41: who gets the next slice: the background test programs, and any program whose worker is running. Taking turns.
-bool bg_wants(unsigned i){return procs[i].resident&&(procs[i].pending||procs[i].worker_active||i==bg_slots[0]||i==bg_slots[1]);}
+bool bg_wants(unsigned i){return procs[i].resident&&(procs[i].pending||(procs[i].worker_active&&!procs[i].asleep)||i==bg_slots[0]||i==bg_slots[1]);}
 int bg_next(){for(unsigned k=1;k<=parts_n;++k){const unsigned j=(bg_turn+k)%parts_n;if(bg_wants(j)){bg_turn=j;return int(j);}}return -1;}
 bool any_bg(){for(unsigned j=0;j<parts_n;++j)if(bg_wants(j))return true;return false;}
 // Called by the desktop loop: gives a background program a slice, at most every second tick (so at most half the time), taking turns.
@@ -390,7 +402,7 @@ void background_tick(){
  if(running||timer_ticks<next_bg)return;
  const int i=bg_next();if(i<0)return;
  if(procs[i].pending){pend_run(unsigned(i));next_bg=timer_ticks+1;return;}      // its worker waits meanwhile: programs count on not being interrupted by it
- bg_slice(unsigned(i));next_bg=timer_ticks+(procs[i].worker_active?procs[i].slice+1:2);
+ bg_slice(unsigned(i));next_bg=timer_ticks+(procs[i].asleep?0:procs[i].worker_active?procs[i].slice+1:2);
 }
 // The desktop was busy this round. If the background programs have been kept waiting half a second, give one a slice anyway.
 void background_starved(){if(smp::ready()){if(!running)smp::tick();return;}if(any_bg()&&!running&&timer_ticks>next_bg+50){const int i=bg_next();if(i>=0){if(procs[i].pending)pend_run(unsigned(i));else bg_slice(unsigned(i));}next_bg=timer_ticks+2;}}

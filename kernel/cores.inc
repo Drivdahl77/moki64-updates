@@ -81,6 +81,7 @@ void service(Core& c){
   const uint64_t r=kcall(&p.ctx,&userland::syscall,c.frame);
   userland::running=false;asm volatile("sti");
   if(r==4){if(c.stop)put_back(c);else release(c);return;}
+  if(r==6){put_back(c);return;}                                  // 0.108.0: it sleeps
   const bool pend=c.pend;c.proc=-1;c.stop=0;c.state=Idle;       // that call is finished
   if(pend)userland::pend_done(i,0);
   else if(p.terminated){userland::select(i);userland::unload();}

@@ -20,10 +20,11 @@ enum Kind:uint32_t{
  Settings=1u<<9,       // 76 to 81, 84 to 87, 102 to 104: the settings pages and Ruth
  Background=1u<<10,    // 88 to 90: a second thread that runs while the window waits
  Console=1u<<11,       // 97 to 101: the Console window's commands
- Clock=1u<<12          // 105: the time of day
+ Clock=1u<<12,         // 105: the time of day
+ DellLink=1u<<13       // 119: 0.108.0: the Dell Browser's one connection, which MOKI makes for it (it cannot choose where to)
 };
-constexpr unsigned kind_count=13;
-constexpr const char* kind_names[kind_count]={"Clipboard","Files","File manager","Print","Internet","Home network","Server files (Z:)","Sound","Big memory","Settings","Background thread","Console","Clock"};
+constexpr unsigned kind_count=14;
+constexpr const char* kind_names[kind_count]={"Clipboard","Files","File manager","Print","Internet","Home network","Server files (Z:)","Sound","Big memory","Settings","Background thread","Console","Clock","Dell Browser link"};
 constexpr uint32_t unknown=0xffffffffu;   // a call number nobody has been given
 // The kind a call needs: None for the calls every program may make.
 constexpr uint32_t for_call(unsigned n){
@@ -41,6 +42,7 @@ constexpr uint32_t for_call(unsigned n){
  if(n>=88&&n<=90)return Background;
  if(n>=97&&n<=101)return Console;
  if(n==105||n==111)return Clock;
+ if(n==119)return DellLink;
  return unknown;
 }
 struct Entry{const char* name;uint32_t allowed;};
@@ -61,13 +63,14 @@ constexpr Entry table[]={
  {"SETTINGS",Clipboard|Files|Settings},
  {"SAVER",Clock},
  {"MOKICODE",Clipboard|Files|Clock},      // 0.95.0: 112 and 113 are only for it (kernel/myprog.inc)
+ {"DELL",Background|DellLink},             // 0.108.0: the Dell Browser (kernel/remote.inc)
  {"PROGRAM",Clipboard|Files|Clock},       // 0.93.0: any program made with the toolkit (kernel/myprog.inc)
 };
 constexpr unsigned table_count=sizeof table/sizeof table[0];
-constexpr unsigned slot_count=18;
+constexpr unsigned slot_count=19;
 // Which program lives in which slot (kernel/userland.inc: the order the programs were added). The slots with no name (the two test programs
 // that count in the background) may only draw, log and quit.
-constexpr const char* slot_names[slot_count]={"CALC","SOLITAIRE","","EDIT","WORDSMITH","BOOKKEEPER","PLAYER","STUDIO","BROWSER","FILES","LAN","SETTINGS","","CONSOLE","SAVER","BROWSER2","PROGRAM","MOKICODE"};
+constexpr const char* slot_names[slot_count]={"CALC","SOLITAIRE","","EDIT","WORDSMITH","BOOKKEEPER","PLAYER","STUDIO","BROWSER","FILES","LAN","SETTINGS","","CONSOLE","SAVER","BROWSER2","PROGRAM","MOKICODE","DELL"};
 constexpr bool same_name(const char* a,const char* b){while(*a&&*a==*b){++a;++b;}return *a==*b;}
 // The built-in list for a slot (the table above).
 constexpr uint32_t builtin_in_slot(unsigned slot){
@@ -77,7 +80,7 @@ constexpr uint32_t builtin_in_slot(unsigned slot){
 }
 // 0.66.54: the file C:\APPS\PERMS.TXT, one line per program: NAME=KIND,KIND   (# starts a comment). A program named in the file uses the file's list
 // in place of the built-in one; a program not named keeps the built-in list. Words are not case sensitive.
-constexpr const char* kind_words[kind_count]={"CLIPBOARD","FILES","FILEMANAGER","PRINT","INTERNET","HOMENETWORK","SERVERFILES","SOUND","BIGMEMORY","SETTINGS","BACKGROUND","CONSOLE","CLOCK"};
+constexpr const char* kind_words[kind_count]={"CLIPBOARD","FILES","FILEMANAGER","PRINT","INTERNET","HOMENETWORK","SERVERFILES","SOUND","BIGMEMORY","SETTINGS","BACKGROUND","CONSOLE","CLOCK","DELLLINK"};
 inline uint32_t file_allowed[slot_count]={};
 inline bool file_set[slot_count]={};
 inline unsigned file_programs=0,file_bad=0;     // how many lines took effect, how many were not understood (and ignored)

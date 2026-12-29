@@ -1,26 +1,32 @@
 // The Dell Browser (0.99.0): a real browser that runs on the Dell and is seen and used in a window here. Included inside namespace gui by
 // kernel/desktop.inc, after wbp.inc. How it goes:
-//   SSH to the Dell (include/ssh2.hpp, a client of its own beside the Console's) -> there python3 gets tools/dell/moki_web.py from us and runs it ->
-//   that keeps a hidden screen and a browser going and shares the screen (RFB) through the same encrypted link -> include/rfb.hpp draws it.
+//   SSH to the Dell -> there python3 gets tools/dell/moki_web.py from us and runs it -> that keeps a hidden screen and a browser going and shares
+//   the screen (RFB) through the same encrypted link.
+// 0.108.0: everything that works on what comes from the Dell (SSH, RFB, JPEG) is a program of its own, apps/user/dell_app.cpp, on another core.
+// Here: the connection (lwIP), the form, the known computers, the window with a copy of the picture. rw_swap() is where the two meet (include/dellink.hpp).
+// When the program crashes, the window connects again by itself, as when the network drops.
 // The window's size is the browser's size. Nothing is open to the network on either side.
 // 0.99.1: when the link breaks, the window connects again by itself. For that the password stays in memory (rw.pass, never on the disk) until the
 // window is closed, the browser over there is closed, or something says no.
 // The computer and the name typed last are in the person's own DELLWEB.TXT.
-#include "../include/rfb.hpp"
+#include "../include/dellink.hpp"
 #include "../include/waits.hpp"
 #include "lwip/priv/tcp_priv.h"
 #include "../include/nudge.hpp"
 #include "../include/witness_net.hpp"
-extern "C" const uint8_t dell_web_start[],dell_web_end[];
 enum class RwState:uint8_t{Form,Lookup,Connect,Trust,Login,Start,On,Again};      // Again: the link broke, and it waits a little before the next try
-rfb::Room rw_room;rfb::Client rw_c;rfb::Link rw_l;ssh2::Client rw_ssh;
+constexpr uint32_t rw_max_w=1920,rw_max_h=1080;uint32_t rw_px[rw_max_w*rw_max_h];          // the picture as it is shown, rw.pw pixels a row
+struct DellSide{                                                                                // what the program said last, and what waits for it
+ dl::Say s{};bool on=false,trust_asked=false,login_asked=false,started=false;uint32_t order=0,left=0,given_w=0,given_h=0;bool given_hidden=false;
+ dl::Event ev[256]{};unsigned ev_at=0,ev_n=0;char line[200]={};bool line_new=false;
+}rw_d;
 struct RemoteWin{
  RwState state=RwState::Form;tcp_pcb* pcb=nullptr;bool connected=false,lost=false;pbuf* in=nullptr;uint32_t in_at=0;ip_addr_t to;
  tuey::Field f[3];int at=2;char note[220]={};bool bad=false,loaded=false;                    // f: the computer, the name, the password (as stars on the screen)
- char print[65]={},shown[48]={};uint32_t since=0,script=0;
+ char print[65]={},shown[48]={};uint32_t since=0;
  int w=0,h=0,said_w=0,said_h=0;uint32_t size_at=0;
- char pass[128]={};bool back=false;unsigned tries=0;uint32_t again_at=0,heard=0,pinged=0,heard_seq=0;int pic_w=0,pic_h=0;      // back: this is not the first time; pic: the last picture is still there
- bool held=false,moved=false;int mx=-1,my=-1;uint32_t clip_known=0;bool pieces=false,fresh=false;      // fresh (0.102.0): only the picture is new; rw_show() draws that part
+ char pass[128]={};bool back=false;unsigned tries=0;uint32_t again_at=0,heard=0,pinged=0,heard_seq=0;int pic_w=0,pic_h=0;uint32_t pw=0,ph=0,hx0=~0u,hy0=~0u,hx1=0,hy1=0;      // back: this is not the first time; pic: the last picture is still there; pw, ph: its size; h: what is new of it
+ bool held=false,moved=false;int mx=-1,my=-1;uint32_t clip_known=0;bool fresh=false;      // fresh (0.102.0): only the picture is new; rw_show() draws that part
 };
 RemoteWin rw{};
 waits::Waits rw_waits;nudge::Nudge rw_nudge;uint32_t rw_counted=0;                                                     // 0.103.0: why a video stood still, for LAG
@@ -36,23 +42,24 @@ void rw_drop(){
 err_t rw_on_connected(void*,tcp_pcb*,err_t e){if(e==ERR_OK)rw.connected=true;else rw.lost=true;return ERR_OK;}
 void rw_on_error(void*,err_t){rw.pcb=nullptr;rw.lost=true;}
 err_t rw_on_recv(void*,tcp_pcb*,pbuf* p,err_t){if(!p){rw.lost=true;return ERR_OK;}if(rw.in)pbuf_cat(rw.in,p);else{rw.in=p;rw.in_at=0;}return ERR_OK;}
-void rw_send(){while(rw.pcb&&rw_ssh.out_n){size_t n=tcp_sndbuf(rw.pcb);if(n>rw_ssh.out_n)n=rw_ssh.out_n;if(n>0xffff)n=0xffff;if(!n||tcp_write(rw.pcb,rw_ssh.out,uint16_t(n),TCP_WRITE_FLAG_COPY)!=ERR_OK)break;rw_ssh.sent(n);}if(rw.pcb)tcp_output(rw.pcb);}
+void rw_seen(){rw.hx0=rw.hy0=~0u;rw.hx1=rw.hy1=0;}
+void rw_event(uint32_t kind,uint32_t a,uint32_t b,uint32_t c){if(!rw_d.on||rw_d.ev_n>=256)return;rw_d.ev[(rw_d.ev_at+rw_d.ev_n++)%256]={kind,a,b,c};}
+void rw_unload(){userland::select(dl::slot);userland::unload();rw_d=DellSide{};}
 void rw_cut(){
- if(rw_ssh.step_!=ssh2::Client::Idle&&rw_ssh.step_!=ssh2::Client::Ended){rw_ssh.hang_up();rw_send();}
- rw_ssh.forget();rw_drop();rw.held=false;}
+ rw_unload();rw_drop();rw.held=rw.moved=false;}                                                    // its keys go with it: memory is emptied before another program gets it
 // Back to the form with a sentence.
 void rw_end(const char* why,bool bad=true){
  rw_cut();ssh2::wipe(&rw.f[2],sizeof rw.f[2]);ssh2::wipe(rw.pass,sizeof rw.pass);rw.back=false;rw.pic_w=rw.pic_h=0;rw.state=RwState::Form;rw.at=2;rw_note(why,bad);log("DELL BROWSER: ");log(why);log("\n");
 }
 // The link broke. When it had worked before, it is tried again until it works or the person has had enough.
 void rw_broke(const char* why){
- if(rw.state==RwState::On){rw.back=true;rw.tries=0;rw.pic_w=int(rw_c.w);rw.pic_h=int(rw_c.h);}
+ if(rw.state==RwState::On){rw.back=true;rw.tries=0;rw.pic_w=int(rw.pw);rw.pic_h=int(rw.ph);}
  if(!rw.back){rw_end(why);return;}
  log("DELL BROWSER: the link broke: ");log(why);log("\n");
  rw_cut();++rw.tries;rw.state=RwState::Again;rw.again_at=sys_now()+(rw.tries<4?1500u:5000u);rw_note("The connection to the Dell dropped. Getting it back...",false);
 }
 const char* rw_why(){
- switch(rw_ssh.error){
+ switch(rw_d.s.error){
   case ssh2::E_LOGIN:return "The Dell did not accept that name and password.";
   case ssh2::E_NOT_SSH:case ssh2::E_VERSION:return "That computer answered, but not with SSH.";
   case ssh2::E_KEX:case ssh2::E_CIPHER:case ssh2::E_HOSTKEY:return "MOKI and that computer have no way to encrypt in common.";
@@ -83,13 +90,67 @@ void rw_dial(){
  tcp_arg(rw.pcb,nullptr);tcp_recv(rw.pcb,rw_on_recv);tcp_err(rw.pcb,rw_on_error);tcp_nagle_disable(rw.pcb);
  if(tcp_connect(rw.pcb,&rw.to,22,rw_on_connected)!=ERR_OK)rw_broke("MOKI could not start the connection.");
 }
+// Call 119: the program tells how things are and gets what waits for it. Everything it says is checked: it works on what comes from outside, so it could be wrong.
+bool rw_swap(uint64_t* r){
+ if(r[14]!=dl::call_swap)return false;
+ static dl::Say s;static dl::Answer a;const uint64_t to=r[10];r[14]=~0ull;
+ if(!rw_d.on||!userland::there(r[9],sizeof s,false)||!userland::there(to,sizeof a,true))return true;
+ __builtin_memcpy(&s,reinterpret_cast<const void*>(r[9]),sizeof s);s.text[sizeof s.text-1]=0;for(char* p=s.text;*p;++p)if(*p<32||*p>126)*p='?';
+ if(s.out_n>65535||s.clip_n>=dl::clip_out_cap||s.w>rw_max_w||s.h>rw_max_h)return true;
+ a=dl::Answer{};const Window& w=windows[remote_window];
+ // to the Dell
+ if(rw.pcb&&s.out_n){uint32_t n=tcp_sndbuf(rw.pcb);if(n>s.out_n)n=s.out_n;if(n&&userland::there(s.out,n,false)&&tcp_write(rw.pcb,reinterpret_cast<const void*>(s.out),uint16_t(n),TCP_WRITE_FLAG_COPY)==ERR_OK){a.took=n;tcp_output(rw.pcb);}}
+ rw_d.left=s.out_n-a.took;
+ // the picture
+ if(s.changed&&s.w&&s.h){
+  if(s.w!=rw.pw||s.h!=rw.ph){s.x0=s.y0=0;s.x1=s.w;s.y1=s.h;rw.pw=s.w;rw.ph=s.h;dirty=true;}
+  if(rw.pic_w)rw.pic_w=rw.pic_h=0,dirty=true;
+  if(s.x1>s.w)s.x1=s.w;if(s.y1>s.h)s.y1=s.h;
+  const uint64_t row=uint64_t(s.w)*4;
+  if(s.x0<s.x1&&s.y0<s.y1&&userland::there(s.px+s.y0*row,(s.y1-s.y0)*row,false)){
+   const auto* from=reinterpret_cast<const uint32_t*>(s.px);
+   for(uint32_t y=s.y0;y<s.y1;++y)__builtin_memcpy(rw_px+y*s.w+s.x0,from+uint64_t(y)*s.w+s.x0,(s.x1-s.x0)*4);
+   if(s.x0<rw.hx0)rw.hx0=s.x0;if(s.y0<rw.hy0)rw.hy0=s.y0;if(s.x1>rw.hx1)rw.hx1=s.x1;if(s.y1>rw.hy1)rw.hy1=s.y1;
+   if(w.hidden)rw_seen();else if(rw.state!=RwState::On)dirty=true;else rw.fresh=true;}}
+ if(s.said){copystr(rw_d.line,s.text,sizeof rw_d.line);rw_d.line_new=true;}
+ if(s.clip_n&&userland::there(s.clip,s.clip_n,false)){clip_put(-1,reinterpret_cast<const char*>(s.clip),s.clip_n);rw.clip_known=clip_serial;}
+ // from the Dell
+ if(s.in&&rw.in&&userland::there(s.in,dl::in_cap,true)){
+  uint32_t n=pbuf_copy_partial(rw.in,reinterpret_cast<void*>(s.in),uint16_t(dl::in_cap-1),uint16_t(rw.in_at));
+  a.in_n=n;rw.in_at+=n;for(uint32_t k=n;k&&rw.pcb;){const uint16_t q=uint16_t(k>32768?32768:k);tcp_recved(rw.pcb,q);k-=q;}
+  while(rw.in&&rw.in_at>=rw.in->len){pbuf* next=rw.in->next;rw.in_at-=rw.in->len;if(next)pbuf_ref(next);pbuf_free(rw.in);rw.in=next;}}
+ // orders, keys, the pointer
+ a.order=rw_d.order;rw_d.order=0;
+ if(a.order&dl::Start){tls::Seed seed;tls::fill(seed);static_assert(sizeof seed<=sizeof a.seed);__builtin_memcpy(a.seed,&seed,sizeof seed);ssh2::wipe(&seed,sizeof seed);}
+ if(a.order&dl::Login){copystr(a.user,rw.f[1].text,sizeof a.user);copystr(a.pass,rw.pass,sizeof a.pass);}
+ if(s.running){
+  if(rw.moved&&!rw_d.ev_n){rw.moved=false;rw_event(dl::Pointer,uint32_t(rw.mx),uint32_t(rw.my),rw.held?1:0);}
+  while(rw_d.ev_n&&a.ev_n<s.room&&a.ev_n<dl::ev_max){
+   dl::Event e=rw_d.ev[rw_d.ev_at];
+   if(e.kind==dl::Paste){const uint32_t n=clip_text_len<dl::clip_in_cap?clip_text_len:dl::clip_in_cap;if(!userland::there(s.clip_in,n,true))e.kind=0;else{__builtin_memcpy(reinterpret_cast<void*>(s.clip_in),clip_text,n);e.a=n;}}
+   a.ev[a.ev_n++]=e;rw_d.ev_at=(rw_d.ev_at+1)%256;--rw_d.ev_n;}
+ }else rw_d.ev_n=0;
+ const bool same=w.hidden==rw_d.given_hidden&&uint32_t(rw.said_w)==rw_d.given_w&&uint32_t(rw.said_h)==rw_d.given_h;
+ a.hidden=rw_d.given_hidden=w.hidden;a.w=rw_d.given_w=uint32_t(rw.said_w);a.h=rw_d.given_h=uint32_t(rw.said_h);
+ // it may sleep when it has nothing to do and gets nothing: what it was told in this call it reads only when it wakes
+ userland::cur->nap=s.idle&&same&&!a.took&&!a.in_n&&!a.order&&!a.ev_n&&s.updates==rw_d.s.updates&&s.step==rw_d.s.step;
+ __builtin_memcpy(reinterpret_cast<void*>(to),&a,sizeof a);ssh2::wipe(&a,sizeof a);
+ rw_d.s=s;r[14]=0;
+ return true;}
+bool rw_load(){
+ rw_unload();userland::select(dl::slot);
+ if(!userland::load(app_dell_start,size_t(app_dell_end-app_dell_start)))return false;
+ rw.said_w=rw.w=rw_cw(windows[remote_window]);rw.said_h=rw.h=rw_ch(windows[remote_window]);
+ userland::cur->gui_call=&rw_swap;rw_d.on=true;userland::Whole whole;
+ if(!userland::call(9)||!userland::procs[dl::slot].worker_active){rw_unload();return false;}
+ return true;}
 void rw_keyprint(){                                                                             // the Dell's key, in the two ways it is written
- const uint8_t* h=rw_ssh.host_hash;for(unsigned i=0;i<32;++i){rw.print[2*i]="0123456789abcdef"[h[i]>>4];rw.print[2*i+1]="0123456789abcdef"[h[i]&15];}rw.print[64]=0;
+ const uint8_t* h=rw_d.s.hash;for(unsigned i=0;i<32;++i){rw.print[2*i]="0123456789abcdef"[h[i]>>4];rw.print[2*i+1]="0123456789abcdef"[h[i]&15];}rw.print[64]=0;
  unsigned k=0;for(unsigned i=0;i<32;i+=3){const uint32_t v=uint32_t(h[i])<<16|(i+1<32?uint32_t(h[i+1])<<8:0)|(i+2<32?h[i+2]:0);for(unsigned j=0;j<4&&k<43;++j)rw.shown[k++]="ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"[v>>(18-6*j)&63];}rw.shown[k]=0;}
 void rw_trust(bool yes){
  if(rw.state!=RwState::Trust)return;
  if(!yes){rw_end("Not connected.",false);return;}
- sshk::known_add(rw.f[0].text,rw.print);rw_ssh.trust(true);rw.state=RwState::Login;rw_note("Logging in...",false);rw.since=sys_now();}
+ sshk::known_add(rw.f[0].text,rw.print);rw_d.order|=dl::Trust;rw.state=RwState::Login;rw_note("Logging in...",false);rw.since=sys_now();}
 void rw_tick(){
  if(!rw.pcb&&rw.state==RwState::Form)return;
  const Window& w=windows[remote_window];
@@ -104,72 +165,50 @@ void rw_tick(){
   if(!rw.pcb&&!rw.lost){rw_dial();if(rw.state!=RwState::Connect)return;}
   if(rw.lost||sys_now()-rw.since>(rw.back?5000u:12000u)){rw_broke("The Dell did not answer. Is it on, and is SSH running there?");return;}
   if(!rw.connected)return;
-  tls::Seed seed;tls::fill(seed);rw_ssh.start(&seed,sizeof seed);ssh2::wipe(&seed,sizeof seed);rw_l.start(&rw_c,&rw_room);rw.script=0;rw.pieces=false;rw.since=sys_now();rw.state=RwState::Login;rw.heard=rw.pinged=sys_now();rw.heard_seq=0;if(!rw.back)rw_note("Connecting...",false);}
- // what arrived
- bool fine=true;const uint64_t begun=perf::ticks();
- const auto screen=[&](const uint8_t* p,size_t n){if(!fine)return;rw.pieces=true;if(!rw_l.take(p,uint32_t(n)))fine=false;};
- while(fine){
-  if(rw.in){
-   const pbuf* q=rw.in;uint32_t at=rw.in_at;while(q&&at>=q->len){at-=q->len;q=q->next;}
-   if(!q)rw_drop_input();
-   else{const size_t k=rw_ssh.feed(static_cast<const uint8_t*>(q->payload)+at,q->len-at);rw.in_at+=uint32_t(k);if(rw.pcb&&k)tcp_recved(rw.pcb,uint16_t(k));}}
-  const uint32_t seq=rw_ssh.rx_seq;rw_ssh.step(screen);
-  if(!rw.in&&rw_ssh.rx_seq==seq)break;
-  if(perf::ticks()-begun>60000000ull)break;                                                     // some 20 ms: the rest next time round, so the pointer keeps moving
-  rw_send();}
- if(!fine){char t[200];if(rw_l.over)copystr(t,rw_l.text,sizeof t);else copystr(t,rw_c.error?rw_c.error:"What came from the Dell was damaged.",sizeof t);
-  if(rw_l.over)rw_end(t,rw.state!=RwState::On);else rw_broke(t);return;}
- if(rw_ssh.step_==ssh2::Client::Ended){
-  if(rw_ssh.error==ssh2::E_LOGIN||rw_ssh.error==ssh2::E_SIGNATURE||rw_ssh.error==ssh2::E_KEY)rw_end(rw_why());
-  else if(rw_ssh.error)rw_broke(rw_why());else if(!rw.pieces)rw_end("The Dell needs python3 for this. In the Console: SSH to it, then sudo apt install python3");
+  if(!rw_load()){rw_broke("MOKI has no memory for the Dell Browser right now.");return;}
+  rw_d.order|=dl::Start;rw.since=sys_now();rw.state=RwState::Login;rw.heard=rw.pinged=sys_now();rw.heard_seq=0;if(!rw.back)rw_note("Connecting...",false);}
+ // what the program has said since the last round
+ if(!userland::procs[dl::slot].resident){log("DELL BROWSER: its program stopped\n");rw_d.on=false;rw_broke("The Dell Browser's program stopped. MOKI itself is fine. Connect again to go on.");return;}
+ const dl::Say& said=rw_d.s;const bool asleep=userland::procs[dl::slot].asleep;
+ if(said.over){char t[200];copystr(t,said.text,sizeof t);rw_end(t,rw.state!=RwState::On);return;}
+ if(said.failed){char t[200];copystr(t,said.text,sizeof t);rw_broke(t);return;}
+ if(said.step==ssh2::Client::Ended){
+  if(said.error==ssh2::E_LOGIN||said.error==ssh2::E_SIGNATURE||said.error==ssh2::E_KEY)rw_end(rw_why());
+  else if(said.error)rw_broke(rw_why());else if(!said.pieces)rw_end("The Dell needs python3 for this. In the Console: SSH to it, then sudo apt install python3");
   else rw_broke("The Dell stopped before the browser was there.");return;}
- if(rw.lost&&!rw.in){rw_broke(rw_why());return;}
- if(rw_ssh.rx_seq!=rw.heard_seq){rw.heard_seq=rw_ssh.rx_seq;rw.heard=sys_now();}
- if(rw.state==RwState::On&&rw_ssh.step_==ssh2::Client::Running){                                // a quiet line: ask whether anybody is there
+ if(rw.lost&&!rw.in&&asleep){rw_broke(rw_why());return;}
+ if(said.seq!=rw.heard_seq){rw.heard_seq=said.seq;rw.heard=sys_now();}
+ if(rw.state==RwState::On&&said.step==ssh2::Client::Running){                                // a quiet line: ask whether anybody is there
   const uint32_t quiet=sys_now()-rw.heard;
-  if(quiet>4000&&sys_now()-rw.pinged>2500){rw.pinged=sys_now();rw_ssh.ping();}
+  if(quiet>4000&&sys_now()-rw.pinged>2500){rw.pinged=sys_now();rw_d.order|=dl::Ping;}
   if(quiet>14000){rw_broke("The Dell stopped answering.");return;}}
- switch(rw_ssh.step_){
-  case ssh2::Client::Trust:
-   if(rw.state==RwState::Login){rw_keyprint();const int r=sshk::known_look(rw.f[0].text,rw.print);
-    if(r>0)rw_ssh.trust(true);
-    else if(r<0){rw_end("STOP: this is not the key that computer had before. Was it reinstalled? See C:\\SSH\\KNOWN.TXT.");return;}
-    else{rw.state=RwState::Trust;dirty=true;}}
-   break;
-  case ssh2::Client::Login:if(!rw.back)rw_note("Logging in...",false);rw_ssh.login(rw.f[1].text,rw.pass);rw.since=sys_now();break;
-  case ssh2::Client::Ready:{
-   const uint32_t n=uint32_t(dell_web_end-dell_web_start);char c[400];copystr(c,"exec python3 -c 'import os,sys\nb=b\"\"\nwhile len(b)<",sizeof c);char d[16];decimal(n,d);append(c,sizeof c,d);append(c,sizeof c,":b+=os.read(0,");append(c,sizeof c,d);
-   append(c,sizeof c,"-len(b))\nsys.argv=[\"moki\",\"");rw.said_w=rw.w=rw_cw(w);rw.said_h=rw.h=rw_ch(w);decimal(unsigned(rw.w),d);append(c,sizeof c,d);append(c,sizeof c,"\",\"");decimal(unsigned(rw.h),d);append(c,sizeof c,d);append(c,sizeof c,"\"]\nexec(compile(b,\"moki_web\",\"exec\"))' 2>/dev/null");
-   rw_ssh.run(c,80,25);rw.state=RwState::Start;if(!rw.back)rw_note("Starting the browser on the Dell...",false);rw.since=sys_now();break;}
-  default:break;
- }
- if(rw_ssh.step_==ssh2::Client::Running){
-  const uint32_t n=uint32_t(dell_web_end-dell_web_start);
-  while(rw.script<n){const size_t k=rw_ssh.write(dell_web_start+rw.script,n-rw.script);if(!k)break;rw.script+=uint32_t(k);}
-  if(rw_l.said){rw_l.said=false;if(rw.state==RwState::Start)rw_note(rw_l.text,false);}
-  if(rw_c.state==rfb::Client::Running){
-   if(rw.state==RwState::Start&&rw_c.updates){rw.state=RwState::On;rw.back=false;rw.pic_w=rw.pic_h=0;dirty=true;log("DELL BROWSER: on\n");}
-   if(rw.pic_w)rw.pic_w=rw.pic_h=0,dirty=true;                                                  // the new picture is being drawn over the old one
-   if(rw_c.changed){rw_c.changed=false;if(w.hidden)rw_c.fresh();else if(rw_c.resized||rw.state!=RwState::On){rw_c.resized=false;dirty=true;}else rw.fresh=true;}
-   if(rw_c.clip_new){rw_c.clip_new=false;if(rw_c.clip_n){clip_put(-1,rw_c.clip,rw_c.clip_n);rw.clip_known=clip_serial;}}
-   if(rw.moved&&rw_c.out_n<2000){rw.moved=false;rw_c.pointer(uint32_t(rw.mx),uint32_t(rw.my),rw.held?1:0);}
+ if(said.step==ssh2::Client::Trust&&!rw_d.trust_asked){
+  rw_d.trust_asked=true;rw_keyprint();const int r=sshk::known_look(rw.f[0].text,rw.print);
+  if(r>0)rw_d.order|=dl::Trust;
+  else if(r<0){rw_end("STOP: this is not the key that computer had before. Was it reinstalled? See C:\\SSH\\KNOWN.TXT.");return;}
+  else{rw.state=RwState::Trust;dirty=true;}}
+ if(said.step==ssh2::Client::Login&&!rw_d.login_asked){rw_d.login_asked=true;if(!rw.back)rw_note("Logging in...",false);rw_d.order|=dl::Login;rw.since=sys_now();}
+ if(said.step>=ssh2::Client::Ready&&!rw_d.started){rw_d.started=true;rw.state=RwState::Start;if(!rw.back)rw_note("Starting the browser on the Dell...",false);rw.since=sys_now();}
+ if(rw_d.started){
+  if(rw_d.line_new){rw_d.line_new=false;if(rw.state==RwState::Start)rw_note(rw_d.line,false);}
+  if(said.running){
+   if(rw.state==RwState::Start&&said.updates){rw.state=RwState::On;rw.back=false;rw.pic_w=rw.pic_h=0;dirty=true;log("DELL BROWSER: on\n");}
    const uint32_t round=sys_now(),since=round-rw_round;rw_round=round;                          // 0.106.0: SSH in the Console keeps this from running at all: not a wait of the video
-   if(rw.state!=RwState::On||w.hidden||since>1000){rw_waits.skip();rw_calls.wit.drop();rw_counted=rw_c.updates;}
-   else if(rw_c.updates!=rw_counted){rw_counted=rw_c.updates;const uint32_t gap=round-rw_waits.last;rw_calls.wit.end(round,gap,rw_waits.mostly(),rw_waits.video()&&gap>=waits::slow_ms);rw_waits.picture(round);}
+   if(rw.state!=RwState::On||w.hidden||since>1000){rw_waits.skip();rw_calls.wit.drop();rw_counted=said.updates;}
+   else if(said.updates!=rw_counted){rw_counted=said.updates;const uint32_t gap=round-rw_waits.last;rw_calls.wit.end(round,gap,rw_waits.mostly(),rw_waits.video()&&gap>=waits::slow_ms);rw_waits.picture(round);}
    else{if(rw_waits.video()&&rw.pcb&&rw_calls.wit.look(round,rw_waits.last,!rw.pcb->unacked&&!rw.pcb->unsent)){
      rw_calls.call(rw.to);}
-    rw_waits.waiting(round,!rw.pcb||rw.pcb->ooseq?waits::Missing:rw.pcb->unacked||rw.pcb->unsent||rw_ssh.out_n?waits::Asked:rw_c.rects||rw_c.n!=rw_c.at||rw_l.left||rw_l.head_n?waits::Half:waits::Nothing);}
-   if(!rw_c.asked&&!w.hidden)rw_c.ask(rw_c.whole);}
-  if(rw.script>=n){
-   if(rw_l.sharings&&!rw_sizing()&&!w.hidden){                                              // the window has another size: once it stays that way, the browser gets it too
-    const int a=rw_cw(w),b=rw_ch(w);if(a!=rw.w||b!=rw.h){rw.w=a;rw.h=b;rw.size_at=sys_now();}
-    if((rw.w!=rw.said_w||rw.h!=rw.said_h)&&sys_now()-rw.size_at>250){rw.said_w=rw.w;rw.said_h=rw.h;rw_l.size(uint32_t(rw.w),uint32_t(rw.h));}}
-   while(rw_c.out_n){const size_t k=rw_ssh.write(rw_c.out,rw_c.out_n);if(!k)break;rw_c.sent(uint32_t(k));}}
+    rw_waits.waiting(round,!rw.pcb||rw.pcb->ooseq?waits::Missing:rw.pcb->unacked||rw.pcb->unsent||rw_d.left?waits::Asked:said.half||rw.in?waits::Half:waits::Nothing);}}
+  if(said.sharings&&!rw_sizing()&&!w.hidden){                                                  // the window has another size: once it stays that way, the browser gets it too
+   const int a=rw_cw(w),b=rw_ch(w);if(a!=rw.w||b!=rw.h){rw.w=a;rw.h=b;rw.size_at=sys_now();}
+   if((rw.w!=rw.said_w||rw.h!=rw.said_h)&&sys_now()-rw.size_at>250){rw.said_w=rw.w;rw.said_h=rw.h;}}
   if(rw.state==RwState::Start&&sys_now()-rw.since>60000){rw_broke("The Dell took too long. Try once more.");return;}
   // 0.104.0: what we sent is not confirmed: say it again soon. 0.107.0: all of it at once
   if(rw.pcb&&rw_nudge.look(sys_now(),rw.pcb->unacked!=nullptr,rw.pcb->lastack))nudge::all(rw.pcb);
  }else if(rw.state==RwState::Login&&sys_now()-rw.since>20000){rw_broke("The Dell stopped answering.");return;}
- rw_send();
+ if(rw.pcb)tcp_output(rw.pcb);
+ // something for the program? Then it wakes up, and gets it when it asks (rw_swap)
+ if(asleep&&(rw.in||rw_d.order||rw_d.ev_n||(rw.moved&&said.running)||(rw_d.left&&rw.pcb&&tcp_sndbuf(rw.pcb))||w.hidden!=rw_d.given_hidden||uint32_t(rw.said_w)!=rw_d.given_w||uint32_t(rw.said_h)!=rw_d.given_h))userland::procs[dl::slot].asleep=false;
 }
 // ---- the window
 void rw_launch(){
@@ -192,9 +231,9 @@ void paint_remote_frame(const Window& w){tu_paint_frame(w,remote_window,"Dell Br
 void paint_remote(const Window& w){
  const int x=w.x+4,y=w.y+31,cw=rw_cw(w),ch=rw_ch(w);
  if(rw.state==RwState::On){
-  const int a=int(rw_c.w)<cw?int(rw_c.w):cw,b=int(rw_c.h)<ch?int(rw_c.h):ch;
-  rw.fresh=false;rw_c.fresh();
-  for(int j=0;j<b;++j){if(y+j<0||y+j>=height)continue;const uint32_t* s=rw_room.px+uint32_t(j)*rw_c.w;uint32_t* d=buffer+(y+j)*width;for(int i=0;i<a;++i)if(x+i>=0&&x+i<width)d[x+i]=s[i];}
+  const int a=int(rw.pw)<cw?int(rw.pw):cw,b=int(rw.ph)<ch?int(rw.ph):ch;
+  rw.fresh=false;rw_seen();
+  for(int j=0;j<b;++j){if(y+j<0||y+j>=height)continue;const uint32_t* s=rw_px+uint32_t(j)*rw.pw;uint32_t* d=buffer+(y+j)*width;for(int i=0;i<a;++i)if(x+i>=0&&x+i<width)d[x+i]=s[i];}
   if(a<cw)box(x+a,y,cw-a,ch,0x202b34);
   if(b<ch)box(x,y+b,cw,ch-b,0x202b34);
   return;}
@@ -202,7 +241,7 @@ void paint_remote(const Window& w){
  box(x,y,cw,ch,0x22303c);const int mid=w.x+w.w/2;
  if(rw.back){                                                                                   // the last picture, darker, with what is going on
   const int a=rw.pic_w<cw?rw.pic_w:cw,b=rw.pic_h<ch?rw.pic_h:ch;
-  for(int j=0;j<b;++j){if(y+j<0||y+j>=height)continue;const uint32_t* s=rw_room.px+uint32_t(j)*uint32_t(rw.pic_w);uint32_t* d=buffer+(y+j)*width;for(int i=0;i<a;++i)if(x+i>=0&&x+i<width)d[x+i]=(s[i]>>1&0x7f7f7f)+0x101418;}
+  for(int j=0;j<b;++j){if(y+j<0||y+j>=height)continue;const uint32_t* s=rw_px+uint32_t(j)*uint32_t(rw.pic_w);uint32_t* d=buffer+(y+j)*width;for(int i=0;i<a;++i)if(x+i>=0&&x+i<width)d[x+i]=(s[i]>>1&0x7f7f7f)+0x101418;}
   if(rw.state!=RwState::Trust){
    const tuey::Style text=tuey::with_size(tuey::default_style,3);const int bw=460;box(mid-bw/2-2,w.y+138,bw+4,104,0x6f9bb3);box(mid-bw/2,w.y+140,bw,100,0x22303c);
    tu_text(mid-tu_text_width(text,rw.note)/2,w.y+172,text,rw.note,0xffffff);const TuRect k=rw_stop(w);tu_button(k.x,k.y,k.w,"Stop");tu_clip=saved;return;}}
@@ -240,10 +279,10 @@ bool rw_show(){
  const Window& w=windows[remote_window];rw.fresh=false;
  if(dirty||!w.open||w.hidden||rw.state!=RwState::On)return false;
  if(menu||file_menu||ctx_open()||gauge.open||press_active||drag>=0||rw_sizing()||file_dialog!=FileDialog::None||start_dragging||desk_drag>=0)return false;
- if(rw_c.hx1<=rw_c.hx0||rw_c.hy1<=rw_c.hy0)return true;
+ if(rw.hx1<=rw.hx0||rw.hy1<=rw.hy0)return true;
  const int left=w.x+4,top=w.y+31;const auto least=[](int a,int b){return a<b?a:b;};const auto most=[](int a,int b){return a>b?a:b;};
- const int x0=most(0,left+int(rw_c.hx0)),x1=least(least(width,left+rw_cw(w)),left+int(rw_c.hx1)),y0=most(0,top+int(rw_c.hy0)),y1=least(least(height-panel,top+rw_ch(w)),top+int(rw_c.hy1));
- rw_c.fresh();if(x0>=x1||y0>=y1)return true;
+ const int x0=most(0,left+int(rw.hx0)),x1=least(least(width,left+rw_cw(w)),left+int(rw.hx1)),y0=most(0,top+int(rw.hy0)),y1=least(least(height-panel,top+rw_ch(w)),top+int(rw.hy1));
+ rw_seen();if(x0>=x1||y0>=y1)return true;
  int front[window_count],n=0;bool above=false;
  for(int k=0;k<window_count;++k){const int id=order[k];if(id==remote_window){above=true;continue;}const Window& f=windows[id];
   if(above&&f.open&&!f.hidden&&f.x<x1&&f.y<y1&&f.x+f.w+6>x0&&f.y+f.h+6>y0)front[n++]=id;}
@@ -253,7 +292,7 @@ bool rw_show(){
   for(int x=x0;x<x1;++x)hidden[x]=0;
   const auto inset=[&](const Window& f,unsigned& edge){edge=0;if(f.max)return 0;const int yy=y-f.y,k=yy<tu_corner_rows?yy:f.h-1-yy<tu_corner_rows?f.h-1-yy:-1;if(k<0)return 0;edge=tu_corner_edge[k];return tu_corner_inset[k];};
   for(int k=0;k<n;++k){const Window& f=windows[front[k]];if(y<f.y||y>=f.y+f.h)continue;unsigned e;const int i=inset(f,e);for(int x=most(x0,f.x+i),end=least(x1,f.x+f.w-i);x<end;++x)hidden[x]=1;}
-  const uint32_t* s=rw_room.px+uint32_t(y-top)*rw_c.w-left;uint32_t* d=buffer+y*width;for(int x=x0;x<x1;++x)if(!hidden[x])d[x]=s[x];
+  const uint32_t* s=rw_px+uint32_t(y-top)*rw.pw-left;uint32_t* d=buffer+y*width;for(int x=x0;x<x1;++x)if(!hidden[x])d[x]=s[x];
   for(int k=0;k<n;++k){const Window& f=windows[front[k]];if(f.max)continue;
    TuShadow r[tu_shadow_n];tu_shadow(f,r);for(const auto& q:r)if(y>=q.y&&y<q.y+q.h)for(int x=most(x0,q.x),end=least(x1,q.x+q.w);x<end;++x)if(!hidden[x])tu_mix(x,y,0x0a1218,q.a);
    if(y<f.y||y>=f.y+f.h)continue;unsigned e;const int i=inset(f,e);if(!e)continue;const uint32_t c=tu_frame_color(y-f.y,focus==front[k]);
@@ -262,8 +301,8 @@ bool rw_show(){
  }
  tu_clip=saved;fb=screen;if(point){restore_pointer();present_pointer();}return true;
 }
-bool rw_place(){const Window& w=windows[remote_window];int x=pointer_x-w.x-4,y=pointer_y-w.y-31;const bool in=x>=0&&y>=0&&x<int(rw_c.w)&&y<int(rw_c.h);if(x<0)x=0;if(y<0)y=0;if(x>=int(rw_c.w))x=int(rw_c.w)-1;if(y>=int(rw_c.h))y=int(rw_c.h)-1;const bool other=x!=rw.mx||y!=rw.my;rw.mx=x;rw.my=y;rw.moved=rw.moved||other;return in;}
-void rw_buttons(unsigned b){rw.moved=false;rw_c.pointer(uint32_t(rw.mx),uint32_t(rw.my),b);}
+bool rw_place(){const Window& w=windows[remote_window];int x=pointer_x-w.x-4,y=pointer_y-w.y-31;const bool in=x>=0&&y>=0&&x<int(rw.pw)&&y<int(rw.ph);if(x<0)x=0;if(y<0)y=0;if(x>=int(rw.pw))x=int(rw.pw)-1;if(y>=int(rw.ph))y=int(rw.ph)-1;const bool other=x!=rw.mx||y!=rw.my;rw.mx=x;rw.my=y;rw.moved=rw.moved||other;return in;}
+void rw_buttons(unsigned b){rw.moved=false;rw_event(dl::Pointer,uint32_t(rw.mx),uint32_t(rw.my),b);}
 void remote_press(const Window& w){
  dirty=true;
  if(rw.state==RwState::On){if(rw_place()){rw_buttons(0);rw_buttons(1);rw.held=true;}return;}
@@ -299,12 +338,12 @@ void remote_key(char c){
   default:if(uint8_t(c)>=32&&uint8_t(c)<127)k=uint8_t(c);break;}
  if(!k)return;
  const bool ctrl=key_ctrl,shift=key_shift&&(k>=0xff00||ctrl);
- if(ctrl&&(c=='v'||c=='V')&&clip_serial!=rw.clip_known&&clip_text_len){rw.clip_known=clip_serial;rw_c.clipboard(clip_text,clip_text_len<16000?clip_text_len:16000);}
- if(ctrl){if(k>='A'&&k<='Z')k+=32;rw_c.key(0xffe3,true);}
- if(shift)rw_c.key(0xffe1,true);
- rw_c.key(k,true);rw_c.key(k,false);
- if(shift)rw_c.key(0xffe1,false);
- if(ctrl)rw_c.key(0xffe3,false);
+ if(ctrl&&(c=='v'||c=='V')&&clip_serial!=rw.clip_known&&clip_text_len){rw.clip_known=clip_serial;rw_event(dl::Paste,0,0,0);}
+ if(ctrl){if(k>='A'&&k<='Z')k+=32;rw_event(dl::Key,0xffe3,1,0);}
+ if(shift)rw_event(dl::Key,0xffe1,1,0);
+ rw_event(dl::Key,k,1,0);rw_event(dl::Key,k,0,0);
+ if(shift)rw_event(dl::Key,0xffe1,0,0);
+ if(ctrl)rw_event(dl::Key,0xffe3,0,0);
 }
 // ---- 0.99.1: what the desktop shows of the network: the sign above the clock, and Z: in Files when it came back
 int net_kept=0;

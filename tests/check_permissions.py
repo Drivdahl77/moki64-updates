@@ -24,7 +24,7 @@ def for_call(n):
         c=re.sub(r'\bn\b',str(n),cond)
         if eval(c.replace('&&',' and ').replace('||',' or ')):return kinds.get(kind,0xffffffff if kind=='unknown' else 0)
     return 0xffffffff
-names={'calc_app.cpp':'CALC','solitaire_app.cpp':'SOLITAIRE','console_app.cpp':'CONSOLE','edit_app.cpp':'EDIT','wordsmith_app.cpp':'WORDSMITH','bookkeeper_app.cpp':'BOOKKEEPER','player_app.cpp':'PLAYER','studio_app.cpp':'STUDIO','web_app.cpp':'BROWSER','files_app.cpp':'FILES','lan_app.cpp':'LAN','settings_app.cpp':'SETTINGS','saver_app.cpp':'SAVER'}
+names={'calc_app.cpp':'CALC','solitaire_app.cpp':'SOLITAIRE','console_app.cpp':'CONSOLE','edit_app.cpp':'EDIT','wordsmith_app.cpp':'WORDSMITH','bookkeeper_app.cpp':'BOOKKEEPER','player_app.cpp':'PLAYER','studio_app.cpp':'STUDIO','web_app.cpp':'BROWSER','files_app.cpp':'FILES','lan_app.cpp':'LAN','settings_app.cpp':'SETTINGS','saver_app.cpp':'SAVER','dell_app.cpp':'DELL'}
 def enums(text):
     d={}
     for m in re.finditer(r'enum\s*(?:\w+\s*)?(?::\s*\w+\s*)?\{([^}]*)\}',text):

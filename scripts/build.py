@@ -12,17 +12,17 @@ def lwip_sources():
  return sorted(core.glob('*.c'))+sorted((core/'ipv4').glob('*.c'))+[ROOT/'third_party/lwip/src/netif/ethernet.c',ROOT/'third_party/lwip-port/moki_libc.c']
 # BearSSL (third_party/bearssl): compiled once, then kept in build/bearssl until a source file or these flags change.
 BEARSSL_CFLAGS=['-std=c99','-O2','-w','-ffreestanding','-fno-builtin','-fno-stack-protector','-fno-pic','-fno-pie','-fno-asynchronous-unwind-tables','-m64','-mno-red-zone','-mcmodel=kernel','-mgeneral-regs-only','-DBR_AES_X86NI=0','-DBR_SSE2=0','-DBR_RDRAND=0','-DBR_USE_URANDOM=0','-DBR_USE_GETENTROPY=0','-DBR_USE_UNIX_TIME=0','-DBR_USE_WIN32_TIME=0','-DBR_USE_WIN32_RAND=0','-DBR_INT128=1','-DBR_64=1','-DBR_LOMUL=0','-DBR_LE_UNALIGNED=1']
-def bearssl():
+def bearssl(flags=BEARSSL_CFLAGS,name='bearssl'):       # 0.108.0: once for the kernel, once for the Dell Browser's program
  src=ROOT/'third_party/bearssl';files=sorted(src.glob('src/**/*.c'))
- h=hashlib.sha256(' '.join(BEARSSL_CFLAGS).encode())
+ h=hashlib.sha256(' '.join(flags).encode())
  for f in files+sorted(src.glob('**/*.h')):h.update(f.read_bytes())
- out=ROOT/'build/bearssl';lib=out/'bearssl.a';mark=out/'made-from'
+ out=ROOT/'build'/name;lib=out/'bearssl.a';mark=out/'made-from'
  if lib.exists() and mark.exists() and mark.read_text()==h.hexdigest():return lib
  from concurrent.futures import ThreadPoolExecutor
  shutil.rmtree(out,ignore_errors=True);out.mkdir(parents=True)
  def one(f):
   o=out/(f.relative_to(src/'src').as_posix().replace('/','_')[:-2]+'.o')
-  run(['gcc',*BEARSSL_CFLAGS,*LWIP_INCLUDES[:1],'-Ithird_party/bearssl/inc','-Ithird_party/bearssl/src','-c',str(f),'-o',str(o)]);return str(o)
+  run(['gcc',*flags,*LWIP_INCLUDES[:1],'-Ithird_party/bearssl/inc','-Ithird_party/bearssl/src','-c',str(f),'-o',str(o)]);return str(o)
  with ThreadPoolExecutor(os.cpu_count() or 2) as pool:objs=list(pool.map(one,files))
  run(['ar','rcs',str(lib),*objs]);mark.write_text(h.hexdigest());return lib
 def build(mode=0,publish=True,console=False,task_demo=False,legacy_terminal=False):
@@ -83,6 +83,11 @@ def build(mode=0,publish=True,console=False,task_demo=False,legacy_terminal=Fals
   run(['ld','-nostdlib','-static','-z','max-page-size=0x1000','-T','apps/user/user_console.ld',str(ua/'console.o'),'-o',str(ua/'console.elf')])
   run(['g++','-std=c++20','-m64','-ffreestanding','-fPIE','-fno-exceptions','-fno-rtti','-fno-threadsafe-statics','-fno-stack-protector','-fno-asynchronous-unwind-tables','-mno-red-zone','-mno-sse','-mno-mmx','-O2','-Wall','-Wextra','-Werror','-Wno-unused-function','-Wno-misleading-indentation','-Wno-unused-variable','-Iinclude','-DMAIL_ADDR=0x78010000000ul','-c','apps/user/saver_app.cpp','-o',str(ua/'saver.o')])
   run(['ld','-nostdlib','-static','-z','max-page-size=0x1000','-T','apps/user/user_saver.ld',str(ua/'saver.o'),'-o',str(ua/'saver.elf')])
+  # 0.108.0: the Dell Browser's program, with its own copy of the encryption (made for a program: any address, no kernel memory model)
+  app_ssl=bearssl([f for f in BEARSSL_CFLAGS if f not in('-fno-pic','-fno-pie','-mcmodel=kernel')]+['-fPIE','-fvisibility=hidden'],'bearssl-app')
+  run(['g++','-std=c++20','-m64','-ffreestanding','-fPIE','-fvisibility=hidden','-fno-exceptions','-fno-rtti','-fno-threadsafe-statics','-fno-stack-protector','-fno-asynchronous-unwind-tables','-mno-red-zone','-mno-sse','-mno-mmx','-O2','-fno-tree-loop-distribute-patterns','-Wall','-Wextra','-Werror','-Wno-unused-function','-Wno-misleading-indentation','-Wno-unused-variable','-Iinclude','-Ithird_party/bearssl/inc',*LWIP_INCLUDES[:1],'-DMAIL_ADDR=0x98010000000ul','-c','apps/user/dell_app.cpp','-o',str(ua/'dell.o')])
+  run(['gcc','-m64','-c','apps/user/dell_web.S','-o',str(ua/'dell_web.o')])
+  run(['ld','-nostdlib','-static','-z','max-page-size=0x1000','-T','apps/user/user_dell.ld',str(ua/'dell.o'),str(ua/'dell_web.o'),str(app_ssl),'-o',str(ua/'dell.elf')])
   # 0.95.0: Moki Code with the C compiler in it, and the two programs that are in My Programs from the start
   run(['toolkit/code/build.sh'])
   for name,src in(('HELLO','hello.c'),('SETLIST','setlist.c')):run(['toolkit/build-app.sh',name,'toolkit/examples/'+src])
