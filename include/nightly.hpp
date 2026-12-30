@@ -3,6 +3,7 @@
 //
 // On the Dell (Z:), in BACKUP\NIGHTLY:
 //   LATEST\...               drive C as it was at the last backup. Only what is new or changed crosses the network.
+//   LAST.TXT                 when the last whole backup began (UTC seconds); include/catchup.hpp asks after an image was put back
 //   OLDER\2026-12-29 ...\    what LATEST held before: files that were changed or deleted since. MOKI never removes anything here.
 // How a changed file is found: its copy carries the date of the original. Another size or date: it is copied. The same size and
 // another date: the contents are compared first. A new copy arrives as UNFINISHED.TMP; only when it is complete does the old copy
@@ -29,7 +30,7 @@ inline int parse_time(const char* a,const char* b=""){
  return int(h*60+m);
 }
 // ---- the settings file ------------------------------------------------------------------------------------------------------
-struct Config{bool on=false;unsigned minute=180;int64_t ok=0;char result[200]="";};
+struct Config{bool on=false;unsigned minute=180;int64_t ok=0,hold=0;char result[200]="";};
 inline void put(char* o,unsigned cap,const char* s){unsigned n=unsigned(jfs::length(o));while(*s&&n+1<cap)o[n++]=*s++;o[n]=0;}
 inline void num(char* o,unsigned cap,uint64_t v,unsigned wide=1){char t[24];unsigned k=0;do{t[k++]=char('0'+v%10);v/=10;}while(v);while(k<wide)t[k++]='0';char r[25];unsigned n=0;while(k)r[n++]=t[--k];r[n]=0;put(o,cap,r);}
 inline void parse(const char* t,unsigned n,Config& c){
@@ -41,27 +42,28 @@ inline void parse(const char* t,unsigned n,Config& c){
   if(jfs::same(k,"NIGHTLY"))c.on=jfs::same(v,"ON");
   else if(jfs::same(k,"TIME")){const int m=parse_time(v);if(m>=0)c.minute=unsigned(m);}
   else if(jfs::same(k,"LAST")){int64_t x=0;for(unsigned i=0;v[i]>='0'&&v[i]<='9'&&i<15;++i)x=x*10+(v[i]-'0');c.ok=x;}
+  else if(jfs::same(k,"HOLD")){int64_t x=0;for(unsigned i=0;v[i]>='0'&&v[i]<='9'&&i<15;++i)x=x*10+(v[i]-'0');c.hold=x;}      // drive C came from an image made then, and the files saved since are not back: no backup now
   else if(jfs::same(k,"RESULT")){c.result[0]=0;put(c.result,sizeof c.result,v);}
  }
 }
 inline unsigned render(const Config& c,char* o,unsigned cap){
  o[0]=0;put(o,cap,"# The nightly backup of drive C to the Dell. Change it with NIGHTLY in the Console.\nNIGHTLY=");put(o,cap,c.on?"ON":"OFF");
  put(o,cap,"\nTIME=");num(o,cap,c.minute/60,2);put(o,cap,":");num(o,cap,c.minute%60,2);
- put(o,cap,"\nLAST=");num(o,cap,uint64_t(c.ok<0?0:c.ok));put(o,cap,"\nRESULT=");put(o,cap,c.result);put(o,cap,"\n");return unsigned(jfs::length(o));
+ put(o,cap,"\nLAST=");num(o,cap,uint64_t(c.ok<0?0:c.ok));if(c.hold>0){put(o,cap,"\nHOLD=");num(o,cap,uint64_t(c.hold));}put(o,cap,"\nRESULT=");put(o,cap,c.result);put(o,cap,"\n");return unsigned(jfs::length(o));
 }
 // ---- the copying --------------------------------------------------------------------------------------------------------------
-constexpr const char* top="BACKUP",* home="BACKUP\\NIGHTLY",* latest="BACKUP\\NIGHTLY\\LATEST",* older="BACKUP\\NIGHTLY\\OLDER",* unfinished="BACKUP\\NIGHTLY\\UNFINISHED.TMP";
+constexpr const char* top="BACKUP",* home="BACKUP\\NIGHTLY",* latest="BACKUP\\NIGHTLY\\LATEST",* older="BACKUP\\NIGHTLY\\OLDER",* unfinished="BACKUP\\NIGHTLY\\UNFINISHED.TMP",* mark="BACKUP\\NIGHTLY\\LAST.TXT";
 constexpr unsigned path_most=250;                                           // what the client can ask for in one name
 inline uint64_t filetime(uint64_t unix_s){return ((unix_s?unix_s:315532800u)+11644473600ull)*10000000ull;}   // a file with no date gets 1980: the first change gives it one
 inline bool same_time(uint64_t a,uint64_t b){return (a>b?a-b:b-a)<=20000000ull;}                              // two seconds: what the coarsest disks keep
 struct Item{char name[128];uint64_t size,written;bool dir,seen,longer;};
 struct Engine{
  jfs::Fs* fs=nullptr;smb::Client* cl=nullptr;Item* item=nullptr;unsigned item_most=0;uint8_t* buf=nullptr;     // buf: 64 KB
- enum Phase{IDLE,START,LIST,ITEMS,COMPARE,TOUCH,COPY,ARRIVED,LEFT,DONE};
+ enum Phase{IDLE,START,LIST,ITEMS,COMPARE,TOUCH,COPY,ARRIVED,LEFT,MARK,DONE};
  Phase phase=IDLE;
  uint16_t folder[jfs::capacity];unsigned folders=0,at=0,n=0,scan=0;
  unsigned files=0,looked=0,copied=0,same=0,put_by=0,failed=0;uint64_t sent=0;
- const char* fatal=nullptr;char why_name[160]="",why[80]="";char when[32]="";char made[300]="";
+ const char* fatal=nullptr;char why_name[160]="",why[80]="";char when[32]="";uint64_t began=0;char made[300]="";
  // the file being worked on
  unsigned cur=0,tries=0;jfs::Entry sig{};smb::FileId id{};bool open=false;uint64_t pos=0;char dst[300]="";
  bool dead()const{return cl->status==0xffffffffu;}
@@ -80,7 +82,8 @@ struct Engine{
   static char p[1100];o[0]=0;if(!fs->path(i,p,sizeof p)||jfs::length(p)-2+jfs::length(latest)>path_most)return false;
   put(o,300,latest);if(p[3]){put(o,300,"\\");put(o,300,p+3);}return true;}
  bool folder_there(const char* p){return cl->make_folder(p)||cl->status==smb::ST_EXISTS;}
- void begin(const char* now){                                               // now: "2026-12-29 03-00-12"
+ void begin(const char* now,uint64_t utc=0){
+  began=utc;                                             // now: "2026-12-29 03-00-12"
   phase=START;folders=at=files=looked=copied=same=put_by=failed=0;sent=0;fatal=nullptr;why[0]=why_name[0]=made[0]=0;open=false;when[0]=0;put(when,sizeof when,now);
   for(unsigned i=1;i<jfs::capacity;++i)files+=fs->entries()[i].kind==1;
  }
@@ -113,7 +116,7 @@ struct Engine{
    {const char* const need[3]={top,home,latest};for(const char* p:need)if(!folder_there(p))return dead()?lost():stop(cl->status==smb::ST_NO_ROOM?"The Dell's disk is full.":"The Dell does not let MOKI make the backup folder.");}
    folder[0]=0;folders=1;at=0;return next(LIST);
   case LIST:{
-   if(at>=folders){phase=DONE;return false;}
+   if(at>=folders)return next(MARK);
    const unsigned f=folder[at];if(f&&fs->entries()[f].kind!=2){++at;return true;}
    if(!where(f,dst)){bad(fs->entries()[f].name,"its folders are nested too deeply");++at;return true;}
    n=0;bool many=false;
@@ -180,6 +183,10 @@ struct Engine{
    if(it&&!it->dir&&!put_aside(dst)){if(dead())return lost();bad(sig.name,reason());return next(ITEMS);}
    if(!cl->rename(unfinished,dst)){if(dead())return lost();bad(sig.name,reason());return next(ITEMS);}
    ++copied;return next(ITEMS);}
+  case MARK:{                                                               // a whole one: written down on the Dell. Not worth failing for
+   char t[24]="";num(t,sizeof t,began);if(began&&cl->create(mark,0x00120116u,5,0x40,0x80,id)){cl->write(id,0,reinterpret_cast<const uint8_t*>(t),unsigned(jfs::length(t)));if(!dead())cl->close(id);}
+   if(dead())return lost();
+   phase=DONE;return false;}
   case LEFT:{                                                               // in the copy but not on C: any more
    const unsigned f=folder[at];if(f&&fs->entries()[f].kind!=2){++at;return next(LIST);}
    for(;scan<n;++scan)if(!item[scan].seen&&!item[scan].longer){

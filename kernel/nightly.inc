@@ -6,6 +6,7 @@
 // Nobody waits for it: one small piece each round while somebody types or moves the mouse, more when nobody does. Keys are left alone while the
 // Dell is asked for something (smbk::leave_keys), so nothing that is typed gets lost. Included by desktop.inc, inside namespace gui.
 #include "../include/nightly.hpp"
+#include "../include/catchup.hpp"
 struct NbState{bool loaded=false,on=false,by_hand=false,note=false,told=false,again=false,owed=false;unsigned bad=0,drops=0;int back=-1;const char* title="Nightly Backup";uint32_t next=0;int64_t began=0;uint64_t looked=0;char text[700]="";};
 NbState nbs;nb::Config nb_cfg;nb::Engine nb_run;uint8_t nb_buf[65536];
 constexpr unsigned nb_items=8200;constexpr const char* nb_file="C:\\SYSTEM\\NIGHTLY.TXT";
@@ -34,7 +35,7 @@ void nb_begin(){
  nb_run.item=reinterpret_cast<nb::Item*>(st_stage_alloc(uint64_t(nb_items)*sizeof(nb::Item)));if(!nb_run.item){nb_problem("There was not enough free memory.");return;}
  const clk::Civil c=clk::civil(now);char w[32]="";nb::num(w,sizeof w,uint64_t(c.year),4);nb::put(w,sizeof w,"-");nb::num(w,sizeof w,c.month,2);nb::put(w,sizeof w,"-");nb::num(w,sizeof w,c.day,2);
  nb::put(w,sizeof w," ");nb::num(w,sizeof w,c.hour,2);nb::put(w,sizeof w,"-");nb::num(w,sizeof w,c.minute,2);nb::put(w,sizeof w,"-");nb::num(w,sizeof w,c.second,2);
- nb_run.fs=&filesystem;nb_run.cl=&smbk::cl;nb_run.item_most=nb_items;nb_run.buf=nb_buf;nb_run.begin(w);
+ nb_run.fs=&filesystem;nb_run.cl=&smbk::cl;nb_run.item_most=nb_items;nb_run.buf=nb_buf;nb_run.begin(w,uint64_t(utc_now()));
  nbs.on=true;nbs.began=now;nbs.drops=smbk::drops;log("NIGHTLY: started\n");
 }
 void nb_summary(char* o,unsigned cap){
@@ -63,6 +64,9 @@ void nb_tick(){
  if(!nbs.on){
   static uint32_t looked=0;if(sys_now()-looked<2000)return;looked=sys_now();
   if(fc.on||!filesystem.mounted||filesystem.failed||filesystem.frozen)return;
+  if(nb_cfg.hold){                                                            // 0.110.0: put back from an image, and not caught up
+   static bool said=false;nbs.again=nbs.owed=nbs.by_hand=false;if(!said&&nb_cfg.on){said=true;nb_tell("Drive C was put back from an image, and files saved since then were not all brought back. The nightly backup waits, so that the newer files stay in Z:\\BACKUP\\NIGHTLY\\LATEST.\n\nStart from the MOKI RESCUE thumb drive to bring them back, or type NIGHTLY RESUME in the Console to go on without them.");}
+   return;}
   if(!nbs.again){const int64_t now=nb_local();if(!now)return;if(!nbs.owed&&(!nb_cfg.on||!nb::due(now,nb_cfg.minute,nb_cfg.ok))){nbs.bad=0;return;}
    if(nbs.bad&&int32_t(sys_now()-nbs.next)<0)return;
    if(!nbs.bad&&!smbk::up&&sys_now()<120000)return;}                         // just started: Wi-Fi and the Dell get two minutes
@@ -77,6 +81,7 @@ void nb_tick(){
 }
 bool nb_command(int argc,char** a){
  if(!nbs.loaded)nb_load();
+ const auto hold=[&]{say("IT WAITS: DRIVE C WAS PUT BACK FROM AN IMAGE, AND FILES SAVED SINCE ARE NOT ALL BACK.\nSTART FROM THE MOKI RESCUE THUMB DRIVE TO BRING THEM BACK, OR TYPE NIGHTLY RESUME TO GO ON WITHOUT THEM.\n");};
  const auto status=[&]{
   char t[160]="";
   if(!nb_cfg.on)say("THE NIGHTLY BACKUP IS OFF. NIGHTLY 3:00 AM TURNS IT ON FOR THAT TIME.\n");
@@ -85,6 +90,7 @@ bool nb_command(int argc,char** a){
   if(nbs.on){say("WORKING ON ONE NOW: ");number(nb_run.percent());say("% (");number(nb_run.looked);say(" OF ");number(nb_run.files);say(" FILES LOOKED AT, ");number(nb_run.copied);say(" COPIED)\n");}
   else if(nbs.again)say("ONE STARTS IN A MOMENT.\n");
   else if(nbs.bad)say("THE LAST TRY DID NOT WORK. MOKI TRIES AGAIN BY ITSELF.\n");
+  if(nb_cfg.hold)hold();
   if(!smbk::up)say("Z: (THE DELL) IS NOT CONNECTED RIGHT NOW.\n");};
  const auto usage=[&]{say("NIGHTLY 3:00 AM  EVERY NIGHT AT THAT TIME\nNIGHTLY NOW      ONE RIGHT AWAY\nNIGHTLY STOP     STOP THE ONE THAT IS RUNNING\nNIGHTLY OFF      NO MORE\n");};
  if(argc==1){status();usage();return true;}
@@ -92,7 +98,12 @@ bool nb_command(int argc,char** a){
  if(argc==2&&jfs::same(a[1],"STOP")){
   if(!nbs.on&&!nbs.again){say("NO BACKUP IS RUNNING.\n");return true;}
   nbs.again=nbs.owed=false;nb_stop();nbs.bad=1;nbs.next=sys_now()+3600000u;say("STOPPED.");say(nb_cfg.on?" IF IT IS DUE, MOKI TRIES AGAIN IN AN HOUR.\n":"\n");return true;}
+ if(argc==2&&jfs::same(a[1],"RESUME")){
+  if(!nb_cfg.hold){say("THE NIGHTLY BACKUP IS NOT WAITING FOR ANYTHING.\n");return true;}
+  say("WHAT IS NEWER ON THE DELL THAN ON DRIVE C MOVES TO Z:\\BACKUP\\NIGHTLY\\OLDER WITH THE NEXT BACKUP. NOTHING IS LOST.\n");if(!confirm("GO ON?"))return true;
+  const int64_t was=nb_cfg.hold;nb_cfg.hold=0;if(!nb_save()){nb_cfg.hold=was;say("COULD NOT WRITE C:\\SYSTEM\\NIGHTLY.TXT.\n");}else say("THE NIGHTLY BACKUP GOES ON.\n");return true;}
  if(argc==2&&jfs::same(a[1],"NOW")){
+  if(nb_cfg.hold){hold();return true;}
   if(nbs.on){say("ONE IS ALREADY RUNNING. TYPE NIGHTLY TO SEE HOW FAR IT IS.\n");return true;}
   if(!smbk::up){say("Z: (THE DELL) IS NOT CONNECTED. TYPE SMB MOUNT FIRST.\n");return true;}
   nbs.again=nbs.by_hand=true;nbs.told=false;nbs.bad=0;say("IT STARTS IN A MOMENT AND RUNS BY ITSELF. A MESSAGE COMES WHEN IT IS DONE.\nIN THE FULL-SCREEN CONSOLE IT WAITS FOR THE DESKTOP.\n");return true;}
@@ -100,7 +111,7 @@ bool nb_command(int argc,char** a){
  if(m<0){usage();return true;}
  nb_cfg.on=true;nb_cfg.minute=unsigned(m);nbs.bad=0;nbs.told=false;if(!nb_save()){say("COULD NOT WRITE C:\\SYSTEM\\NIGHTLY.TXT.\n");return true;}
  status();
- if(!nb_cfg.ok&&!nbs.on)say("THE FIRST ONE STARTS NOW. IT TAKES THE LONGEST, BECAUSE EVERYTHING HAS TO CROSS. YOU CAN GO ON WORKING.\n");
+ if(!nb_cfg.ok&&!nbs.on&&!nb_cfg.hold)say("THE FIRST ONE STARTS NOW. IT TAKES THE LONGEST, BECAUSE EVERYTHING HAS TO CROSS. YOU CAN GO ON WORKING.\n");
  if(!smbk::saved_exists())say("NOTE: THE LOGIN TO THE DELL IS NOT SAVED, SO Z: WILL NOT COME BACK AFTER A RESTART. TYPE SMB SAVE.\n");
  if(!utc_now())say("NOTE: THE CLOCK IS NOT SET, SO MOKI CANNOT TELL WHEN IT IS TIME.\n");
  return true;
