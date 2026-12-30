@@ -44,10 +44,12 @@ struct Proc{
 };
 constexpr unsigned parts_n=19;Proc procs[parts_n];Proc* cur=&procs[0];   // 0.66.40: 14 parts; part 13 (index 12) is the second background program; 0.66.48: part 14 (index 13) is the Console
 constexpr unsigned bg_slots[2]={2,12};unsigned bg_turn=0;
-// 0.66.27: the Studio program (slot 7, the last) may hold far more memory: up to 65536 pages (256 MB) one page at a time (call 44/45),
+// 0.66.27: the Studio program (slot 7, the last) may hold far more memory: one page at a time (call 44/45),
 // and runs of consecutive pages for whole WAV files (46/47). Everything it has is still freed when it is unloaded.
-constexpr unsigned heap_slot=7,heap_pages=65536,big_owned_cap=70000,run_pages=61440,max_runs=16;
-constexpr uint64_t heap_off=0x20000000ull,run_off=0x30000000ull;
+// 0.110.1: up to 3 GB instead of 256 MB (twelve tracks of a five-minute song did not fit). 32 tracks of ten minutes are 1.8 GB. These pages lie above the
+// first 1 GiB of its part, from 4 GiB up to heap_end; the program, its stack, its mail and the runs stay where they were.
+constexpr unsigned heap_slot=7,heap_pages=786432,run_pages=61440,big_owned_cap=heap_pages+run_pages+16384,max_runs=16;
+constexpr uint64_t heap_off=0x100000000ull,heap_end=heap_off+uint64_t(heap_pages)*4096,run_off=0x30000000ull;
 uint64_t big_owned[big_owned_cap];uint32_t heap_idx[heap_pages],heap_freev[heap_pages],run_idx[run_pages],ofree[big_owned_cap];
 uint8_t heap_used[heap_pages];
 constexpr unsigned web_slot=8,web_owned_cap=131072,web2_slot=15;uint64_t web_owned[web_owned_cap],web_owned2[web_owned_cap];   // 0.75.0: the Browser may use up to 512 MB
@@ -55,7 +57,7 @@ unsigned heap_next=0,heap_nfree=0,ofree_n=0,run_n=0;
 struct RunRec{uint64_t first;uint32_t pages;};RunRec runs_[max_runs];
 void select(unsigned i){cur=&procs[i];
  if(!cur->owned||!cur->owned_cap){cur->owned=cur->own_small;cur->owned_cap=max_owned;cur->budget=budget_ticks;}   // 0.66.30: the kernel runs no start-up code, so a program part that was never set up is set up here (it said HAS 0 OF 0 PAGES)
- if(i==heap_slot){cur->owned=big_owned;cur->owned_cap=big_owned_cap;cur->budget=6000;}cur->slot=i+1;cur->base=uint64_t(i+1)<<39;cur->limit=cur->base+(1ull<<30);cur->stack_top=cur->base+0x40000000ull-0x1000;cur->mail_addr=cur->base+(cur->high_mail?high_mail_off:mail_off);if(i==web_slot||i==web2_slot){cur->owned=i==web_slot?web_owned:web_owned2;cur->owned_cap=web_owned_cap;}}
+ if(i==heap_slot){cur->owned=big_owned;cur->owned_cap=big_owned_cap;cur->budget=6000;}cur->slot=i+1;cur->base=uint64_t(i+1)<<39;cur->limit=cur->base+(i==heap_slot?heap_end:1ull<<30);cur->stack_top=cur->base+0x40000000ull-0x1000;cur->mail_addr=cur->base+(cur->high_mail?high_mail_off:mail_off);if(i==web_slot||i==web2_slot){cur->owned=i==web_slot?web_owned:web_owned2;cur->owned_cap=web_owned_cap;}}
 // 0.72.0: calls that must be finished on the spot: while a window is being painted, and where the kernel needs the answer at once (Whole).
 constexpr uint64_t first_slice=5,pend_slice=2;
 bool* drawing_flag=nullptr;void (*finished_hook)(unsigned slot)=nullptr;void (*waiting_paint)()=nullptr;void (*paused_hook)(unsigned slot)=nullptr;
@@ -238,9 +240,9 @@ uint64_t* pte_of(uint64_t vaddr){
  return &t[unsigned(vaddr>>12)&511];
 }
 // Maps one fresh zeroed page at `v`; returns its physical address (0 when there is none to give).
-uint64_t heap_map(uint64_t v,uint32_t& idx){
+uint64_t heap_map(uint64_t v,uint32_t& idx,bool low=false){       // low: below 1 GiB, for the sound chip, which cannot reach everywhere
  if(!room_for(1,heap_reserve_pages))return 0;
- const uint64_t p=program_page();if(!p)return 0;
+ const uint64_t p=low?zeroed_page():program_page();if(!p)return 0;
  if(!map_page(v,p,true,false)){give_back(p);return 0;}
  if(!own_slot(idx)){if(uint64_t* e=pte_of(v))*e=0;asm volatile("invlpg (%0)"::"r"(v):"memory");give_back(p);return 0;}
  cur->owned[idx]=p;return p;
@@ -252,11 +254,16 @@ void heap_unmap(uint64_t v,uint32_t idx){
  cur->owned[idx]=0;ofree[ofree_n++]=idx;
 }
 // One page (call 44). Returns its address in the program, or 0. phys (if given) gets the physical address.
+// How much sound still fits.
+uint64_t heap_room(){
+ const uint64_t mine=uint64_t(heap_pages)-heap_next+heap_nfree,low=pages.available>heap_reserve_pages?pages.available-heap_reserve_pages:0,all=high_pages.available+low;
+ return (mine<all?mine:all)*4096;
+}
 uint64_t heap_page(uint64_t* phys=nullptr){
  if(!heap_ok())return 0;
  unsigned v;bool reuse=heap_nfree!=0;
  if(reuse)v=heap_freev[heap_nfree-1];else{if(heap_next>=heap_pages)return 0;v=heap_next;}
- uint32_t idx=0;const uint64_t p=heap_map(cur->base+heap_off+uint64_t(v)*4096,idx);if(!p)return 0;
+ uint32_t idx=0;const uint64_t p=heap_map(cur->base+heap_off+uint64_t(v)*4096,idx,phys!=nullptr);if(!p)return 0;
  if(reuse)--heap_nfree;else ++heap_next;
  heap_idx[v]=idx;heap_used[v]=1;if(phys)*phys=p;
  return cur->base+heap_off+uint64_t(v)*4096;

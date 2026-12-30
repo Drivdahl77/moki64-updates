@@ -1,3 +1,7 @@
+## 0.110.1 - Room for the Whole Band
+
+- Moki Studio may use up to 3 GB for sound, as far as the computer has it. Until now it stopped at 256 MB, so twelve tracks of a five-minute song did not fit ("Out of memory for audio").
+
 ## 0.110.0 - The Whole Drive
 
 - IMAGE NOW saves the whole drive C as one file on the Dell, in Z:\BACKUP\IMAGES, reads it back and checks it. Deleted files that can still be brought back are in it too. Nothing can be saved on drive C while it is made. MOKI never deletes an image.

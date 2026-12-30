@@ -26,7 +26,7 @@ bool stp_syscall(uint64_t* r){
  if(n==45){r[14]=userland::heap_free_page(r[9])?0:~0ull;return true;}
  if(n==46){const uint64_t v=userland::run_alloc(r[9]);r[14]=v?v:0;return true;}
  if(n==47){r[14]=userland::run_free(r[9])?0:~0ull;return true;}
- if(n==48){r[14]=st_free_bytes();return true;}
+ if(n==48){r[14]=userland::heap_room();return true;}
  if(n==49){
   uint64_t phys=0;
   if(!userland::in_program(r[9],4)||(r[9]&3)){r[14]=0;return true;}
