@@ -67,13 +67,14 @@ void put_times(char* o,unsigned cap){
  put(o,cap,"\nTime: ");put_time(o,cap,all);put(o,cap," minutes. Writing ");put_time(o,cap,job.took_write);put(o,cap," at ");put(o,cap,job.speed_was());put(o,cap," speed, finishing ");put_time(o,cap,job.took_end);
  if(job.took_erase){put(o,cap,", erasing ");put_time(o,cap,job.took_erase);}
  if(job.took_check>=500){put(o,cap,", checking ");put_time(o,cap,job.took_check);}
- put(o,cap,".\n(For Claude: waited ");put(o,cap,job.waits);put(o,cap," times)");}
+ put(o,cap,".\n(For Claude: waited ");put(o,cap,job.waits);put(o,cap," times");if(job.titled()){put(o,cap,", titles way ");put(o,cap,uint64_t(job.way));}put(o,cap,")");}
 void result(char* o,unsigned cap){
  o[0]=0;
  if(job.state==burn::State::Done){
   if(job.only_erase)put(o,cap,"The disc is empty again.");
   else if(job.practice)put(o,cap,job.partly?"The practice run went well as far as this drive can practice. Nothing was written: the disc is still blank.":"The practice run went well. Nothing was written: the disc is still blank.");
-  else if(job.checked)put(o,cap,job.music?"The music CD is done, and all the songs are on it.":"The disc is done. MOKI read it back, and everything on it is right.");
+  else if(job.checked){put(o,cap,job.music?"The music CD is done, and all the songs are on it.":"The disc is done. MOKI read it back, and everything on it is right.");
+   if(job.titled())put(o,cap,job.shown>0?" MOKI read the titles back, and they are right.":job.shown<0?" But the titles do not read back right.":" The titles were written, but this drive does not read them back. A CD player that shows titles will tell.");}
   else put(o,cap,"The disc is done, but this drive cannot check it right away. Take it out, put it back in, and see if it opens.");
   if(!job.only_erase)put_times(o,cap);
  }else{
@@ -92,7 +93,7 @@ bool work(){
 void command(int argc,char** a){
  int k=1;bool practice=false;if(argc>1&&jfs::same(a[1],"PRACTICE")){practice=true;k=2;}
  const bool erase=argc==2&&jfs::same(a[1],"ERASE"),music=argc==k+2&&jfs::same(a[k],"MUSIC"),files=argc==k+2&&jfs::same(a[k],"FILES");
- if(!erase&&!music&&!files){say("BURN MUSIC FOLDER   - A MUSIC CD FROM THE .WAV AND .MP3 SONGS IN A FOLDER\nBURN FILES FOLDER   - A DISC WITH THE FILES IN A FOLDER\nBURN PRACTICE MUSIC FOLDER (OR FILES) - THE SAME WITHOUT WRITING\nBURN ERASE          - EMPTIES A REWRITABLE CD\nEASIER: SELECT THINGS IN FILES, RIGHT-CLICK, BURN TO DISC.\n");return;}
+ if(!erase&&!music&&!files){say("BURN MUSIC FOLDER   - A MUSIC CD FROM THE .WAV AND .MP3 SONGS IN A FOLDER\nBURN FILES FOLDER   - A DISC WITH THE FILES IN A FOLDER\nBURN PRACTICE MUSIC FOLDER (OR FILES) - THE SAME WITHOUT WRITING\nBURN ERASE          - EMPTIES A REWRITABLE CD\nEASIER, AND WITH TITLES ON A MUSIC CD: SELECT THINGS IN FILES, RIGHT-CLICK, BURN TO DISC.\n");return;}
  if(optical::wire==optical::Nothing){say("THERE IS NO DISC DRIVE.\n");return;}
  if(!take()){say("THE DRIVE IS BUSY.\n");return;}
  const auto over=[&]{let_go();};

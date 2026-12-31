@@ -1,4 +1,4 @@
-// Host test of include/burn.hpp (0.85.0): burns pretend discs in a strict pretend burner and reads them back.   burn OUT.iso SOURCES
+// Host test of include/burn.hpp (0.85.0): burns pretend discs in a strict pretend burner and reads them back.   burn OUT.iso SOURCES TITLES
 #include "burn.hpp"
 #include "pretend_burner.hpp"
 #include <cstdio>
@@ -54,6 +54,54 @@ int main(int c,char**v){
   const B&a=store["C:\\a.wav"];const size_t at=a.size()-size_t(44100*7+123)*4;CHECK(!memcmp(b.t[0].d.data(),&a[at],a.size()-at));for(size_t i=a.size()-at;i<b.t[0].d.size();++i)CHECK(!b.t[0].d[i]);   // to the last bit, then silence
   CHECK(b.t[2].d.size()==300*2352&&b.t[1].d.size()/2352==375);
  }
+ // ---- 0.111.0: music CDs with titles, the whole disc in one go ----
+ {char t[64];const auto name=[&](const char* a){cdtext::from_name(a,t);return std::string(t);};
+  CHECK(name("C:\\MUSIC\\01 - Bartenders_Blues master.wav")=="Bartenders Blues"&&name("Z:\\x.y\\99 Bottles.mp3")=="99 Bottles"&&name("B:\\07 Home.WAV")=="Home"&&name("B:\\3. Home (2).wav")=="Home"&&name("C:\\a master 24-bit.wav")=="a"&&name("C:\\Song (live).wav")=="Song (live)"&&name("C:\\2525.wav")=="2525"&&name("C:\\01.wav")=="01"&&name("C:\\master.wav")=="master"&&name("C:\\Webmaster.wav")=="Webmaster"&&name((std::string("C:\\")+std::string(200,'x')+".wav").c_str())==std::string(63,'x'));}
+ const auto say=[](char* to,const std::string& w){burn::copy(to,w.c_str(),64);};
+ for(int k=0;k<22;++k){
+  store.clear();store["C:\\a.wav"]=wav(44100,2,16,false,44100*7+123,300);store["C:\\b.wav"]=wav(48000,1,24,false,48000*5);store["C:\\c.wav"]=wav(44100,2,16,false,1000);
+  Burner b;b.full=k&1?5:0;b.no_bufe=k==2;b.ua=k==4;b.rw=k==5;if(k==5){b.status=2;b.t.push_back({false,0,B(2352*300),true});}b.sees=k!=6;b.says_lead=k!=8;b.tells_titles=k!=9;b.wrong_titles=k==10;
+  if(k>=11&&k<19){const int q=(k-11)&3;b.takes=(q&1?2:1)|(q&2?8:4);b.late=k>=15;}
+  fresh(b,true);const bool one=k==19;CHECK(!j.add_song("C:\\a.wav"));if(!one)CHECK(!j.add_song("C:\\b.wav")&&!j.add_song("C:\\c.wav"));
+  CHECK(j.can_title()==1||b.ua||k==4);
+  say(j.text.disc[0],"Bartender's Blues");say(j.text.disc[1],"Joe");for(unsigned i=0;i<j.tracks;++i)say(j.text.song[i][0],"Song number "+std::to_string(i+1)+" with quite a long name");
+  CHECK(j.text.any(j.tracks)&&j.text.build(j.tracks));j.titles=true;const unsigned songs=j.tracks;
+  j.practice=k==7;j.erase_first=k==5;j.begin();run();
+  if(k==7){CHECK(j.state==burn::State::Done&&!j.partly&&b.t.empty()&&!b.status&&!b.rules&&!b.locked);j.practice=false;j.begin();run();}
+  if(j.state!=burn::State::Done||b.rules||b.locked||j.checked!=(k!=6))printf("titles, k %d state %d rules %ld status %d tracks %zu checked %d way %u sense %x/%x\n",k,int(j.state),b.rules,b.status,b.t.size(),j.checked,j.way,j.why.key,j.why.asc);
+  CHECK(j.state==burn::State::Done&&!b.rules&&!b.locked&&b.status==2&&b.t.size()==songs&&j.checked==(k!=6));
+  CHECK(j.shown==(k==6||k==9?0:k==10?-1:1)&&j.percent()==100&&j.done==j.all);
+  CHECK(b.titles==B(j.text.pack,j.text.pack+18*j.text.packs));
+  const B&a=store["C:\\a.wav"];const size_t at=a.size()-size_t(44100*7+123)*4;CHECK(!memcmp(b.t[0].d.data(),&a[at],a.size()-at));for(size_t i=a.size()-at;i<b.t[0].d.size();++i)CHECK(!b.t[0].d[i]);
+  if(!one)CHECK(b.t[2].d.size()==300*2352&&b.t[1].d.size()/2352==375&&b.t[1].first==b.t[0].d.size()/2352+150);
+ }
+ // it can only say no before anything is written
+ for(int k=0;k<8;++k){Burner b;fresh(b,true);CHECK(!j.add_song("C:\\a.wav")&&!j.add_song("C:\\b.wav"));say(j.text.disc[0],"X");CHECK(j.text.build(2));j.titles=true;
+  if(k==0)b.takes=0;
+  if(k==1){b.takes=0;b.late=true;}
+  if(k==2){b.knows_sao=false;CHECK(!j.can_title());}
+  if(k==3)store.erase("C:\\b.wav");
+  if(k==4)store["C:\\b.wav"]=wav(44100,2,16,false,44100*9);
+  if(k==5)b.fail_write=3;
+  if(k==6)b.room=600;
+  if(k==7)b.fail_write=90;
+  j.begin();run();CHECK(j.state==burn::State::Failed&&!b.locked&&!b.rules);CHECK(bool(strstr(j.error,"spoiled"))==(k==5||k==7));CHECK(k<3?bool(strstr(j.error,"No titles")):true);if(k!=5&&k!=7)CHECK(!b.status&&b.titles.empty());
+  if(k==0){b.takes=15;j.titles=false;j.begin();run();CHECK(j.state==burn::State::Done&&j.checked&&!b.rules&&b.t.size()==2);}                                // and then without
+  store["C:\\b.wav"]=wav(48000,1,24,false,48000*5);}
+ // the writing itself: every text comes back out, for the judge too (c>3: a folder for what is on the discs)
+ {srand(5);static cdtext::Text x;unsigned full=0,tabs=0;
+  for(int k=0;k<400;++k){
+   x.clear();const unsigned n=k==0?3:1+unsigned(rand())%99,longest=2+unsigned(rand())%62;const auto word=[&]{std::string w;for(unsigned l=unsigned(rand())%longest;l--;)w+=char(33+rand()%94);return w;};
+   if(k==0){say(x.disc[0],"Night Cats II");say(x.song[0][0],"Song of Joy");say(x.song[1][0],"The Hunt");say(x.song[2][0],"Mee Owwww");}
+   else{for(auto& d:x.disc)if(rand()%3)say(d,word());if(rand()%3==0)say(x.note,word());for(unsigned i=0;i<n;++i)for(auto& d:x.song[i])if(rand()%3)say(d,rand()%2&&i?x.song[i-1][&d-x.song[i]]:word());}
+   const bool any=x.any(n),ok=x.build(n);if(!any){CHECK(!ok);continue;}if(!ok){++full;CHECK(n>15);continue;}
+   CHECK(x.packs<=253&&x.pack[18*x.packs-18]==0x8f&&x.matches(x.pack,18*x.packs));
+   std::map<int,std::vector<std::string>> got;std::string w;for(unsigned p=0;p+3<x.packs;++p){const uint8_t* q=x.pack+18*p;if(w.empty())CHECK(!q[3]);CHECK(q[3]==(w.size()<15?w.size():15));CHECK(q[2]==p);auto& g=got[q[0]];if(g.size()<=n)CHECK(q[1]==g.size());for(int i=4;i<16;++i)if(q[i])w+=char(q[i]);else{if(w=="\t"){w=g.back();++tabs;}g.push_back(w);w.clear();}}
+   CHECK(w.empty());for(auto&[kind,g]:got){CHECK(g.size()>n);for(size_t i=0;i<g.size();++i){const std::string want=i>n?"":kind==0x85?(i?"":x.note):i?x.of(unsigned(i)-1,unsigned(kind)-0x80):x.disc[kind-0x80];CHECK(g[i]==want);}}
+   if(c>3){char f[300];snprintf(f,300,"%s/%d.cdt",v[3],k);FILE*o=fopen(f,"wb");fwrite(x.pack,18,x.packs,o);fclose(o);snprintf(f,300,"%s/%d.txt",v[3],k);o=fopen(f,"wb");
+    for(unsigned i=0;i<=n;++i)for(unsigned w=0;w<4;++w){const char* s=w==3?(i?"":x.note):i?x.of(i-1,w):x.disc[w];if(s[0])fprintf(o,"%u %u %s\n",i,w,s);}fclose(o);}
+  }
+  CHECK(full&&tabs);}
  // things that go wrong
  {Burner b;fresh(b,true);CHECK(!j.add_song("C:\\a.wav"));b.room=400;j.begin();run();CHECK(j.state==burn::State::Failed&&strstr(j.error,"fit")&&b.t.empty()&&!b.locked);}
  {Burner b;fresh(b,true);CHECK(!j.add_song("C:\\a.wav"));b.fail_write=9;j.begin();run();CHECK(j.state==burn::State::Failed&&strstr(j.error,"spoiled")&&j.why.key==3&&j.why.asc==0x0c&&!b.locked);}

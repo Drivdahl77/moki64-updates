@@ -2,8 +2,12 @@
 // carry data to it), files come from three callbacks. kernel/optical.inc connects it; tests/burn.cpp has a strict pretend burner.
 // Everything is done in small steps, so that the screen lives on. Track at once, one session, closed at the end. The drive is told to pause its laser when data
 // comes too slowly instead of ruining the disc.
+// 0.111.0: a music CD with titles (include/cdtext.hpp) goes another way, "session at once": the drive gets the plan of the whole disc first (a cue sheet), then the
+// lead-in with the titles in it, then every song with its two seconds of silence, without a stop. Drives differ in what they want to hear: four ways are tried, and
+// as long as the drive says no to all of them nothing has been written.
 #pragma once
 #include "disc.hpp"
+#include "cdtext.hpp"
 namespace burn{
 constexpr unsigned max_items=4000,max_songs=99,max_roots=64,music_run=13,file_run=16;
 inline void copy(char* d,const char* s,unsigned cap){unsigned i=0;for(;s[i]&&i+1<cap;++i)d[i]=s[i];d[i]=0;}
@@ -214,19 +218,22 @@ struct Tree{
 inline uint32_t crc(uint32_t c,const uint8_t* p,unsigned n){c=~c;while(n--){c^=*p++;for(int k=0;k<8;++k)c=(c>>1)^(0xedb88320u&(0u-(c&1)));}return ~c;}
 
 // ---- the burner ----
-struct Media{bool in=false,cd=false,blank=false,rewritable=false,dvd=false;uint32_t room=0;};
-enum class State{Idle,Erase,Erasing,Start,Track,Write,Flush,Flushing,CloseTrack,ClosingTrack,Close,Closing,Look,Check,Done,Failed};
+struct Media{bool in=false,cd=false,blank=false,rewritable=false,dvd=false;uint32_t room=0,lead=0;};
+enum class State{Idle,Erase,Erasing,Start,Ready,Plan,Lead,Track,Write,Flush,Flushing,CloseTrack,ClosingTrack,Close,Closing,Look,Check,Done,Failed};
 struct Job{
  disc::Drive* d=nullptr;bool (*out)(void* ctx,const uint8_t* cdb,const uint8_t* from,unsigned len,unsigned ms,disc::Sense& s)=nullptr;Files files;
  Tree tree;bool music=false,practice=false,erase_first=false,only_erase=false,sound_off=false;
  struct Track{char path[512];uint32_t sectors=0,first=0;};Track track[max_songs];unsigned tracks=0;
+ // 0.111.0: titles. The caller fills `text`, calls text.build() and sets `titles`; shown: 1 the drive reads the titles from the finished disc, 0 it does not say, -1 they are not right
+ cdtext::Text text;bool titles=false;int shown=0;uint32_t lead=0;unsigned way=0,gap=0;
+ bool titled()const{return music&&titles;}
  State state=State::Idle;unsigned now=0;uint32_t next=0,done_in=0,all=0,done=0;uint64_t since=0,poll=0;Song song;bool open=false,checked=false,locked=false,partly=false;
  int file=-1;uint64_t file_at=0;unsigned missing=0;char error[200]={};disc::Sense why;uint8_t buf[32768];
  // 0.86.0: where the time went, in thousandths of a second, and how often the drive had to be asked again because its memory was full (never: MOKI was the slow one)
  uint64_t clock=0,took_write=0,took_end=0,took_check=0,took_erase=0;uint32_t waits=0,written=0;bool running=false;
  void count(uint64_t ms){
   const uint64_t t=running&&ms>clock?ms-clock:0;clock=ms;running=true;
-  switch(state){case State::Write:took_write+=t;break;case State::Erase:case State::Erasing:took_erase+=t;break;case State::Look:case State::Check:took_check+=t;break;default:took_end+=t;}}
+  switch(state){case State::Lead:case State::Write:took_write+=t;break;case State::Erase:case State::Erasing:took_erase+=t;break;case State::Look:case State::Check:took_check+=t;break;default:took_end+=t;}}
  unsigned speed_was()const{return took_write?unsigned((uint64_t(written)*1000/75+took_write/2)/took_write):0;}          // 1 is as fast as music plays
  bool busy()const{return state!=State::Idle&&state!=State::Done&&state!=State::Failed;}
  // ---- what disc is in? ----
@@ -239,23 +246,28 @@ struct Job{
   for(auto& x:b){x=0;}
   {const uint8_t c[12]={0x51,0,0,0,0,0,0,0,34};if(!d->send(c,b,34,10000))return true;}
   m.blank=(b[2]&3)==0;if(b[2]&16&&m.cd)m.rewritable=true;
+  if(m.blank&&m.cd){m.lead=lead_in(b+17);if(!m.lead){uint8_t a[28]={};const uint8_t c[12]={0x43,2,4,0,0,0,0,0,28};if(d->send(c,a,28,10000))m.lead=lead_in(a+8);}}
   if(m.blank&&m.cd){uint32_t at,room;if(where(at,room))m.room=room;if(!m.room&&b[21]!=0xff&&(b[21]|b[22]|b[23])){const uint32_t s=(uint32_t(b[21])*60+b[22])*75+b[23];m.room=s>150?s-150:0;}}
   return true;
  }
+ // How many sectors there are before the songs' own beginning: discs are numbered in minutes, up to 100, and the lead-in begins at about minute 97. 0: this is no such time.
+ static uint32_t lead_in(const uint8_t* t){if(t[0]<80||t[0]>99||t[1]>59||t[2]>74)return 0;return 450000-((uint32_t(t[0])*60+t[1])*75+t[2]);}
+ // Can the drive write titles? 0 no, 1 yes, -1 it does not say
+ int can_title(){uint8_t b[16]={};const uint8_t c[12]={0x46,2,0,0x2e,0,0,0,0,16};if(!d->send(c,b,16,10000)||b[8]||b[9]!=0x2e||b[11]<4)return -1;return b[12]&0x20?1:0;}
  bool where(uint32_t& at,uint32_t& room){                                // where the next track begins, and how much fits
   uint8_t b[36]={};const uint8_t c[12]={0x52,1,0,0,0,0xff,0,0,36};if(!d->send(c,b,36,20000))return false;
   at=disc::Drive::be32(b+12);room=disc::Drive::be32(b+16);return b[7]&1;}
  // ---- starting ----
- void clear(){state=State::Idle;tracks=0;music=practice=erase_first=only_erase=false;tree.clear();error[0]=0;missing=0;checked=partly=false;}
+ void clear(){state=State::Idle;tracks=0;music=practice=erase_first=only_erase=titles=false;shown=0;text.clear();tree.clear();error[0]=0;missing=0;checked=partly=false;}
  const char* add_song(const char* path){
   if(tracks>=max_songs)return "is one too many: a music CD holds 99 songs";
   uint64_t n;if(!files.open(path,n))return "could not be opened";
   const char* e=song.open(files,n);files.close();if(e)return e;
   copy(track[tracks].path,path,sizeof track[0].path);track[tracks++].sectors=song.sectors();return nullptr;}
- uint32_t need()const{if(!music)return tree.total+150;uint32_t n=0;for(unsigned i=0;i<tracks;++i)n+=track[i].sectors+(i?152:0);return n;}      // two seconds between the songs
- void begin(){running=false;took_write=took_end=took_check=took_erase=0;waits=written=0;error[0]=0;done=0;all=music?need():tree.total+150;now=0;checked=partly=false;missing=0;open=false;held=false;tries=0;state=erase_first||only_erase?State::Erase:State::Start;why=disc::Sense{};}
+ uint32_t need()const{if(!music)return tree.total+150;uint32_t n=0;for(unsigned i=0;i<tracks;++i)n+=track[i].sectors+(i?titled()?150:152:0);return n;}      // two seconds between the songs
+ void begin(){running=false;took_write=took_end=took_check=took_erase=0;waits=written=0;error[0]=0;done=0;all=music?need():tree.total+150;now=way=gap=0;shown=0;lead=0;checked=partly=false;missing=0;open=false;held=false;tries=0;state=erase_first||only_erase?State::Erase:State::Start;why=disc::Sense{};}
  unsigned percent()const{return state==State::Done?100:all?unsigned(uint64_t(done<all?done:all)*100/all):0;}
- const char* doing()const{switch(state){case State::Erase:case State::Erasing:return "Erasing the disc...";case State::Start:case State::Track:case State::Write:return practice?"Practicing...":"Burning...";case State::Look:case State::Check:return "Checking the disc...";case State::Done:return "Done.";case State::Failed:return "Stopped.";default:return "Finishing...";}}
+ const char* doing()const{switch(state){case State::Erase:case State::Erasing:return "Erasing the disc...";case State::Start:case State::Ready:case State::Plan:case State::Lead:case State::Track:case State::Write:return practice?"Practicing...":"Burning...";case State::Look:case State::Check:return "Checking the disc...";case State::Done:return "Done.";case State::Failed:return "Stopped.";default:return "Finishing...";}}
  bool fail(const char* e){if(open){files.close();open=false;}copy(error,e,sizeof error);why=d->sense;state=State::Failed;lock(false);return false;}
  void lock(bool on){const uint8_t c[12]={0x1e,0,0,0,uint8_t(on)};const disc::Sense keep=d->sense;d->send(c,nullptr,0,5000);d->sense=keep;locked=on;}
  bool settings(){                                                        // how the drive must write: "write parameters", page 5
@@ -263,11 +275,32 @@ struct Job{
   uint8_t m[60]={};if(had&&(b[8]&63)==5)for(unsigned i=8;i<60;++i)m[i]=b[i];
   uint8_t* p=m+8;p[0]=5;p[1]=0x32;
   for(int t=0;t<2;++t){
-   p[2]=uint8_t((t?0:0x40)|(practice?0x10:0)|1);p[3]=music?0:4;p[4]=music?0:8;p[5]=0;p[7]=0;p[8]=0;p[10]=p[11]=p[12]=p[13]=0;p[14]=0;p[15]=150;
+   p[2]=uint8_t((t?0:0x40)|(practice?0x10:0)|(titled()?2:1));p[3]=music?0:4;p[4]=music?titled()&&(way&1)?3:0:8;p[5]=0;p[7]=0;p[8]=0;p[10]=p[11]=p[12]=p[13]=0;p[14]=0;p[15]=150;
    const uint8_t s[12]={0x55,0x10,0,0,0,0,0,0,60};d->sense=disc::Sense{};if(out(d->ctx,s,m,60,10000,d->sense))return true;if(d->sense.key==6)--t,d->ready();   // something changed: once more
    if(d->sense.key==0xff)return false;
   }
   return false;}
+ static void time(uint8_t* p,uint32_t f){p[0]=uint8_t(f/75/60);p[1]=uint8_t(f/75%60);p[2]=uint8_t(f%75);}
+ // The plan of the whole disc: the lead-in (41: with titles in it), and for each song where its silence and its sound begin, then the end
+ bool plan(){
+  unsigned n=0;const auto line=[&](uint8_t song,uint8_t part,uint8_t form,uint32_t at){uint8_t* p=buf+8*n++;p[0]=1;p[1]=song;p[2]=part;p[3]=form;p[4]=0;time(p+5,at);};
+  line(0,0,0x41,way==1||way==2?450000-lead:0);uint32_t at=0;
+  for(unsigned i=0;i<tracks;++i){track[i].first=at;line(uint8_t(i+1),0,0,at);line(uint8_t(i+1),1,0,at+150);at+=track[i].sectors+150;}
+  line(0xaa,1,1,at);
+  const uint8_t c[12]={0x5d,0,0,0,0,0,0,uint8_t(8*n>>8),uint8_t(8*n)};
+  for(int t=0;t<3;++t){d->sense=disc::Sense{};if(out(d->ctx,c,buf,8*n,30000,d->sense))return true;if(d->sense.key!=6)break;}
+  return false;}
+ // Sends n pieces of the disc. 1 done, 0 the drive's memory is full: the same again in a moment, -1 it said no
+ int write(uint32_t lba,unsigned n,unsigned size,uint64_t ms){
+  const uint8_t c[12]={0x2a,0,uint8_t(lba>>24),uint8_t(lba>>16),uint8_t(lba>>8),uint8_t(lba),0,uint8_t(n>>8),uint8_t(n)};
+  d->sense=disc::Sense{};if(out(d->ctx,c,buf,n*size,60000,d->sense)||d->sense.key==1){tries=0;return 1;}
+  if(d->sense.key==2&&d->sense.asc==4){if(!tries)since=ms;++tries;++waits;if(ms-since<60000)return 0;}
+  return -1;}
+ void read_titles(){                                                    // the finished disc's titles, as the drive reads them
+  for(unsigned i=0;i<4560;++i)buf[i]=0;
+  const uint8_t c[12]={0x43,0,5,0,0,0,0,4560>>8,4560&255};if(!d->send(c,buf,4560,20000))return;
+  const unsigned n=(unsigned(buf[0])<<8|buf[1])+2;if(n<4+18)return;
+  shown=text.matches(buf+4,n-4<4556?n-4:4556)?1:-1;}
  void speed(){const unsigned v=music?2822:4234;const uint8_t c[12]={0xbb,0,0xff,0xff,uint8_t(v>>8),uint8_t(v)};d->send(c,nullptr,0,10000);}       // 16 times for music, 24 for files: careful rather than quick
  // The drive is busy with something long: 1 ready, 0 not yet, -1 it failed or took too long
  int wait(uint64_t ms,uint64_t limit){
@@ -311,17 +344,42 @@ struct Job{
    case State::Start:{
     Media m;media(m);if(!m.in)return fail("The disc is gone.");if(!m.cd||!m.blank)return fail("That is not a blank CD.");
     if(m.room&&m.room<all)return fail("It does not all fit on this disc.");
-    lock(true);speed();if(!settings())return fail(practice?"This drive has no practice mode.":"The drive does not take these settings.");
+    lock(true);speed();
+    if(titled()){lead=m.lead;if(!lead)return fail("The drive does not say where the titles go on this disc. The disc was not touched. Burn it again and choose No titles.");all=need()+lead;now=0;state=State::Ready;return true;}
+    if(!settings())return fail(practice?"This drive has no practice mode.":"The drive does not take these settings.");
     now=0;state=State::Track;return true;}
+   case State::Ready:{                                                   // all songs are still there and as long as the plan says: once it has begun there is no way back
+    if(now==tracks){now=0;state=State::Plan;return true;}
+    uint64_t n;const bool ok=files.open(track[now].path,n);const char* e=ok?song.open(files,n):"";if(ok)files.close();
+    if(!ok||e||song.sectors()!=track[now].sectors)return fail(ok?"A song was changed meanwhile. The disc was not touched.":"A song is gone from its folder. The disc was not touched.");
+    ++now;return true;}
+   case State::Plan:{
+    if(way==4)return fail("This drive does not take the titles. The disc was not touched. Burn it again and choose No titles.");
+    const bool set=settings();if(set){uint32_t at,room;where(at,room);}   // some drives want to be asked, whatever they answer
+    if(!set||!plan()){if(d->sense.key==0xff)return fail("The drive does not answer.");++way;return true;}
+    done_in=0;tries=0;state=State::Lead;return true;}
+   case State::Lead:{
+    const unsigned left=lead-done_in;if(!left){now=0;state=State::Track;return true;}
+    const unsigned n=left<160?left:160;for(unsigned i=0;i<n;++i)text.sector(done_in+i,buf+96*i);
+    const int r=write(uint32_t(-150)-lead+done_in,n,96,ms);if(!r)return true;
+    if(r<0){if(!done_in&&d->sense.key==5){++way;state=State::Plan;return true;}return fail(practice?"The practice run went wrong.":"The burn went wrong. The disc is spoiled.");}
+    done_in+=n;done+=n;written+=n;return true;}
    case State::Track:{
+    if(titled()){                                                        // the plan says where; the silence before the song belongs to it
+     uint64_t n;if(!files.open(track[now].path,n))return fail(practice?"A song is gone from its folder.":"A song is gone from its folder. The disc is spoiled.");
+     open=true;if(song.open(files,n)||song.sectors()!=track[now].sectors)return fail(practice?"A song was changed meanwhile.":"A song was changed meanwhile. The disc is spoiled.");
+     next=track[now].first;gap=150;done_in=0;held=false;state=State::Write;return true;}
     uint32_t room=0;if(!where(next,room)){if(practice&&now)return finish_practice();return fail("The drive does not say where to begin.");}
     done_in=0;file=-1;
     if(music){uint64_t n;if(!files.open(track[now].path,n))return fail(now?"A song is gone from its folder. The disc is spoiled.":"A song is gone from its folder. The disc was not touched.");open=true;if(song.open(files,n)||song.sectors()!=track[now].sectors)return fail(now?"A song was changed meanwhile. The disc is spoiled.":"A song was changed meanwhile. The disc was not touched.");track[now].first=next;}
     else if(next)return fail("The disc is not empty.");
     state=State::Write;return true;}
    case State::Write:{
+    if(gap){const unsigned n=gap<music_run?gap:music_run;for(unsigned i=0;i<n*2352;++i)buf[i]=0;const int r=write(next-gap,n,2352,ms);
+     if(r<0)return fail(practice?"The practice run went wrong.":"The burn went wrong. The disc is spoiled.");
+     if(r){gap-=n;if(now)done+=n;written+=n;}return true;}
     const uint32_t len=music?track[now].sectors:tree.total+150,left=len-done_in;
-    if(!left){if(open){files.close();open=false;}state=State::Flush;return true;}
+    if(!left){if(open){files.close();open=false;}state=titled()&&++now<tracks?State::Track:State::Flush;return true;}
     const unsigned run=music?music_run:file_run,n=left<run?unsigned(left):run;
     if(!held){if(!next_data(n))return fail(practice?"A file could not be read.":"A file could not be read or was changed. The disc is spoiled.");held=true;tries=0;}
     const uint32_t lba=next+done_in;const uint8_t c[12]={0x2a,0,uint8_t(lba>>24),uint8_t(lba>>16),uint8_t(lba>>8),uint8_t(lba),0,uint8_t(n>>8),uint8_t(n)};
@@ -336,6 +394,7 @@ struct Job{
     if(!ok&&!(d->sense.key==2&&d->sense.asc==4))return fail(practice?"The practice run went wrong at the end.":"The last part could not be written. The disc is spoiled.");
     since=ms;poll=ms+200;state=State::Flushing;return true;}
    case State::Flushing:{const int r=wait(ms,5*60000);if(r<0)return fail(practice?"The practice run went wrong at the end.":"The last part could not be written. The disc is spoiled.");
+    if(r&&titled()){if(practice)return finish_practice();lock(false);since=ms;poll=ms;state=State::Look;return true;}                  // the plan had the end in it: nothing to close
     if(r)state=practice?State::ClosingTrack:State::CloseTrack;
     return true;}
    case State::CloseTrack:{const uint8_t c[12]={0x5b,1,1,0,0,uint8_t(now+1)};if(!d->send(c,nullptr,0,240000)&&d->sense.key!=5&&!(d->sense.key==2&&d->sense.asc==4))return fail("The track could not be finished. The disc is spoiled.");   // 5: writing it out already finished it
@@ -351,7 +410,7 @@ struct Job{
     poll=ms+3000;
     for(int i=0;i<3&&!d->ready();++i){}
     if(d->look()&&(music?d->songs==tracks:d->files)){
-     if(music){checked=true;disc::Entry e;unsigned k=0;for(unsigned i=0;i<d->tracks;++i)if(!d->track[i].data){if(d->track[i].first!=track[k].first||d->track[i].end-d->track[i].first<track[k].sectors)checked=false;++k;}state=State::Done;return false;}
+     if(music){checked=true;disc::Entry e;unsigned k=0;for(unsigned i=0;i<d->tracks;++i)if(!d->track[i].data){if(d->track[i].first!=track[k].first||d->track[i].end-d->track[i].first<track[k].sectors)checked=false;++k;}if(titled())read_titles();state=State::Done;return false;}
      done=0;all=tree.total;file=0;file_at=0;state=State::Check;return true;}
     if(ms-since>30000){state=State::Done;return false;}
     return true;}

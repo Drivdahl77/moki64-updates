@@ -1,3 +1,10 @@
+## 0.111.0 - Names on the Disc
+
+- Burning a music CD: a box now asks for the album, the artist, the songwriter and a note, and for each song its title, artist and songwriter. Car radios and CD players that know CD-Text show them. Players that do not know it play the disc as always.
+- The titles are filled in from the file names, and the length of each song is measured. A song without an artist of its own gets the one of the album.
+- What you typed is kept (CDTITLES.TXT in your folder) and comes back when you burn the same songs again.
+- "No titles" burns the way it was until now. After a burn MOKI reads the titles back, if the drive can do that.
+
 ## 0.110.1 - Room for the Whole Band
 
 - Moki Studio may use up to 3 GB for sound, as far as the computer has it. Until now it stopped at 256 MB, so twelve tracks of a five-minute song did not fit ("Out of memory for audio").

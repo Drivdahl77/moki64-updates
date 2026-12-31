@@ -37,7 +37,7 @@ void paint_file_icon(int x,int y,const Item& item){
  }
 }
 
-enum class FileDialog { None, Details, Rename,NewFolder, Copy, Delete, Move, Undelete, DriveNote, Format, Formatting, BurnKind, Burn, Burning, Mp3Making, Master, Mastering, Copying };
+enum class FileDialog { None, Details, Rename,NewFolder, Copy, Delete, Move, Undelete, DriveNote, Format, Formatting, BurnKind, BurnNames, Burn, Burning, Mp3Making, Master, Mastering, Copying };
 FileDialog file_dialog=FileDialog::None;
 bool file_menu=false,menu_on_item=false;
 int file_menu_x=0,file_menu_y=0,file_menu_choice=0;
@@ -285,13 +285,22 @@ void fm_collect(){
 // 0.85.0: Burn to disc. The marked things become a music CD (when all are songs, .wav or .mp3, and that is wanted) or a disc with files.
 void burn_say(const char* text,FileDialog kind){show_dialog("Burn to disc",text);file_dialog=kind;auto& w=windows[1];if(!w.max){w.h+=70;fit(w);}dirty=true;}
 void burn_quit(){burner::let_go();}
+#include "burn_names.inc"
 void burn_prepare(bool music){
  if(!burner::take()){show_dialog("Burn to disc","The disc drive is busy.");return;}
  auto& j=burner::job;j.music=music;bool ok=true;
  for(unsigned i=0;i<fm_pick_n&&ok;++i)ok=music?burner::add_song(fm_pick[i].path):burner::add_root(fm_pick[i].path,fm_pick[i].dir);
  if(ok&&!music){ok=burner::fill();burner::name_disc(fm_pick_n==1&&fm_pick[0].dir?burner::leaf(fm_pick[0].path):"MOKI");}
  if(!ok||!burner::look()){burn_quit();show_dialog("Burn to disc",burner::trouble);return;}
- char b[900];burner::describe(b,sizeof b);
+ bn.can=music&&j.can_title();
+ if(bn.can){bn_fill();bn_open();}                         // 0.111.0: first the titles, if the drive can write them
+ else burn_confirm();
+}
+void burn_confirm(){
+ auto& j=burner::job;char b[1100];burner::describe(b,sizeof b);
+ if(j.titled()){append(b,sizeof b,"\nTitles: ");append(b,sizeof b,j.text.disc[0][0]?j.text.disc[0]:"the songs");if(j.text.disc[1][0]){append(b,sizeof b,", by ");append(b,sizeof b,j.text.disc[1]);}append(b,sizeof b,".");}
+ else if(j.music)append(b,sizeof b,"\nNo titles: players show the numbers of the songs.");
+ if(j.music&&!bn.can)append(b,sizeof b," This drive cannot write titles.");
  if(j.erase_first)append(b,sizeof b,"\nThis rewritable disc already has something on it. EVERYTHING ON IT WILL BE ERASED first.");
  else append(b,sizeof b,"\nPractice goes through all of it without writing, so no disc is wasted.");
  append(b,sizeof b,"\nPlug the laptop in, and leave the disc in until it is done.");
@@ -520,6 +529,7 @@ bool file_dialog_input(){
  return file_dialog==FileDialog::Rename||file_dialog==FileDialog::Copy||file_dialog==FileDialog::Move||file_dialog==FileDialog::Format;
 }
 void paint_file_dialog(Window& w){
+ if(file_dialog==FileDialog::BurnNames){bn_paint(w);return;}
  int buttons=w.y+w.h-38;
  int bottom=buttons-(file_dialog_input()?31:4);
  multiline(w.x+14,w.y+48,message,w.x+w.w-14,bottom,dialog_scroll);
@@ -541,7 +551,7 @@ void paint_file_dialog(Window& w){
  if(file_dialog==FileDialog::Master){button(w.x+w.w-476,buttons,84,"Cancel");button(w.x+w.w-382,buttons,84,"Style");button(w.x+w.w-288,buttons,100,"Loudness");button(w.x+w.w-178,buttons,74,"Bits");button(w.x+w.w-94,buttons,84,"Start");return;}
  if(file_dialog==FileDialog::Mp3Making||file_dialog==FileDialog::Mastering){button(w.x+w.w-94,buttons,84,"Stop");return;}
  if(file_dialog==FileDialog::BurnKind){button(w.x+w.w-316,buttons,84,"Cancel");button(w.x+w.w-222,buttons,108,"File disc");button(w.x+w.w-104,buttons,94,"Music CD");return;}
- if(file_dialog==FileDialog::Burn){button(w.x+w.w-292,buttons,84,"Cancel");if(!burner::job.erase_first&&!burner::job.practice)button(w.x+w.w-198,buttons,94,"Practice");button(w.x+w.w-94,buttons,84,"Burn");return;}
+ if(file_dialog==FileDialog::Burn){if(burner::job.music&&bn.can)button(w.x+w.w-396,buttons,94,"Titles");button(w.x+w.w-292,buttons,84,"Cancel");if(!burner::job.erase_first&&!burner::job.practice)button(w.x+w.w-198,buttons,94,"Practice");button(w.x+w.w-94,buttons,84,"Burn");return;}
  if(file_dialog==FileDialog::DriveNote){button(w.x+w.w-196,buttons,102,"Format...");button(w.x+w.w-84,buttons,72,"Close");return;}
  if(file_dialog==FileDialog::Format){button(w.x+w.w-188,buttons,84,"Cancel");button(w.x+w.w-94,buttons,84,"Format");return;}
  if(file_dialog==FileDialog::Details)button(w.x+w.w-84,buttons,72,"Close");
@@ -554,6 +564,7 @@ void file_dialog_click(){
  auto& w=windows[1];
  int y=w.y+w.h-38;
  if(file_dialog==FileDialog::Formatting||file_dialog==FileDialog::Burning)return;                      // it is over when it is over
+ if(file_dialog==FileDialog::BurnNames){bn_click();return;}
  if(file_dialog==FileDialog::Copying){if(hit(w.x+w.w-36,w.y,36,30)||hit(w.x+w.w-94,y,84,30))fc.esc=true;return;}
  if(file_dialog==FileDialog::Mastering){if(hit(w.x+w.w-36,w.y,36,30)||hit(w.x+w.w-94,y,84,30))master_stop();return;}
  if(file_dialog==FileDialog::Master){using namespace masterer;
@@ -572,13 +583,14 @@ void file_dialog_click(){
  if(file_dialog==FileDialog::Delete&&fm_can_keep()){
   if(hit(w.x+w.w-280,y,76,30))close_file_dialog();else if(hit(w.x+w.w-194,y,96,30))fm_delete_run(true);else if(hit(w.x+w.w-88,y,76,30))fm_delete_run(false);return;}
  if(file_dialog==FileDialog::BurnKind){if(hit(w.x+w.w-316,y,84,30))close_file_dialog();else if(hit(w.x+w.w-222,y,108,30))burn_prepare(false);else if(hit(w.x+w.w-104,y,94,30))burn_prepare(true);return;}
- if(file_dialog==FileDialog::Burn){if(hit(w.x+w.w-292,y,84,30)){burn_quit();close_file_dialog();}else if(!burner::job.erase_first&&!burner::job.practice&&hit(w.x+w.w-198,y,94,30))burn_go(true);else if(hit(w.x+w.w-94,y,84,30))burn_go(false);return;}
+ if(file_dialog==FileDialog::Burn){if(burner::job.music&&bn.can&&hit(w.x+w.w-396,y,94,30))bn_open();else if(hit(w.x+w.w-292,y,84,30)){burn_quit();close_file_dialog();}else if(!burner::job.erase_first&&!burner::job.practice&&hit(w.x+w.w-198,y,94,30))burn_go(true);else if(hit(w.x+w.w-94,y,84,30))burn_go(false);return;}
  if(file_dialog==FileDialog::DriveNote){if(hit(w.x+w.w-196,y,102,30))format_ask();else if(hit(w.x+w.w-84,y,72,30))close_file_dialog();return;}
  if(file_dialog==FileDialog::Format){if(hit(w.x+w.w-188,y,84,30))close_file_dialog();else if(hit(w.x+w.w-94,y,84,30))format_go();return;}
  if(file_dialog!=FileDialog::Details&&hit(w.x+w.w-170,y,76,30)){close_file_dialog();return;}
  if(hit(w.x+w.w-84,y,72,30))perform_file_operation();
 }
 void file_dialog_key(char c){
+ if(file_dialog==FileDialog::BurnNames){bn_key(c);return;}
  if(file_dialog==FileDialog::Mp3Making){if(c==27)mp3_stop();return;}
  if(file_dialog==FileDialog::Copying){if(c==27)fc.esc=true;return;}
  if(file_dialog==FileDialog::Mastering){if(c==27)master_stop();return;}

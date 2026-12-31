@@ -67,7 +67,13 @@ g++ -std=c++20 -O2 -g -fsanitize=address,undefined -Wall -Wextra -Wno-misleading
 # 0.88.0: mastering songs, beside what Moki Studio itself makes
 g++ -std=c++20 -O2 -g -fsanitize=address,undefined -Wall -Wextra -Wno-misleading-indentation -Iinclude tests/song_master.cpp -o build/song_master && ASAN_OPTIONS=detect_leaks=0 ./build/song_master
 # 0.85.0: burning, in a strict pretend burner; the disc is then read by a judge that knows nothing of MOKI
-g++ -std=c++20 -O1 -g -fsanitize=address,undefined -Wall -Wextra -Wno-misleading-indentation -Iinclude -Itests tests/burn.cpp -o build/burn && ASAN_OPTIONS=detect_leaks=0 ./build/burn build/burnt.iso build/burnsrc
+g++ -std=c++20 -O1 -g -fsanitize=address,undefined -Wall -Wextra -Wno-misleading-indentation -Iinclude -Itests tests/burn.cpp -o build/burn && mkdir -p build/titles && ASAN_OPTIONS=detect_leaks=0 ./build/burn build/burnt.iso build/burnsrc build/titles
 python3 tests/iso_judge.py build/burnt.iso build/burnsrc
+# 0.111.0: the titles of music CDs, read by GNU libcdio (LIBCDIO=its source folder)
+if [ -n "${LIBCDIO:-}" ]; then
+ mkdir -p build/cdio/cdio; echo '#define CDIO_VERSION "x"
+#define LIBCDIO_VERSION_NUM 220' > build/cdio/cdio/version.h
+ gcc -w -DHAVE_STDLIB_H -DHAVE_STRING_H -DHAVE_STDINT_H -DHAVE_STDBOOL_H -DHAVE_SYS_TYPES_H -include string.h -include stdlib.h -include stdio.h -Ibuild/cdio -I"$LIBCDIO/include" -I"$LIBCDIO/lib/driver" tests/cdtext_judge.c "$LIBCDIO/lib/driver/cdtext.c" -o build/cdtext_judge && ./build/cdtext_judge build/titles/*.cdt
+fi
 bash tools/optical_part.sh > build/optical_part.inc
 g++ -std=c++20 -O1 -g -fsanitize=address,undefined -Wno-misleading-indentation -Iinclude -Itests tests/optical.cpp -o build/optical && ASAN_OPTIONS=detect_leaks=0 ./build/optical build/joliet.iso

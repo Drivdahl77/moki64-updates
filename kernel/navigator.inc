@@ -579,6 +579,7 @@ void navigator_key(char c){
 }
 
 void navigator_wheel(int ticks){
+ if(file_dialog==FileDialog::BurnNames){bn_wheel(ticks);return;}
  auto& w=windows[0];
  if(focus!=0||!w.open||w.hidden||menu||file_menu||file_dialog!=FileDialog::None)return;
  if(window_at_pointer()!=navigator_window)return;
