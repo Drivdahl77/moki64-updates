@@ -4,11 +4,12 @@ Written down in 0.66.52 (include/permissions.hpp). The tests check that no progr
 In the next step the kernel itself will refuse anything not on the list.
 
 Every program may always draw its window, read the tick clock, set its title, and quit. Everything else is a permission.
+A game can also keep one small file of its own, its score file, in the person's folder (0.112.0). The kernel chooses the name; the game cannot reach any other file with it.
 
 | Program | Copy/paste | Files | File manager | Print | Internet | Home network | Server files (Z:) | Sound | Big memory | Settings | Background thread | Console | Clock |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | Calculator | yes | | | | | | | | | | | | |
-| Solitaire | | | | | | | | | | | | | |
+| Solitaire (and the other games) | | | | | | | | | | | | | |
 | Console | | | | | | | | | | | | yes | |
 | Edit | yes | yes | | | | | | | | | | | |
 | Wordsmith | yes | yes | | yes | | | | | | | | | |

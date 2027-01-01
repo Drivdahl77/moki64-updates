@@ -174,7 +174,7 @@ bool app_named(const char* n,const char* t){unsigned k=0;for(;t[k];++k){char c=n
 bool ws_launch(const char* path);bool bkp_launch(const char* path);bool edit_launch(const char* path);
 void player_open_file(const char* full);void player_launch();
 void player_launch_app(){player_launch();}
-bool is_app_name(const char* n){const size_t l=jfs::length(n);return l>4&&jfs::same(n+l-4,".APP");}void hearts_launch();void flight_launch();void my_open(const char* path);
+bool is_app_name(const char* n){const size_t l=jfs::length(n);return l>4&&jfs::same(n+l-4,".APP");}void hearts_launch();void blackjack_launch();void flight_launch();void my_open(const char* path);
 bool code_open(const char* path);bool is_code_name(const char* n){const size_t l=jfs::length(n);return l>2&&n[l-2]=='.'&&(n[l-1]=='C'||n[l-1]=='c'||n[l-1]=='H'||n[l-1]=='h');}
 extern "C" const uint8_t app_hello_start[],app_hello_end[],app_setlist_start[],app_setlist_end[];
 void programs_fill(){                                                    // 0.95.0: an empty C:\PROGRAMS gets Hello and Set List
@@ -200,6 +200,7 @@ void open_item(){if(selected<0||selected>=int(count))return;auto&i=items[selecte
  else if(!i.directory&&app_named(i.name,"EDIT.APP")){edit_launch(nullptr);dirty=true;}
  else if(!i.directory&&is_game_app(i.name)){solitaire_launch();dirty=true;}
  else if(!i.directory&&app_named(i.name,"HEARTS.APP")){hearts_launch();dirty=true;}
+ else if(!i.directory&&app_named(i.name,"BLACKJACK.APP")){blackjack_launch();dirty=true;}
  else if(!i.directory&&app_named(i.name,"FLIGHT.APP")){flight_launch();dirty=true;}
  else if(!i.directory&&(app_named(i.name,"MOKICODE.APP")||app_named(i.name,"CONSOLE.APP"))){if(i.name[0]=='C'||i.name[0]=='c')launch(2);else code_open(nullptr);dirty=true;}
  else if(!i.directory&&is_code_name(i.name)){char target[1024];if(child_path(target,path,i.name)&&jfs::length(target)<500)code_open(target);else error="Path is too long.";dirty=true;}   // 0.95.0

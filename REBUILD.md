@@ -166,6 +166,10 @@ from the 0.66.90 source and rebuilds what is missing, then goes further.
       NOT tried: the laptop, a real Samba (does it keep the date set by set_written? if not, contents are compared instead: slower, still right), Wi-Fi, drive C with many gigabytes.
       T0=... in tools/bochs/run.sh sets the clock of the pretend computer.
       The first backup on the laptop worked (136 files), and the second copied none: the real Dell keeps the dates.
+- [x] 0.112.0: Blackjack, wanted by Joe on 2026-12-31, with two other players (his choice). In `source` only, NOT on `main` until Joe says yes. include/blackjack.hpp (rules, the other two's play), apps/user/blackjack_app.cpp, apps/user/cards.hpp (taken out of solitaire_app.cpp;
+      Solitaire's pictures are the same to the pixel), kernel/game.inc (blackjack_launch; calls 120/121: a game's own score file, the kernel chooses the name; GameState::calm: a tick only repaints when the program returns 1). Programs here have NO constructors run: a global
+      with first values must be `constinit`. Tested: tests/blackjack.cpp (12 million rounds by the book: the house keeps 0.39 percent, as known for these rules), tests/blackjack_app_host.cpp (1400 rounds clicked in seven window sizes), Bochs AMD-strict with 4 cores (played,
+      closed, reopened with the money kept, full screen, Solitaire afterwards). tests/login_gui.cpp does not compile since before 0.111.0 (wc_reset). Not in it: insurance, surrender, sounds.
 - [x] 2026-12-31: 0.111.0 put on `main` after Joe said yes (commit 329e89d). If it fails: put the 0.110.1 latest.txt (commit 3658332) back. The published file was booted AMD-strict with 4 and 2 cores.
 - [x] 0.111.0: titles on music CDs (CD-Text), wanted by Joe on 2026-12-31. include/cdtext.hpp (the packs), include/burn.hpp (states Ready, Plan, Lead: session at once with a cue sheet; without titles
       it burns track at once as before), kernel/burn_names.inc (the box; CDTITLES.TXT in the person's folder keeps the last CD typed). Job::way 0 to 3: which block type and lead-in time the drive took; "titles way N" stands in the result.

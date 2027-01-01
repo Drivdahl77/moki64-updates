@@ -136,6 +136,9 @@ fi_navigator:
 .global fi_solitaire
 fi_solitaire:
 .incbin "assets/branding/fi-solitaire.rgba"
+.global fi_blackjack
+fi_blackjack:
+.incbin "assets/branding/fi-blackjack.rgba"
 .global fi_hearts
 fi_hearts:
 .incbin "assets/branding/fi-hearts.rgba"

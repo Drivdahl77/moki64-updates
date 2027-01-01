@@ -1,3 +1,9 @@
+## 0.112.0 - Blackjack
+
+- Blackjack, in the Start menu after Hearts (or type BLACKJACK in the Console). You sit between Earl, who plays by feeling, and Rosie, who plays by the book, against the dealer. Six decks, blackjack pays 3 to 2, the dealer stands on 17. Hit, Stand, Double and Split, with the mouse or with H, S, D and P. Tip shows the best play by the odds.
+- Everybody starts with $1,000 of play money. Yours is kept in BLACKJACK.TXT in your folder. Out of money: the house stakes you again. A hand you leave in the middle does not count.
+- Solitaire and Blackjack share their cards now (apps/user/cards.hpp). Solitaire looks and plays as before.
+
 ## 0.111.0 - Names on the Disc
 
 - Burning a music CD: a box now asks for the album, the artist, the songwriter and a note, and for each song its title, artist and songwriter. Car radios and CD players that know CD-Text show them. Players that do not know it play the disc as always.

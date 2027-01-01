@@ -2,7 +2,7 @@
 //   115 fm_view(path,op) op 0: ask, 1: as a list, 2: as icons -> 0 list, 1 icons      116 fm_icon(UFmIcon*): a picture with its name below
 // Every folder keeps its own way (VIEWS.TXT in the person's folder, "I path" or "L path" a line). Apps, Games and My Programs are icons until told otherwise.
 // Included inside namespace gui by kernel/desktop.inc, after start_menu.inc. The pictures: tools/make_file_icons.py.
-extern "C" const uint8_t fi_folder[],fi_file[],fi_text[],fi_sheet[],fi_music[],fi_picture[],fi_code[],fi_pdf[],fi_program[],fi_mokicode[],fi_console[],fi_studio[],fi_navigator[],fi_solitaire[],fi_hearts[],fi_flight[],fi_saver[];
+extern "C" const uint8_t fi_folder[],fi_file[],fi_text[],fi_sheet[],fi_music[],fi_picture[],fi_code[],fi_pdf[],fi_program[],fi_mokicode[],fi_console[],fi_studio[],fi_navigator[],fi_solitaire[],fi_hearts[],fi_blackjack[],fi_flight[],fi_saver[];
 struct UFmIcon{int32_t x,y,w,dir;char name[128];};
 constexpr int fi_text_y=66,fi_line=16;                                   // the first line of the name stands here, below the top
 char fv_text[8192];unsigned fv_n=0;char fv_of[64]="";                      // VIEWS.TXT of the person who is logged in
@@ -35,7 +35,7 @@ bool fi_ends(const char* n,const char* e){const size_t a=jfs::length(n),b=jfs::l
 struct FiKind{const char* end;const uint8_t* p;};struct FiOwn{const char* file;const char* name;const uint8_t* p;};
 const FiOwn fi_own[]={{"CALC.APP","Calculator",calc_icon_48},{"PLAYER.APP","Player",player_icon_48},{"BROWSER.APP","Browser",web_icon_48},{"NETWORK.APP","My Network",lan_icon_48},{"SETTINGS.APP","Control Panel",settings_icon_48},{"RUTH.APP","Ruth",ruth_icon_48},
  {"WORDSMITH.APP","Wordsmith",tuey_icon_48},{"BOOKKEEPER.APP","Bookkeeper",book_icon_48},{"STUDIO.APP","Moki Studio",fi_studio},{"FILES.APP","Files",fi_navigator},{"CONSOLE.APP","Console",fi_console},{"SOLITAIRE.APP","Solitaire",fi_solitaire},
- {"HEARTS.APP","Hearts",fi_hearts},{"FLIGHT.APP","Moki Flight",fi_flight},{"SAVER.APP","Screen Saver",fi_saver},{"EDIT.APP","Edit",fi_text},{"MOKICODE.APP","Moki Code",fi_mokicode},{"SETLIST.APP","Set List",nullptr}};
+ {"HEARTS.APP","Hearts",fi_hearts},{"BLACKJACK.APP","Blackjack",fi_blackjack},{"FLIGHT.APP","Moki Flight",fi_flight},{"SAVER.APP","Screen Saver",fi_saver},{"EDIT.APP","Edit",fi_text},{"MOKICODE.APP","Moki Code",fi_mokicode},{"SETLIST.APP","Set List",nullptr}};
 // What stands under a program's picture: its own name, or that of its file without .APP ("BALL.APP" -> "Ball"). Everything else has its whole name.
 void fi_shown(const char* n,char* out,unsigned cap){
  copystr(out,n,cap);if(!fi_ends(n,".APP"))return;

@@ -28,7 +28,7 @@ constexpr const char* kind_names[kind_count]={"Clipboard","Files","File manager"
 constexpr uint32_t unknown=0xffffffffu;   // a call number nobody has been given
 // The kind a call needs: None for the calls every program may make.
 constexpr uint32_t for_call(unsigned n){
- if(n<=6||n==9||n==10||(n>=13&&n<=18)||n==30||n==37||(n>=107&&n<=110)||n==112||n==113)return None;   // 107, 108: a held key and the engine sound, for games
+ if(n<=6||n==9||n==10||(n>=13&&n<=18)||n==30||n==37||(n>=107&&n<=110)||n==112||n==113||n==120||n==121)return None;   // 107, 108: a held key and the engine sound, for games; 120, 121: a game's own score file
  if(n==7||n==8||n==35||n==36)return Clipboard;
  if(n==11||n==12||(n>=20&&n<=29)||n==53||n==54||n==83)return Files;
  if((n>=64&&n<=69)||n==82||n==115||n==116)return FileManager;

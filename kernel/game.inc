@@ -3,7 +3,7 @@
 // The program draws the inside of the window through the same box and text calls the Calculator program uses.
 #ifdef MOKI_USERLAND
 extern "C" const uint8_t calc_icon_16[];
-struct GameState{bool program=false;int hover_control=-1;bool prog_in=false;const char* title="Solitaire";bool capture=false;int lx=-9999,ly=-9999;bool ticks=false;uint64_t last_ms=0;};   // ticks: the game wants event 9 about 30 times a second
+struct GameState{bool program=false;int hover_control=-1;bool prog_in=false;const char* title="Solitaire";const char* score=nullptr;bool capture=false;int lx=-9999,ly=-9999;bool ticks=false,calm=false;uint64_t last_ms=0;};   // ticks: the game wants event 9 about 30 times a second; calm: it says itself (ret=1) when that needs a new picture
 GameState gms;
 constexpr int game_w=820,game_h=680;
 bool game_syscall(uint64_t* r){
@@ -12,6 +12,14 @@ bool game_syscall(uint64_t* r){
  if(n==10){uint32_t lo,hi;asm volatile("rdtsc":"=a"(lo),"=d"(hi));r[14]=(uint64_t(hi)<<32)|lo;return true;}   // a number that differs every time
  if(n==107){r[14]=key_held[r[9]&0xff]&&focus==game_window?1:0;return true;}                                  // key_down(scan code, +128 for the grey keys)
  if(n==108){synth::set(hdax::engine,r[9],r[10],r[11]);r[14]=hdax::engine_failed?0:1;return true;}   // engine sound (pitch in 1/16 Hz, loudness, wind): game_sound() does the rest
+ if((n==120||n==121)&&gms.score){                                                                            // 0.112.0: the game's own small file in the person's folder, and no other: get(buffer, room) -> bytes, put(text, length) -> 0
+  char f[64];accounts::personal_file(session.in?&session:nullptr,gms.score,f,sizeof f);char t[256];r[14]=n==120?0:~0ull;
+  if(!filesystem.mounted)return true;
+  if(n==121){const uint64_t len=r[10];if(len&&len<=sizeof t&&!filesystem.failed&&userland::from_user(t,r[9],len)&&filesystem.store_text(f,t,uint32_t(len)))r[14]=0;return true;}
+  const int id=filesystem.resolve(f);if(id<0||filesystem.entries()[id].kind!=1)return true;
+  const uint64_t len=filesystem.entries()[id].size;if(!len||len>sizeof t||len>r[10]||!userland::in_program(r[9],len)||!filesystem.read_at(unsigned(id),0,t,size_t(len)))return true;
+  uint8_t* d=reinterpret_cast<uint8_t*>(r[9]);for(uint64_t i=0;i<len;++i)d[i]=uint8_t(t[i]);
+  r[14]=len;return true;}
  return false;
 }
 bool game_prog_call(uint64_t type,uint64_t a=0,uint64_t b=0){
@@ -34,13 +42,17 @@ bool game_launch_program(const char* path,const uint8_t* builtin_from,const uint
  if(from_file&&!userland::load(img,fsize)){log("GAME: the file did not load; using the built-in copy\n");from_file=false;img=builtin_from;fsize=size_t(builtin_to-builtin_from);}
  if(!from_file&&!userland::load(img,fsize))return false;
  log(from_file?"GAME LOADED FROM ":"GAME LOADED FROM THE BUILT-IN COPY (");if(from_file)log(path);else log(title);if(!from_file)log(")");log("\n");
- userland::procs[1].gui_call=&game_syscall;gms.program=true;gms.hover_control=-1;gms.prog_in=false;gms.title=title;gms.ticks=false;gms.last_ms=0;gms.capture=false;userland::cur->extra_allowed=0;
+ userland::procs[1].gui_call=&game_syscall;gms.program=true;gms.hover_control=-1;gms.prog_in=false;gms.title=title;gms.ticks=gms.calm=false;gms.score=nullptr;gms.last_ms=0;gms.capture=false;userland::cur->extra_allowed=0;
  if(!w.open){w.open=true;w.hidden=false;if(!w.max){w.w=game_w;w.h=game_h;}}
  menu=false;fit(w);focus_window(game_window);dirty=true;log("GAME: running as a program outside the kernel\n");
  return true;
 }
 void solitaire_launch(){game_launch_program("C:\\GAMES\\SOLITAIRE.APP",app_game_start,app_game_end,"Solitaire");}
 void hearts_launch(){game_launch_program("C:\\GAMES\\HEARTS.APP",app_hearts_start,app_hearts_end,"Hearts");}
+void blackjack_launch(){                                                 // 0.112.0
+ if(!game_launch_program("C:\\GAMES\\BLACKJACK.APP",app_blackjack_start,app_blackjack_end,"Blackjack"))return;
+ gms.ticks=gms.calm=true;gms.score="BLACKJACK.TXT";
+}
 void flight_launch(){
  auto& w=windows[game_window];const bool was=w.open;
  if(!game_launch_program("C:\\APPS\\FLIGHT.APP",app_flight_start,app_flight_end,"Moki Flight"))return;
@@ -64,7 +76,7 @@ void game_tick(){
  if(gms.last_ms){d=ms-gms.last_ms;if(d<33)return;if(d>200)d=200;}
  userland::select(1);if(userland::busy())return;
  gms.last_ms=ms;
- if(game_prog_call(9,d,(uint64_t(uint32_t(w.h))<<32)|uint32_t(w.w))){userland::select(1);if(!userland::busy())dirty=true;}
+ if(game_prog_call(9,d,(uint64_t(uint32_t(w.h))<<32)|uint32_t(w.w))){userland::select(1);if(!userland::busy()&&(!gms.calm||userland::mail()->ret))dirty=true;}
 }
 void game_request_close(){
  if(gms.program){userland::select(1);userland::unload();gms.program=false;synth::set(hdax::engine,0,0,0);game_sound();}
@@ -101,6 +113,7 @@ bool game_hover(){
 #else
 void solitaire_launch(){}
 void hearts_launch(){}
+void blackjack_launch(){}
 void flight_launch(){}
 void game_tick(){}
 void game_request_close(){}
