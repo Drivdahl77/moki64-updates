@@ -166,7 +166,8 @@ from the 0.66.90 source and rebuilds what is missing, then goes further.
       NOT tried: the laptop, a real Samba (does it keep the date set by set_written? if not, contents are compared instead: slower, still right), Wi-Fi, drive C with many gigabytes.
       T0=... in tools/bochs/run.sh sets the clock of the pretend computer.
       The first backup on the laptop worked (136 files), and the second copied none: the real Dell keeps the dates.
-- [x] 0.113.0: Blackjack keeps the table in the middle of a hand, and Cash out; wanted by Joe on 2027-01-01. In `source` only, NOT on `main` until Joe says yes. bj::Record in include/blackjack.hpp: the shoe comes from one number (Game::deck), a hand is played again from your
+- [x] 2027-01-01: 0.113.0 put on `main` after Joe said yes (commit 3cd8de5). If it fails: put the 0.112.0 latest.txt (commit 190cd2a) back. The published file is the one that was booted AMD-strict with 4 and 2 cores
+- [x] 0.113.0: Blackjack keeps the table in the middle of a hand, and Cash out; wanted by Joe on 2027-01-01. bj::Record in include/blackjack.hpp: the shoe comes from one number (Game::deck), a hand is played again from your
       decisions (Game::resume), so BLACKJACK.TXT stays under the kernel's 256 letters (format 2; 0.112.0's file is still read, but 0.112.0 does not know format 2 and starts with $1,000). Change how Earl, Rosie or the dealer decide, or the order of the cards, and a hand kept by an
       older version comes back different: then raise the format number. game_launch_program has `want`: the words "BLACKJACK 2" must be in C:\\GAMES\\BLACKJACK.APP, else the built-in game runs. Tested: tests/blackjack_app_host.cpp (4791 times left in the middle and came back,
       20000 spoiled files, cash out in seven window sizes), tests/blackjack.cpp, Bochs AMD-strict with 4 and 2 cores: saved in a hand, computer off, the same cards after the restart, cashed out with the mouse. NOT tried: the laptop.
