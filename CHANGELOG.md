@@ -1,3 +1,11 @@
+## 0.113.0 - Cash Out
+
+- Blackjack keeps the whole table: the shoe, the bets and the cards, also in the middle of a hand. Close the window whenever you like; the hand goes on where you left it. It is saved after every decision. Save (or V) does it on the spot and tells you whether it worked.
+- Cash out (or O twice), between two hands: you leave the table with what you have, and see how this visit went and how all your visits went together. Sit down again, and the house gives you $1,000 to play with.
+- When the house stakes you again because you are out of money, that counts against you when you cash out.
+- Start over forgets what you took home, too.
+- The money you have now stays.
+
 ## 0.112.0 - Blackjack
 
 - Blackjack, in the Start menu after Hearts (or type BLACKJACK in the Console). You sit between Earl, who plays by feeling, and Rosie, who plays by the book, against the dealer. Six decks, blackjack pays 3 to 2, the dealer stands on 17. Hit, Stand, Double and Split, with the mouse or with H, S, D and P. Tip shows the best play by the odds.

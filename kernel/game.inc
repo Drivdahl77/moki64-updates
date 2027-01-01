@@ -32,12 +32,16 @@ bool game_prog_call(uint64_t type,uint64_t a=0,uint64_t b=0){
 }
 void game_sound();
 // Loads the game: the file in C:\GAMES first, else the copy built into the kernel. Returns false if neither works.
-bool game_launch_program(const char* path,const uint8_t* builtin_from,const uint8_t* builtin_to,const char* title){
+bool game_launch_program(const char* path,const uint8_t* builtin_from,const uint8_t* builtin_to,const char* title,const char* want=nullptr){
  userland::select(1);
  auto& w=windows[game_window];
  if(gms.program&&userland::procs[1].resident&&!jfs::same(gms.title,title)){userland::unload();gms.program=false;synth::set(hdax::engine,0,0,0);game_sound();}   // one game at a time: they share a place in memory
  if(gms.program&&userland::procs[1].resident){w.open=true;w.hidden=false;focus_window(game_window);dirty=true;return true;}
- size_t fsize=0;const uint8_t* img=userland::file_image(path,fsize);bool from_file=img!=nullptr;
+ size_t fsize=0;const uint8_t* img=userland::file_image(path,fsize);
+ if(img&&want){                                                          // 0.113.0: a copy without these words was installed by an older MOKI: the built-in game is the newer one
+  const size_t l=jfs::length(want);bool has=false;for(size_t i=0;i+l<=fsize&&!has;++i){has=true;for(size_t k=0;k<l&&has;++k)has=img[i+k]==uint8_t(want[k]);}
+  if(!has)img=nullptr;}
+ bool from_file=img!=nullptr;
  if(!img){img=builtin_from;fsize=size_t(builtin_to-builtin_from);}
  if(from_file&&!userland::load(img,fsize)){log("GAME: the file did not load; using the built-in copy\n");from_file=false;img=builtin_from;fsize=size_t(builtin_to-builtin_from);}
  if(!from_file&&!userland::load(img,fsize))return false;
@@ -50,7 +54,7 @@ bool game_launch_program(const char* path,const uint8_t* builtin_from,const uint
 void solitaire_launch(){game_launch_program("C:\\GAMES\\SOLITAIRE.APP",app_game_start,app_game_end,"Solitaire");}
 void hearts_launch(){game_launch_program("C:\\GAMES\\HEARTS.APP",app_hearts_start,app_hearts_end,"Hearts");}
 void blackjack_launch(){                                                 // 0.112.0
- if(!game_launch_program("C:\\GAMES\\BLACKJACK.APP",app_blackjack_start,app_blackjack_end,"Blackjack"))return;
+ if(!game_launch_program("C:\\GAMES\\BLACKJACK.APP",app_blackjack_start,app_blackjack_end,"Blackjack","BLACKJACK 2"))return;
  gms.ticks=gms.calm=true;gms.score="BLACKJACK.TXT";
 }
 void flight_launch(){

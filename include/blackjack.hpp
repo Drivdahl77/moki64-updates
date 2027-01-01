@@ -1,6 +1,8 @@
 // Blackjack (0.112.0): the rules, the shoe, and how the two other players think. No drawing in here: apps/user/blackjack_app.cpp shows it.
 // Six decks, blackjack pays 3 to 2, the dealer stands on every 17 and looks for blackjack first. Any two cards can be doubled, also after a split; a pair can be split
 // until there are four hands; split aces get one card each. Money is counted in half dollars, because a blackjack on $5 pays $7.50.
+// 0.113.0: a hand in the middle can be kept (Record). The shoe is worked out from one number (deck), and the other two and the dealer always do the same with the same cards,
+// so the number, the place in the shoe, the money, the bets and your own decisions are enough to come back to the same table.
 // Cards: suit*13+rank, rank 0 = Ace ... 12 = King, as in Solitaire.
 #pragma once
 #include <stdint.h>
@@ -45,17 +47,20 @@ inline Act mind(int seat,const Hand& h,int up,bool can_double,bool can_split){
  if(can_split&&h.pair()&&v!=10&&v!=5)return Split;
  if(can_double&&!soft&&t>=9&&t<=11)return Double;
  return soft?(t>=18?Stand:Hit):t>=17?Stand:Hit;}
+struct Record{uint64_t deck=1;int at=0;long money[seats]={},bet[seats]={};static constexpr int room=60;char moves[room+1]={};int n=0;bool full=false;};   // moves: '1'+Act; full: more than fit, the last ones are missing
 struct Game{
- uint8_t shoe[shoe_n]={};int at=shoe_n;uint64_t seed=1;
+ uint8_t shoe[shoe_n]={};int at=shoe_n;uint64_t seed=1,deck=1;Record rec{};
  Seat s[seats]={};Hand dealer{};bool hole=true;                               // hole: the dealer's second card lies face down
  Phase phase=Phase::Bet;int turn=0,hand=0,dealt=0;bool shuffled=false;
  // what the last step() did, for the picture: who got a card (seats: the dealer), in which hand; or nobody (-1)
  int got=-1,got_hand=0;int did=-1;Act what=Stand;
- uint64_t random(){uint64_t z=(seed+=0x9e3779b97f4a7c15ull);z=(z^(z>>30))*0xbf58476d1ce4e5b9ull;z=(z^(z>>27))*0x94d049bb133111ebull;return z^(z>>31);}
- uint32_t below(uint32_t n){const uint32_t most=0xffffffffu-0xffffffffu%n;uint32_t v;do v=uint32_t(random()>>32);while(v>=most);return v%n;}
- void shuffle(){for(int i=0;i<shoe_n;++i)shoe[i]=uint8_t(i%52);for(int i=shoe_n-1;i>0;--i){const int k=int(below(uint32_t(i+1)));const uint8_t c=shoe[i];shoe[i]=shoe[k];shoe[k]=c;}at=0;shuffled=true;}
+ static uint64_t next(uint64_t& from){uint64_t z=(from+=0x9e3779b97f4a7c15ull);z=(z^(z>>30))*0xbf58476d1ce4e5b9ull;z=(z^(z>>27))*0x94d049bb133111ebull;return z^(z>>31);}
+ static uint32_t below(uint64_t& from,uint32_t n){const uint32_t most=0xffffffffu-0xffffffffu%n;uint32_t v;do v=uint32_t(next(from)>>32);while(v>=most);return v%n;}
+ uint32_t below(uint32_t n){return below(seed,n);}
+ void lay(uint64_t d){deck=d;uint64_t r=d;for(int i=0;i<shoe_n;++i)shoe[i]=uint8_t(i%52);for(int i=shoe_n-1;i>0;--i){const int k=int(below(r,uint32_t(i+1)));const uint8_t c=shoe[i];shoe[i]=shoe[k];shoe[k]=c;}at=0;}
+ void shuffle(){lay(next(seed)>>8);shuffled=true;}                       // 56 bits: the number is written down in a file
  int left()const{return shoe_n-at;}
- void give(int seat,int h){if(at>=shoe_n)shuffle();Hand& to=seat==seats?dealer:s[seat].h[h];if(to.n<max_cards)to.card[to.n++]=shoe[at++];got=seat;got_hand=h;}
+ void give(int seat,int h){if(at>=shoe_n){uint64_t d=deck;lay(next(d)>>8);shuffled=true;}Hand& to=seat==seats?dealer:s[seat].h[h];if(to.n<max_cards)to.card[to.n++]=shoe[at++];got=seat;got_hand=h;}
  int up()const{return value(dealer.card[0]);}
  // Everybody's bet is down (Seat::bet; 0 sits out). False: there is nobody, or a bet is more than that player has
  bool begin(){
@@ -63,6 +68,7 @@ struct Game{
   bool any=false;for(const auto& p:s){if(p.bet<0||p.bet>p.money)return false;any|=p.bet>0;}
   if(!any)return false;
   shuffled=false;if(left()<shoe_n/4)shuffle();                           // the cut card: a quarter of the shoe is never played
+  rec=Record{};rec.deck=deck;rec.at=at;for(int i=0;i<seats;++i){rec.money[i]=s[i].money;rec.bet[i]=s[i].bet;}
   for(auto& p:s){for(auto& h:p.h)h.clear();p.in=p.bet>0;p.n=p.in?1:0;if(p.in){p.money-=p.bet;p.h[0].bet=p.bet;}}
   dealer.clear();hole=true;dealt=0;turn=0;hand=0;got=did=-1;phase=Phase::Deal;return true;}
  bool can_double(int seat)const{const Seat& p=s[seat];const Hand& h=p.h[hand];return h.n==2&&!h.done&&p.money>=h.bet;}
@@ -77,7 +83,15 @@ struct Game{
   if(a==Double){h.bet*=2;h.doubled=true;give(turn,hand);h.done=true;return;}
   for(int i=p.n;i>hand+1;--i)p.h[i]=p.h[i-1];                            // split: the new hand goes right beside this one
   ++p.n;Hand& b=p.h[hand+1];b.clear();b.bet=h.bet;b.card[0]=h.card[1];b.n=1;h.n=1;h.split=b.split=true;}
- bool act(Act a){if(!allowed(a))return false;apply(a);return true;}
+ bool act(Act a){if(!allowed(a))return false;if(rec.n<Record::room)rec.moves[rec.n++]=char('1'+a);else rec.full=true;apply(a);return true;}
+ // Back to a hand that was left in the middle, just after your last decision. False: that is no hand of this game, and the money is as it was before it
+ bool resume(const Record& r){
+  bool good=r.at>=0&&r.at<=shoe_n-shoe_n/4&&r.n>=0&&r.n<=Record::room;phase=Phase::Bet;
+  for(int i=0;i<seats;++i){s[i].money=r.money[i];s[i].bet=r.bet[i];good&=r.bet[i]>=0&&r.bet[i]<=(i==you?max_bet:r.money[i])&&r.bet[i]%min_bet==0;}
+  if(good){lay(r.deck);at=r.at;good=begin();}
+  for(int k=0;good&&k<r.n;++k){while(step());good=r.moves[k]>='1'&&r.moves[k]<='4'&&act(Act(r.moves[k]-'1'));}
+  if(!good){for(int i=0;i<seats;++i){s[i].money=r.money[i];s[i].bet=0;s[i].n=0;s[i].in=false;}dealer.clear();phase=Phase::Bet;}
+  got=did=-1;return good;}
  // One thing happens: a card, a decision, a turn that goes on. False: it is waiting for you, or nothing is going on
  bool step(){
   got=did=-1;
