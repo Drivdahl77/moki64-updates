@@ -166,7 +166,8 @@ from the 0.66.90 source and rebuilds what is missing, then goes further.
       NOT tried: the laptop, a real Samba (does it keep the date set by set_written? if not, contents are compared instead: slower, still right), Wi-Fi, drive C with many gigabytes.
       T0=... in tools/bochs/run.sh sets the clock of the pretend computer.
       The first backup on the laptop worked (136 files), and the second copied none: the real Dell keeps the dates.
-- [x] 0.112.0: Blackjack, wanted by Joe on 2026-12-31, with two other players (his choice). In `source` only, NOT on `main` until Joe says yes. include/blackjack.hpp (rules, the other two's play), apps/user/blackjack_app.cpp, apps/user/cards.hpp (taken out of solitaire_app.cpp;
+- [x] 2027-01-01: 0.112.0 put on `main` after Joe said yes (commit 190cd2a). If it fails: put the 0.111.0 latest.txt (commit 329e89d) back. The published file was booted AMD-strict with 4 and 2 cores.
+- [x] 0.112.0: Blackjack, wanted by Joe on 2026-12-31, with two other players (his choice). include/blackjack.hpp (rules, the other two's play), apps/user/blackjack_app.cpp, apps/user/cards.hpp (taken out of solitaire_app.cpp;
       Solitaire's pictures are the same to the pixel), kernel/game.inc (blackjack_launch; calls 120/121: a game's own score file, the kernel chooses the name; GameState::calm: a tick only repaints when the program returns 1). Programs here have NO constructors run: a global
       with first values must be `constinit`. Tested: tests/blackjack.cpp (12 million rounds by the book: the house keeps 0.39 percent, as known for these rules), tests/blackjack_app_host.cpp (1400 rounds clicked in seven window sizes), Bochs AMD-strict with 4 cores (played,
       closed, reopened with the money kept, full screen, Solitaire afterwards). tests/login_gui.cpp does not compile since before 0.111.0 (wc_reset). Not in it: insurance, surrender, sounds.
