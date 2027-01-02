@@ -68,6 +68,15 @@ def spade(k,x,y,r,f):
     d.polygon([(x*S,(y-r)*S),((x+r*1.0)*S,(y+r*.42)*S),((x-r*1.0)*S,(y+r*.42)*S)],fill=c(f));d.polygon([(x*S,(y+r*.4)*S),((x+r*.42)*S,(y+r*1.35)*S),((x-r*.42)*S,(y+r*1.35)*S)],fill=c(f))
 im=new();im.alpha_composite(card(-1,2,14,lambda k:heart(k,25,22,7,0xc0392b)));im.alpha_composite(card(1,2,-8,lambda k:spade(k,25,21,7.5,0x1d2125)))
 d=ImageDraw.Draw(im);d.ellipse([27*S,28*S,45*S,46*S],fill=c(0xf4f1e6));d.ellipse([28*S,29*S,44*S,45*S],fill=c(0xc0392b));d.ellipse([31.5*S,32.5*S,40.5*S,41.5*S],fill=c(0xf4f1e6));d.ellipse([32.5*S,33.5*S,39.5*S,40.5*S],fill=c(0xc0392b));I['blackjack']=im
+# 0.114.0: a bowling pin and a ball
+def pin(k,x,y,h,f):
+    at=[(0,26),(19,36),(57,50),(86,57),(114,60),(149,58),(184,47),(219,32),(239,25),(254,23),(273,24),(298,28),(330,31),(350,31),(366,25),(376,15),(381,0)];q=h/381
+    d=ImageDraw.Draw(k);d.polygon([((x-r*q)*S,(y-m*q)*S) for m,r in at]+[((x+r*q)*S,(y-m*q)*S) for m,r in reversed(at)],fill=c(f))
+im=new();pin(im,18,45.6,43,0x7d8a94);pin(im,18,45,41.5,0xfbf8ef);d=ImageDraw.Draw(im)
+for y in(18.3,21.2):d.rectangle([15.3*S,y*S,20.7*S,(y+1.5)*S],fill=c(0xd02a24))
+d.ellipse([20*S,22.5*S,45*S,47.5*S],fill=c(0x123a80));d.ellipse([21*S,23*S,44.4*S,46.4*S],fill=c(0x2a6ad6));d.ellipse([24.5*S,26*S,31.5*S,31.5*S],fill=c(0xa9d0ff))
+for hx,hy in((34,28.5),(38.3,30.5),(34.8,33.2)):d.ellipse([(hx-1.5)*S,(hy-1.5)*S,(hx+1.5)*S,(hy+1.5)*S],fill=c(0x0a1020))
+I['bowling']=im
 im=new();d=ImageDraw.Draw(im);rr(im,3,4,42,40,8,0x9fd8f5,0x4f9ccc);d.ellipse([6*S,33*S,22*S,40*S],fill=c(0xffffff,210));d.ellipse([15*S,31*S,30*S,40*S],fill=c(0xffffff,210))
 p=new();q=ImageDraw.Draw(p);q.rounded_rectangle([22*S,8*S,26*S,38*S],2*S,fill=c(0xffffff));q.polygon([(24*S,16*S),(43*S,24*S),(43*S,27*S),(24*S,24*S),(5*S,27*S),(5*S,24*S)],fill=c(0xe9eef2));q.polygon([(24*S,32*S),(32*S,36.5*S),(32*S,38.5*S),(24*S,37*S),(16*S,38.5*S),(16*S,36.5*S)],fill=c(0xe9eef2));q.rounded_rectangle([22.6*S,11*S,25.4*S,14.5*S],S,fill=c(0x2f5f7d));q.polygon([(37*S,23*S),(43*S,25.6*S),(43*S,27*S),(37*S,25.8*S)],fill=c(0xd8503f));q.polygon([(11*S,23*S),(5*S,25.6*S),(5*S,27*S),(11*S,25.8*S)],fill=c(0xd8503f))
 im.alpha_composite(p.rotate(-38,center=(24*S,23*S),resample=Image.BICUBIC));I['flight']=im

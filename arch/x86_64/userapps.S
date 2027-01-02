@@ -27,6 +27,12 @@ app_hearts_end:
 app_blackjack_start:
 .incbin "build/userapps/blackjack.elf"
 app_blackjack_end:
+# 0.114.0
+.global app_bowling_start
+.global app_bowling_end
+app_bowling_start:
+.incbin "build/userapps/bowling.elf"
+app_bowling_end:
 .global app_flight_start
 .global app_flight_end
 app_flight_start:

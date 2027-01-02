@@ -98,7 +98,7 @@ bool spp_use(){return false;}bool spp_page(){return false;}void spp_open(){}void
 void lan_launch(){}
 void calc_launch(){}
 void calc_launch_program(){calc_launch();}void pw_launch(){}
-void solitaire_launch(){}void blackjack_launch(){}void hearts_launch(){}void flight_launch(){}
+void solitaire_launch(){}void blackjack_launch(){}void bowling_launch(){}void hearts_launch(){}void flight_launch(){}
 void restore_pointer(){}
 void present_pointer(){}
 #include "b_drive_stubs.inc"

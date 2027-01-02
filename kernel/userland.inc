@@ -5,12 +5,12 @@
 // All interrupts are off, so a program that never returns cannot be stopped yet: a timer is the next step.
 #include "elf64.hpp"
 #include "../include/permissions.hpp"
-extern "C" const uint8_t app_bg_start[],app_bg_end[],app_bg2_start[],app_bg2_end[],app_game_start[],app_game_end[],app_hearts_start[],app_hearts_end[],app_blackjack_start[],app_blackjack_end[],app_flight_start[],app_flight_end[],app_browser_start[],app_browser_end[],app_browser2_dif_start[],app_browser2_dif_end[],app_dell_start[],app_dell_end[],app_test_start[],app_test_end[],app_calc_start[],app_calc_end[],app_edit_start[],app_edit_end[],app_ws_start[],app_ws_end[],app_bk_start[],app_bk_end[],app_player_start[],app_player_end[],app_studio_start[],app_studio_end[],app_web_start[],app_web_end[],app_files_start[],app_files_end[],app_lan_start[],app_lan_end[],app_settings_start[],app_settings_end[],app_console_start[],app_console_end[],app_saver_start[],app_saver_end[];
+extern "C" const uint8_t app_bg_start[],app_bg_end[],app_bg2_start[],app_bg2_end[],app_game_start[],app_game_end[],app_hearts_start[],app_hearts_end[],app_blackjack_start[],app_blackjack_end[],app_bowling_start[],app_bowling_end[],app_flight_start[],app_flight_end[],app_browser_start[],app_browser_end[],app_browser2_dif_start[],app_browser2_dif_end[],app_dell_start[],app_dell_end[],app_test_start[],app_test_end[],app_calc_start[],app_calc_end[],app_edit_start[],app_edit_end[],app_ws_start[],app_ws_end[],app_bk_start[],app_bk_end[],app_player_start[],app_player_end[],app_studio_start[],app_studio_end[],app_web_start[],app_web_end[],app_files_start[],app_files_end[],app_lan_start[],app_lan_end[],app_settings_start[],app_settings_end[],app_console_start[],app_console_end[],app_saver_start[],app_saver_end[];
 extern "C" uint64_t user_enter(uint64_t entry,uint64_t stack,uint64_t arg,void* ctx);
 extern "C" [[noreturn]] void user_resume(void* ctx,uint64_t value);
 extern "C" uint64_t user_continue(void* ctx,const uint64_t* frame);
 extern "C" void isr_syscall();
-namespace gui{void cp_launch(int page);void lan_launch();void web_launch();void studio_launch();void player_launch();void calc_launch_program();void solitaire_launch();void hearts_launch();void blackjack_launch();void flight_launch();bool edit_launch(const char* path);bool ws_launch(const char* path);bool bkp_launch(const char* path);bool my_open_console(const char* path);}
+namespace gui{void cp_launch(int page);void lan_launch();void web_launch();void studio_launch();void player_launch();void calc_launch_program();void solitaire_launch();void hearts_launch();void blackjack_launch();void bowling_launch();void flight_launch();bool edit_launch(const char* path);bool ws_launch(const char* path);bool bkp_launch(const char* path);bool my_open_console(const char* path);}
 
 namespace smp{bool ready();void fetch(unsigned i,bool keep);int core_of(unsigned i);uint64_t so_far(unsigned i);uint64_t fine_so_far(unsigned i);void tick();bool command(int argc,char** a);}   // 0.73.0: cores.inc
 namespace userland{
@@ -514,7 +514,7 @@ bool js_command(int argc,char** a){
 }
 // APP TEST [0-4]   OR   APP BG START: run the built-in test program. APP C:\PATH\FILE.APP [number]: run a program file from drive C:.
 bool app_command(int argc,char** a){
- if(argc<2||argc>4){say("USE: APP INSTALL   OR   APP CALC   OR   APP SOLITAIRE   OR   APP HEARTS   OR   APP BLACKJACK   OR   APP FLIGHT   OR   APP TEST [0-4]   OR   APP C:\\FOLDER\\NAME.APP [NUMBER]\n");return true;}
+ if(argc<2||argc>4){say("USE: APP INSTALL   OR   APP CALC   OR   APP SOLITAIRE   OR   APP HEARTS   OR   APP BLACKJACK   OR   APP BOWLING   OR   APP FLIGHT   OR   APP TEST [0-4]   OR   APP C:\\FOLDER\\NAME.APP [NUMBER]\n");return true;}
  uint64_t arg=0;if(argc==3){const char* s=a[2];while(*s>='0'&&*s<='9'){arg=arg*10+uint64_t(*s-'0');++s;}}
  if(jfs::same(a[1],"CALC")){gui::calc_launch_program();return true;}
  if(jfs::same(a[1],"INSTALL")){
@@ -522,6 +522,7 @@ bool app_command(int argc,char** a){
   userland::install_one("C:\\GAMES","C:\\GAMES\\SOLITAIRE.APP",app_game_start,app_game_end);
   userland::install_one("C:\\GAMES","C:\\GAMES\\HEARTS.APP",app_hearts_start,app_hearts_end);
   userland::install_one("C:\\GAMES","C:\\GAMES\\BLACKJACK.APP",app_blackjack_start,app_blackjack_end);
+  userland::install_one("C:\\GAMES","C:\\GAMES\\BOWLING.APP",app_bowling_start,app_bowling_end);
   userland::install_one("C:\\APPS","C:\\APPS\\FLIGHT.APP",app_flight_start,app_flight_end);
   userland::install_one("C:\\APPS","C:\\APPS\\EDIT.APP",app_edit_start,app_edit_end);
   userland::install_one("C:\\APPS","C:\\APPS\\WORDSMITH.APP",app_ws_start,app_ws_end);
@@ -550,6 +551,7 @@ bool app_command(int argc,char** a){
  if(jfs::same(a[1],"SOLITAIRE")){gui::solitaire_launch();return true;}
  if(jfs::same(a[1],"HEARTS")){gui::hearts_launch();return true;}
  if(jfs::same(a[1],"BLACKJACK")){gui::blackjack_launch();return true;}
+ if(jfs::same(a[1],"BOWLING")){gui::bowling_launch();return true;}
  if(jfs::same(a[1],"FLIGHT")){gui::flight_launch();return true;}
  if(jfs::same(a[1],"EDIT")){gui::edit_launch(nullptr);return true;}
  if(jfs::same(a[1],"WORDSMITH")){gui::ws_launch(argc==3?a[2]:nullptr);return true;}   // 0.66.14: the Wordsmith program, beside the built-in one

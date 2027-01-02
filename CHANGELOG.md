@@ -1,3 +1,11 @@
+## 0.114.0 - Bowling
+
+- Bowling, in the Start menu after Blackjack (or type BOWLING in the Console). Alone, with Rosie, or with Earl and Rosie. Ten frames, strikes, spares and the 10th frame count as in a real alley.
+- Left and right (or dragging the ball) choose where you stand, 1 to 5 the curve. Space starts the arrow, Space stops it, and Space throws when the strength is in the green. Easy aim: the arrow stands still, you turn it yourself, and there is no strength to time.
+- The pins are real in the sense that counts: they have weight, fall over, roll and knock each other down. Between the head pin and its neighbour is the best place to hit, and a curve helps.
+- The ball rumbles and the pins crash, through the sound that Moki Flight's engine uses. Sound: off (or M) stops it.
+- The game is kept in BOWLING.TXT in your folder after every ball, with your best game and your average. Close the window or switch off any time: it goes on where you were.
+
 ## 0.113.0 - Cash Out
 
 - Blackjack keeps the whole table: the shoe, the bets and the cards, also in the middle of a hand. Close the window whenever you like; the hand goes on where you left it. It is saved after every decision. Save (or V) does it on the spot and tells you whether it worked.

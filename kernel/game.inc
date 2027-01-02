@@ -57,6 +57,10 @@ void blackjack_launch(){                                                 // 0.11
  if(!game_launch_program("C:\\GAMES\\BLACKJACK.APP",app_blackjack_start,app_blackjack_end,"Blackjack","BLACKJACK 2"))return;
  gms.ticks=gms.calm=true;gms.score="BLACKJACK.TXT";
 }
+void bowling_launch(){                                                   // 0.114.0: the sound goes through call 108, like Flight's engine
+ if(!game_launch_program("C:\\GAMES\\BOWLING.APP",app_bowling_start,app_bowling_end,"Bowling","BOWLING 1"))return;
+ gms.ticks=gms.calm=true;gms.score="BOWLING.TXT";
+}
 void flight_launch(){
  auto& w=windows[game_window];const bool was=w.open;
  if(!game_launch_program("C:\\APPS\\FLIGHT.APP",app_flight_start,app_flight_end,"Moki Flight"))return;
@@ -118,6 +122,7 @@ bool game_hover(){
 void solitaire_launch(){}
 void hearts_launch(){}
 void blackjack_launch(){}
+void bowling_launch(){}
 void flight_launch(){}
 void game_tick(){}
 void game_request_close(){}
