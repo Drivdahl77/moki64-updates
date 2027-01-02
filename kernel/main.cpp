@@ -696,7 +696,13 @@ extern "C" [[noreturn]] void exception_panic(const uint64_t*r){
 }
 extern "C" void page_fault(const uint64_t* r){
  uint64_t cr2;asm volatile("mov %%cr2,%0":"=r"(cr2));
+ if((r[18]&3)==3){                                                        // 0.115.0: a program: only its own memory counts
+  if(userland::running&&userland::inside&&userland::lazy_fault(*userland::inside,cr2))return;
+  exception_panic(r);}
+ // MOKI itself, while it answers a call on the program's own map: what it wants may be in its own
+ if(kernel_root){uint64_t cr3;asm volatile("mov %%cr3,%0":"=r"(cr3));if(cr3!=kernel_root){asm volatile("mov %0,%%cr3"::"r"(kernel_root):"memory");return;}}
  for(auto& p:userland::procs)if(p.resident&&cr2>=p.lazy_from&&cr2<p.lazy_to){if(userland::lazy_fault(p,cr2))return;break;}
+ if(userland::take_page_for(cr2))return;
  exception_panic(r);
 }
 extern "C" void kernel_main(){

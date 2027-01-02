@@ -39,6 +39,7 @@ void pci_scan(){
 // their own uncached mapping in a part of the address space nothing else uses.
 constexpr uint64_t mmio_window=0xffffc00000000000ull;   // PML4 slot 384
 uint64_t mmio_next=mmio_window;
+extern "C" uint64_t kernel_root,user_root;                // arch/x86_64/user.S
 uint64_t* table_at(uint64_t phys){return reinterpret_cast<uint64_t*>(phys+hd_req.response->offset);}
 uint64_t zeroed_page(){
  const uint64_t p=pages.alloc();if(!p)return 0;
@@ -49,7 +50,7 @@ uint64_t zeroed_page(){
 uint64_t map_mmio(uint64_t phys,uint64_t size){
  uint64_t cr4;asm volatile("mov %%cr4,%0":"=r"(cr4));
  if(cr4&(1ull<<12))return 0;                                   // 5-level paging is not handled
- uint64_t cr3;asm volatile("mov %%cr3,%0":"=r"(cr3));
+ uint64_t cr3;asm volatile("mov %%cr3,%0":"=r"(cr3));if(kernel_root)cr3=kernel_root;   // 0.115.0: always into MOKI's own map
  const uint64_t root=cr3&0x000ffffffffff000ull;
  const uint64_t base=phys&~0xfffull,end=(phys+size+0xfff)&~0xfffull;
  const uint64_t virt=mmio_next;

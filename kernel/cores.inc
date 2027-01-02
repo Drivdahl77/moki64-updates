@@ -13,7 +13,7 @@ constexpr unsigned max_cores=15,block=65536;constexpr uint8_t kick_vector=0x21;
 struct alignas(64) Core{
  uint64_t stack_top=0;                                          // first: cores.S reads it
  volatile uint32_t state=Idle,sleeping=0,alive=0,stop=0;volatile uint64_t why=0;
- uint32_t lapic=0;int proc=-1;bool pend=false;
+ uint32_t lapic=0;int proc=-1;bool pend=false;uint64_t map=0;                       // 0.115.0: the program's own map of the memory
  void (*volatile job)(uint64_t)=nullptr;uint64_t job_arg=0;
  userland::Ctx ctx{};uint64_t frame[22]{};uint64_t vec=0,cr2=0,since=0,used=0;volatile uint64_t from=0,began=0,to=0;uint64_t fine=0;      // 0.101.0: fine: the same in the processor's own fast ticks (Task Manager). from: this core's clock when it was given its program; 0.108.1: began, to: ITS clock when it began and stopped
  alignas(16) uint8_t fx[512]{};
@@ -60,6 +60,7 @@ void put_back(Core& c){
 }
 void dispatch(Core& c,unsigned i){
  auto& p=userland::procs[i];c.pend=p.pending;c.proc=int(i);c.job=nullptr;
+ userland::fresh_map(p);c.map=p.map;
  if(p.pending||p.has_saved){
   const uint64_t* f=p.pending?p.psaved:p.saved;for(unsigned k=0;k<22;++k)c.frame[k]=f[k];
   __builtin_memcpy(c.fx,p.pending?p.pfx:p.wfx,512);
@@ -137,7 +138,7 @@ Core* mine(){uint64_t sp;asm volatile("mov %%rsp,%0":"=r"(sp));return &cores[(sp
    continue;
   }
   barrier();
-  asm volatile("mov %0,%%cr3"::"r"(cr3_):"memory");              // forget old addresses: the kernel may have moved the program's memory
+  asm volatile("mov %0,%%cr3"::"r"(c.job?cr3_:c.map):"memory");  // the program's own map (0.115.0); also forgets old addresses: the kernel may have moved the program's memory
   c.began=perf::ticks();
   if(c.job){c.job(c.job_arg);c.why=JobDone;}
   else{

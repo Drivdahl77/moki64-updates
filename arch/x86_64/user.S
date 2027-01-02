@@ -39,6 +39,12 @@ user_enter:
 .global user_resume
 user_resume:
  mov %rsi,%rax
+ mov kernel_root(%rip),%rdx      # 0.115.0: MOKI goes on with its own map of the memory, where every program is
+ mov %cr3,%rcx
+ cmp %rdx,%rcx
+ je 1f
+ mov %rdx,%cr3
+1:
  mov 8(%rdi),%rbx
  mov 16(%rdi),%rbp
  mov 24(%rdi),%r12
@@ -112,6 +118,14 @@ isr_syscall:
  and $-16,%rsp
  call syscall_dispatch
  mov %rbx,%rsp
+ testb $3,144(%rsp)               # 0.115.0: back to a program: on its own map of the memory, if MOKI went to its own meanwhile
+ jz 7f
+ mov user_root(%rip),%rax
+ mov %cr3,%rcx
+ cmp %rax,%rcx
+ je 7f
+ mov %rax,%cr3
+7:
  pop %r15
  pop %r14
  pop %r13
@@ -129,4 +143,11 @@ isr_syscall:
  pop %rax
  add $16,%rsp
  iretq
+# 0.115.0: where the maps of the memory are (physical addresses): MOKI's own, and that of the program the first core runs.
+.section .bss
+.balign 8
+.global kernel_root
+kernel_root: .quad 0
+.global user_root
+user_root: .quad 0
 .section .note.GNU-stack,"",@progbits

@@ -1,3 +1,9 @@
+## 0.115.0 - Private memory for every program
+
+- Every program has a map of the memory of its own now, with only itself and MOKI on it. Until now all programs were on one map: none could touch MOKI, but a program with a mistake in it (or a bad one) could read or change the memory of another program. Now the processor stops it.
+- A program that hands MOKI an address that is not good is stopped, and MOKI carries on. Before, that stopped the whole computer with the red screen.
+- To see it: open a game, then type APP TEST 5 (reads the game's memory), APP TEST 6 (changes it), APP TEST 7 and 8 (wrong addresses) in the Console. Each must say that the program was stopped and the system is fine.
+
 ## 0.114.0 - Bowling
 
 - Bowling, in the Start menu after Blackjack (or type BOWLING in the Console). Alone, with Rosie, or with Earl and Rosie. Ten frames, strikes, spares and the 10th frame count as in a real alley.

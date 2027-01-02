@@ -122,6 +122,14 @@ isr14:
  and $-16,%rsp
  call page_fault
  mov %rbx,%rsp
+ testb $3,144(%rsp)               # 0.115.0: back to a program: on its own map of the memory, if MOKI went to its own meanwhile
+ jz 7f
+ mov user_root(%rip),%rax
+ mov %cr3,%rcx
+ cmp %rax,%rcx
+ je 7f
+ mov %rax,%cr3
+7:
  pop %r15
  pop %r14
  pop %r13
@@ -261,6 +269,14 @@ isr_timer:
  and $-16,%rsp
  call timer_user
  mov %rbx,%rsp
+ testb $3,144(%rsp)               # 0.115.0: back to a program: on its own map of the memory, if MOKI went to its own meanwhile
+ jz 7f
+ mov user_root(%rip),%rax
+ mov %cr3,%rcx
+ cmp %rax,%rcx
+ je 7f
+ mov %rax,%cr3
+7:
  pop %r15
  pop %r14
  pop %r13

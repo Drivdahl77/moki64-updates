@@ -8,6 +8,9 @@ void app_main(u64 unused){
  sys_log(hello);
  u64 n=1,primes=0;
  for(;;){
+  {const u64 w=((volatile u64*)&mail()->c)[0];                            // 0.115.0: APP BG PEEK, POKE: the same mistakes as APP TEST 5 and 7, but on another core
+   if(w==1){volatile u64 x=*(volatile u64*)0x10000001000ul;(void)x;((volatile u64*)&mail()->c)[0]=99;}
+   if(w==2){((volatile u64*)&mail()->c)[0]=99;sys3(SYS_LOG,(MAIL_ADDR&~0xfffffffful)+0x20000000ul,50,0);}}
   ++n;int prime=1;
   for(u64 d=2;d*d<=n;++d)if(n%d==0){prime=0;break;}
   if(prime)++primes;

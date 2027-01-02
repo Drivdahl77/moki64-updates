@@ -24,10 +24,16 @@ constexpr unsigned max_owned=16384;                // 0.66.11: 64 MB per program
 constexpr uint64_t high_mail_off=0x3f000000ull,lazy_least=8ull<<20;
 constexpr uint64_t mail_off=0x10000000ull,old_mail_off=0x100000ull;
 uint64_t root=0;bool nx=false;
+// 0.115.0: every program runs on a map of the memory of its own, and only it and MOKI are in there. `root` (kernel_root) is MOKI's own map, in which all programs are:
+// what is given to a program goes in there, and as a program's whole part hangs on one entry of the top table, its own map only needs that entry too.
+//   enter_map  before a program runs on the first core; cores.inc does the same for the others. user_resume goes back to MOKI's map.
+//   A call (int 0x80) is answered on the program's map, which is quick. When MOKI then needs something that is not in it (another program, a device that was added
+//   later), the processor says so, page_fault in main.cpp changes to MOKI's map, and it goes on. The way back to the program (start.S, user.S) changes again.
 // 0.64.5: two programs can be loaded at once, each in its own 1 GiB part of the address space (PML4 slot 1, 2 and 3; slot 3 is the background program).
 // select(0) is the Calculator's part (link base 0x8000001000), select(1) is the games' part (link base 0x10000001000).
 struct Proc{
  Ctx ctx{};uint64_t own_small[max_owned]{};uint64_t* owned=own_small;unsigned owned_cap=max_owned,owned_n=0;
+ uint64_t map=0;bool misled=false;                                  // 0.115.0: its map (physical address); misled: it gave MOKI an address that is not good
  bool resident=false,terminated=false;uint64_t entry_point=0,exit_code=0;   // resident: stays loaded between calls
  bool background=false,has_saved=false;uint64_t saved[22]{};
  bool worker_active=false,worker_stack_ready=false,asleep=false,nap=false;uint64_t worker_entry=0,worker_arg=0,worker_stack=0;uint64_t slice=1;   // 0.66.41: a worker is a second thread of this program (see syscalls 88 to 90)      // 0.65.3: a background program is paused by the timer and its registers kept here
@@ -108,13 +114,32 @@ bool lazy_fault(Proc& p,uint64_t addr){
  }
  cur=was;return ok;
 }
+uint64_t* pte_of(uint64_t vaddr);
 void flush_tlb(){uint64_t c;asm volatile("mov %%cr3,%0":"=r"(c));asm volatile("mov %0,%%cr3"::"r"(c):"memory");}
 uint64_t efer(){uint32_t lo,hi;asm volatile("rdmsr":"=a"(lo),"=d"(hi):"c"(0xC0000080u));return (uint64_t(hi)<<32)|lo;}
+// The program's own map, brought up to date: what belongs to MOKI, and its own part. The other programs' parts stay empty.
+bool fresh_map(Proc& p){
+ if(!p.map&&!(p.map=zeroed_page()))return false;
+ const uint64_t* all=table_at(root);uint64_t* t=table_at(p.map);
+ for(unsigned k=0;k<512;++k)t[k]=k>=1&&k<=parts_n&&k!=p.slot?0:all[k];
+ return true;
+}
+Proc* inside=nullptr;                                                      // whose program the first core runs, or whose call it answers
+void enter_map(){inside=cur;fresh_map(*cur);user_root=cur->map;asm volatile("mov %0,%%cr3"::"r"(user_root):"memory");}   // cannot fail: load() made the map
+// MOKI itself (not the program) touched an address the program gave it, where the program has nothing or may only read. Stopping here could leave a file half
+// written, so the address is made good with an empty page of the program's own, MOKI finishes what it is doing, and then the program is stopped.
+bool take_page_for(uint64_t addr){
+ if(!running||!inside||!inside->resident||addr<inside->base||addr>=inside->base+(1ull<<39))return false;
+ Proc* was=cur;cur=inside;const uint64_t v=addr&~0xfffull;bool ok=false;
+ if(uint64_t* e=pte_of(v);e&&(*e&P)){if(!(*e&RW)){*e|=RW;ok=true;}}
+ else if(const uint64_t q=take_page())ok=map_page(v,q,true,false);
+ if(ok){if(!cur->misled){log("APP: a program gave a wrong address, ");hex(addr);log("\n");}cur->misled=true;asm volatile("invlpg (%0)"::"r"(v):"memory");}
+ cur=was;return ok;
+}
 // Gives back everything the program had.
 void release(){
- uint64_t cr3;asm volatile("mov %%cr3,%0":"=r"(cr3));
  if(cur==&procs[heap_slot]&&before_release)before_release();
- uint64_t* top=table_at(cr3&ADDR);top[cur->slot]=0;
+ table_at(root)[cur->slot]=0;if(cur->map)table_at(cur->map)[cur->slot]=0;
  for(unsigned i=0;i<cur->owned_n;++i)if(cur->owned[i])give_back(cur->owned[i]);
  cur->owned_n=0;flush_tlb();
  if(cur==&procs[heap_slot]){heap_next=heap_nfree=ofree_n=run_n=0;for(unsigned i=0;i<heap_pages;++i)heap_used[i]=0;}
@@ -151,7 +176,7 @@ void perm_note(unsigned slot,uint64_t n){
  if(perm_refused<=8){log("PERMISSION: ");log(t);log("\n");}
 }
 void (*on_log)(uint64_t at,uint64_t length,const char* text)=nullptr;      // kernel/wbp.inc: what the Browser is about to open
-void syscall(uint64_t* r){
+void syscall_answer(uint64_t* r){
  const uint64_t n=r[14],a=r[9],b=r[10];
  if(!running){r[14]=~0ull;return;}
  if(perm_enforce&&!perm::allows(unsigned(cur-procs),n)&&!(n<1000&&perm::for_call(unsigned(n))!=perm::unknown&&(perm::for_call(unsigned(n))&~cur->extra_allowed)==0)){perm_note(unsigned(cur-procs),n);r[14]=~0ull;return;}   // 0.66.53: not on this program's list
@@ -184,6 +209,12 @@ void syscall(uint64_t* r){
  }
  else r[14]=~0ull;                                                            // unknown call
 }
+// 0.115.0: a program that gave a wrong address is stopped once its call is over.
+void syscall(uint64_t* r){
+ Proc* me=cur;inside=me;syscall_answer(r);
+ if(!me->misled)return;
+ cur=me;say("A PROGRAM GAVE MOKI A WRONG ADDRESS AND WAS STOPPED. THE SYSTEM IS FINE.\n");cur->terminated=true;user_resume(&cur->ctx,0);
+}
 // A fault while a program was running (vector, error code, rip, flags): stop the program, keep the system.
 [[noreturn]] void fault(const uint64_t* r){
  uint64_t cr2;asm volatile("mov %%cr2,%0":"=r"(cr2));
@@ -201,12 +232,13 @@ bool load(const uint8_t* image,size_t size){
  elf::Plan plan;cur->high_mail=false;cur->mail_addr=cur->base+mail_off;cur->lazy_from=cur->lazy_to=0;
  if(const char* e=elf::plan(image,size,cur->base+0x1000,cur->base+high_mail_off,16000,plan,true)){say(e);say("\n");return false;}
  if(plan.end>cur->base+mail_off){cur->high_mail=true;cur->mail_addr=cur->base+high_mail_off;}
- uint64_t cr3;asm volatile("mov %%cr3,%0":"=r"(cr3));root=cr3&ADDR;
+ uint64_t cr3;asm volatile("mov %%cr3,%0":"=r"(cr3));root=kernel_root?kernel_root:cr3&ADDR;kernel_root=root;cur->misled=false;
  uint64_t cr4;asm volatile("mov %%cr4,%0":"=r"(cr4));
  if(cr4&(1ull<<12)){say("THIS COMPUTER USES 5-LEVEL MEMORY; PROGRAMS ARE NOT READY FOR THAT.\n");return false;}
  if(cr4&(1ull<<21)){cr4&=~(1ull<<21);asm volatile("mov %0,%%cr4"::"r"(cr4));log("APP: SMAP was on; turned off so the kernel can read program memory\n");}
  if(table_at(root)[cur->slot]&P){say("THE MEMORY FOR PROGRAMS IS ALREADY TAKEN.\n");return false;}
  nx=(efer()&(1ull<<11))!=0;cur->owned_n=0;
+ if(!fresh_map(*cur)){say("NOT ENOUGH MEMORY TO START THE PROGRAM.\n");return false;}
  bool ok=true;
  for(unsigned s=0;s<plan.count&&ok;++s){
   const auto& g=plan.seg[s];
@@ -343,7 +375,7 @@ bool busy(){return cur->resident&&cur->pending;}
 // Carries on with a paused call for `ticks` ticks.
 bool pend_step(uint64_t ticks){
  cur->background=false;cur->terminated=false;can_pause=true;ran_from=timer_ticks;fine_from=perf::ticks();pause_at=timer_ticks+ticks;deadline=timer_ticks+cur->budget;running=true;
- fpu_load(cur->pfx);
+ fpu_load(cur->pfx);enter_map();
  return after_run(user_continue(&cur->ctx,cur->psaved));
 }
 void queue_event(uint64_t type,uint64_t a,uint64_t b,uint64_t c,uint64_t d){
@@ -364,7 +396,7 @@ bool call(uint64_t type,uint64_t a=0,uint64_t b=0,uint64_t c=0,uint64_t d=0){
  if(smp::core_of(unsigned(cur-procs))>=0){smp::fetch(unsigned(cur-procs),true);if(!cur->resident)return false;}   // its worker is on another core: the two never run at once
  Mail* m=mail();m->type=type;m->a=a;m->b=b;m->c=c;m->d=d;m->ret=0;
  cur->background=false;cur->terminated=false;fpu_load(clean_fx);deadline=timer_ticks+cur->budget;
- can_pause=!whole&&!drawing()&&finished_hook;pause_at=timer_ticks+first_slice;ran_from=timer_ticks;fine_from=perf::ticks();running=true;
+ can_pause=!whole&&!drawing()&&finished_hook;pause_at=timer_ticks+first_slice;ran_from=timer_ticks;fine_from=perf::ticks();running=true;enter_map();
  return after_run(user_enter(cur->entry_point,cur->stack_top,0,&cur->ctx));
 }
 // A paused call is over: what waited for the program is handed over, and its window is told.
@@ -390,7 +422,7 @@ bool bg_slice(unsigned i=2){
  select(i);cur->background=true;
  const bool worker=cur->worker_active;
  slice_end=timer_ticks+(worker?cur->slice:slice_ticks);cur->terminated=false;ran_from=timer_ticks;fine_from=perf::ticks();running=true;
- fpu_load(cur->has_saved?cur->wfx:clean_fx);
+ fpu_load(cur->has_saved?cur->wfx:clean_fx);enter_map();
  const uint64_t result=cur->has_saved?user_continue(&cur->ctx,cur->saved):worker?user_enter(cur->worker_entry,cur->worker_stack,cur->worker_arg,&cur->ctx):user_enter(cur->entry_point,cur->stack_top,0,&cur->ctx);
  running=false;cur->cpu+=timer_ticks-ran_from;fine_done();
  if(worker)cur->background=false;
@@ -419,10 +451,11 @@ void run(const uint8_t* image,size_t size,uint64_t arg,const char* word=nullptr,
  select(0);
  if(!load(image,size))return;
  if(word){cur->extra_allowed=perm::Files;char* m=reinterpret_cast<char*>(cur->mail_addr)+0x800;unsigned i=0;for(;word[i]&&i<511;++i)m[i]=word[i];m[i]=0;}
- cur->exit_code=0;deadline=timer_ticks+seconds*100;running=true;
+ cur->exit_code=0;deadline=timer_ticks+seconds*100;running=true;enter_map();
  const uint64_t result=user_enter(cur->entry_point,cur->stack_top,arg,&cur->ctx);
  running=false;
- cur->extra_allowed=0;unload();
+ const bool misled=cur->misled;cur->extra_allowed=0;unload();
+ if(misled)return;                                            // said already
  if(result==0){say("PROGRAM FINISHED. IT RETURNED ");say_number(cur->exit_code);say(".\n");}
  else if(fault_vector==0x20){say("THE PROGRAM RAN FOR OVER ");say_number(seconds);say(" SECONDS AND THE TIMER STOPPED IT. THE SYSTEM IS FINE.\n");}
  else{say("THE PROGRAM CRASHED AND WAS STOPPED. THE SYSTEM IS FINE. (PROCESSOR EXCEPTION ");say_number(fault_vector);say(" AT ");
@@ -514,7 +547,7 @@ bool js_command(int argc,char** a){
 }
 // APP TEST [0-4]   OR   APP BG START: run the built-in test program. APP C:\PATH\FILE.APP [number]: run a program file from drive C:.
 bool app_command(int argc,char** a){
- if(argc<2||argc>4){say("USE: APP INSTALL   OR   APP CALC   OR   APP SOLITAIRE   OR   APP HEARTS   OR   APP BLACKJACK   OR   APP BOWLING   OR   APP FLIGHT   OR   APP TEST [0-4]   OR   APP C:\\FOLDER\\NAME.APP [NUMBER]\n");return true;}
+ if(argc<2||argc>4){say("USE: APP INSTALL   OR   APP CALC   OR   APP SOLITAIRE   OR   APP HEARTS   OR   APP BLACKJACK   OR   APP BOWLING   OR   APP FLIGHT   OR   APP TEST [0-8]   OR   APP C:\\FOLDER\\NAME.APP [NUMBER]\n");return true;}
  uint64_t arg=0;if(argc==3){const char* s=a[2];while(*s>='0'&&*s<='9'){arg=arg*10+uint64_t(*s-'0');++s;}}
  if(jfs::same(a[1],"CALC")){gui::calc_launch_program();return true;}
  if(jfs::same(a[1],"INSTALL")){
@@ -570,10 +603,11 @@ bool app_command(int argc,char** a){
   else if(jfs::same(w,"STATUS")){userland::select(part);
    if(!userland::procs[part].resident){say("THAT BACKGROUND PROGRAM IS NOT RUNNING.\n");return true;}
    say("NUMBERS CHECKED ");userland::say_number(userland::mail()->a);say("\nPRIMES FOUND ");userland::say_number(userland::mail()->b);
-   say("\nTIMER TICKS ");userland::say_number(timer_ticks);say("\n");}
+   say("\nTIMER TICKS ");userland::say_number(timer_ticks);say("\n");if(userland::mail()->c==99)say("IT DID WHAT IT SHOULD NOT BE ABLE TO DO.\n");}
+  else if(jfs::same(w,"PEEK")||jfs::same(w,"POKE")){userland::select(part);if(userland::procs[part].resident)userland::mail()->c=jfs::same(w,"PEEK")?1:2;else say("THAT BACKGROUND PROGRAM IS NOT RUNNING.\n");}
   else say("USE: APP BG START [2]   OR   APP BG STATUS [2]   OR   APP BG STOP [2]\n");
   return true;}
- if(jfs::same(a[1],"TEST")){userland::run(app_test_start,size_t(app_test_end-app_test_start),arg);return true;}
+ if(jfs::same(a[1],"TEST")){userland::run(app_test_start,size_t(app_test_end-app_test_start),arg,arg==8?"8":nullptr);return true;}
  if(!filesystem.mounted){say("DRIVE C IS NOT MOUNTED.\n");return true;}
  {const char* nm=a[1];size_t n=0;while(nm[n])++n;const char* tail="CALC.APP";size_t t=8;           // CALC.APP opens the Calculator window
   if(n>=t&&(n==t||nm[n-t-1]=='\\'||nm[n-t-1]==':')){bool same=true;for(size_t i=0;i<t;++i)if(jfs::fold(nm[n-t+i])!=tail[i])same=false;
